@@ -23,9 +23,10 @@ def test_health_reports_ollama_status(client: TestClient, fake_ollama) -> None:
     assert client.get("/health").json()["ollama"] is False
 
 
-def test_models_lists_chat_models_only(client: TestClient) -> None:
-    names = [m["name"] for m in client.get("/api/models").json()]
-    assert names == ["qwen3.5:4b-q4_K_M", "llama3.2:3b-instruct-q4_K_M"]
+def test_models_lists_chat_models_only_and_flags_the_default(client: TestClient) -> None:
+    models = client.get("/api/models").json()
+    assert [m["name"] for m in models] == ["qwen3.5:4b-q4_K_M", "llama3.2:3b-instruct-q4_K_M"]
+    assert [m["default"] for m in models] == [True, False]
 
 
 def test_sessions_create_list_delete(client: TestClient) -> None:
@@ -159,3 +160,16 @@ def test_model_refusal_is_flagged_and_drops_citations(client, fake_ollama, tmp_p
 
     assert events[-1][1]["refused"] is True
     assert events[-1][1]["citations"] == []
+
+
+def test_num_gpu_setting_is_passed_to_ollama(client: TestClient, fake_ollama) -> None:
+    client.state.settings.ollama.num_gpu = 0
+    session_id = _new_session(client)
+    _chat(client, session_id, "hi")
+    assert fake_ollama.chat_calls[-1]["options"]["num_gpu"] == 0
+
+
+def test_num_gpu_is_omitted_by_default(client: TestClient, fake_ollama) -> None:
+    session_id = _new_session(client)
+    _chat(client, session_id, "hi")
+    assert "num_gpu" not in fake_ollama.chat_calls[-1]["options"]

@@ -45,8 +45,12 @@ class AppState:
         client = ollama or OllamaClient(
             settings.ollama.base_url, settings.ollama.timeout_s, settings.ollama.keep_alive
         )
+        gpu = settings.ollama.num_gpu
         embedder = Embedder(
-            client, settings.ollama.embed_model, EmbeddingCache(data_dir / "embedding_cache.sqlite")
+            client,
+            settings.ollama.embed_model,
+            EmbeddingCache(data_dir / "embedding_cache.sqlite"),
+            options=None if gpu is None else {"num_gpu": gpu},
         )
         store = VectorStore(data_dir / "chroma", "chunks")
         if reranker is None and settings.retrieval.rerank:

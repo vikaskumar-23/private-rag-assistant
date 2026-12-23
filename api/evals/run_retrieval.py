@@ -95,7 +95,10 @@ def run_full(cpu: bool) -> None:
         retriever = make_retriever(store, chunks, embedder, retrieval, reranker)
         result = evaluate(retriever, answerable)
         summary = summarise(answerable, result["ranks"], result["latencies_ms"])
-        print(f"  setup {setup.id}: hit@5={summary['hit_at_5']:.3f} mrr={summary['mrr']:.3f}")
+        print(
+            f"  setup {setup.id}: hit@5={summary['hit_at_5']:.3f} mrr={summary['mrr']:.3f}",
+            flush=True,
+        )
         return {
             "id": setup.id,
             "name": setup.name,
@@ -126,6 +129,7 @@ def run_full(cpu: bool) -> None:
         result = evaluate(make_retriever(store, chunks, embedder, retrieval, reranker), answerable)
         summary = summarise(answerable, result["ranks"], result["latencies_ms"])
         ablation.append({"model": name, **{k: v for k, v in summary.items() if k != "by_type"}})
+        print(f"  {name}: hit@5={summary['hit_at_5']:.3f} mrr={summary['mrr']:.3f}", flush=True)
 
     print("fixed chunk size sweep ...", flush=True)
     sweep = []
@@ -136,6 +140,9 @@ def run_full(cpu: bool) -> None:
         result = evaluate(make_retriever(store, chunks, embedder, retrieval), answerable)
         summary = summarise(answerable, result["ranks"], result["latencies_ms"])
         sweep.append({"size": size, "overlap": overlap, "chunks": len(chunks), **summary})
+        print(
+            f"  size {size}: hit@5={summary['hit_at_5']:.3f} mrr={summary['mrr']:.3f}", flush=True
+        )
 
     print("refusal threshold ...", flush=True)
     default_strategy = settings.chunking.strategy
@@ -148,11 +155,14 @@ def run_full(cpu: bool) -> None:
     chosen = choose_threshold(scores_a, scores_u)
 
     default_setup = next(
-        r["id"]
-        for r in results
-        if r["chunking"] == default_strategy
-        and r["mode"] == settings.retrieval.mode
-        and (r["reranker"] is not None) == settings.retrieval.rerank
+        (
+            r["id"]
+            for r in results
+            if r["chunking"] == default_strategy
+            and r["mode"] == settings.retrieval.mode
+            and (r["reranker"] is not None) == settings.retrieval.rerank
+        ),
+        None,
     )
     corpus_info = {"documents": len(corpus), "pages": sum(len(p) for p in corpus.values())}
     write_report(

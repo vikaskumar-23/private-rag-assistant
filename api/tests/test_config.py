@@ -1,3 +1,4 @@
+import re
 from pathlib import Path
 
 import pytest
@@ -27,6 +28,13 @@ def test_environment_overrides(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) 
 def test_unknown_chunking_strategy_is_rejected(tmp_path: Path) -> None:
     text = (API_DIR / "config.yaml").read_text(encoding="utf-8")
     bad = tmp_path / "config.yaml"
-    bad.write_text(text.replace("strategy: fixed", "strategy: magic"), encoding="utf-8")
+    bad.write_text(re.sub(r"strategy: \w+", "strategy: magic", text, count=1), encoding="utf-8")
     with pytest.raises(ValueError):
         load_settings(bad)
+
+
+def test_num_gpu_environment_override(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("PRAG_NUM_GPU", "0")
+    assert load_settings().ollama.num_gpu == 0
+    monkeypatch.delenv("PRAG_NUM_GPU")
+    assert load_settings().ollama.num_gpu is None

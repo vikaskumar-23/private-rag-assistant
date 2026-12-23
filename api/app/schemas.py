@@ -16,6 +16,7 @@ class Model(BaseModel):
     quantization: str | None
     size_bytes: int
     vision: bool
+    default: bool
 
 
 class SessionCreate(BaseModel):
