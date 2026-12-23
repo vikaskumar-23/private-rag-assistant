@@ -122,7 +122,8 @@ def chunk_semantic(
         and len(merged[-1]) < min_chars
         and len(merged[-2]) + len(merged[-1]) < max_chars
     ):
-        merged[-2] = f"{merged[-2]} {merged.pop()}"
+        last = merged.pop()
+        merged[-1] = f"{merged[-1]} {last}"
 
     chunks: list[str] = []
     for text in merged:

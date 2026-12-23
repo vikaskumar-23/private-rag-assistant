@@ -127,3 +127,9 @@ def test_chunk_fixed_never_drops_characters_of_long_tokens() -> None:
     token = "".join(chr(97 + i % 26) for i in range(500))
     chunks = chunk_fixed(token, size=200, overlap=50)
     assert "".join(chunks) == token
+
+
+def test_chunk_semantic_merges_a_short_last_group_into_the_previous_one() -> None:
+    sentences = ["This opening sentence is long enough to stand alone.", "Tiny."]
+    chunks = chunk_semantic(sentences, [1.0], threshold=0.5, min_chars=20, max_chars=1000)
+    assert chunks == ["This opening sentence is long enough to stand alone. Tiny."]
