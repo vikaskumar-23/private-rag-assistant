@@ -33,6 +33,14 @@ def rename_session(conn: sqlite3.Connection, session_id: str, title: str) -> Non
     conn.execute("UPDATE sessions SET title = ? WHERE id = ?", (title, session_id))
 
 
+def session_attachments(conn: sqlite3.Connection, session_id: str) -> list[str]:
+    rows = conn.execute(
+        "SELECT attachment_path FROM messages WHERE session_id = ? AND attachment_path IS NOT NULL",
+        (session_id,),
+    )
+    return [r[0] for r in rows]
+
+
 def delete_session(conn: sqlite3.Connection, session_id: str) -> bool:
     return conn.execute("DELETE FROM sessions WHERE id = ?", (session_id,)).rowcount > 0
 

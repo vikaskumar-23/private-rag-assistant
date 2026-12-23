@@ -15,5 +15,12 @@ export default tseslint.config(
       jsxA11y.flatConfigs.recommended,
     ],
     languageOptions: { ecmaVersion: 2023, globals: globals.browser },
+    rules: {
+      // Scrollable regions must be keyboard-focusable (axe scrollable-region-focusable).
+      'jsx-a11y/no-noninteractive-tabindex': [
+        'error',
+        { tags: [], roles: ['tabpanel', 'region'], allowExpressionValues: true },
+      ],
+    },
   },
 )

@@ -24,6 +24,10 @@ def ingest_document(state: AppState, document_id: str, path: Path) -> None:
             vectors = state.embedder.embed_documents([c.text for c in chunks]) if chunks else []
             repo.insert_chunks(conn, chunks)
             state.store.add(chunks, vectors)
+            if repo.get_document(conn, document_id) is None:
+                # Deleted while its vectors were being written: do not leave them behind.
+                state.store.delete_document(document_id)
+                return
             repo.finish_document(conn, document_id, pages=len(pages), status="ready")
         except Exception:
             # Any failure (unreadable PDF, Ollama down, document deleted meanwhile) must leave

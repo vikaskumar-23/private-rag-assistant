@@ -14,7 +14,8 @@ import { useRecorder } from '../hooks/useRecorder'
 export interface ChatBarProps {
   streaming: boolean
   disabledReason?: string
-  onSend: (message: { content: string; kind: 'text' | 'voice'; image?: File }) => void
+  /** Rejects if the message could not be sent; the bar then restores what was typed. */
+  onSend: (message: { content: string; kind: 'text' | 'voice'; image?: File }) => Promise<void>
   onStop: () => void
   onAddPdfs: (files: File[]) => Promise<void>
   transcribe: (audio: Blob, filename: string) => Promise<string>
@@ -51,19 +52,31 @@ export function ChatBar({
     box.style.height = `${Math.min(box.scrollHeight, 200)}px`
   }, [text])
 
-  function submit(event?: FormEvent) {
+  async function submit(event?: FormEvent) {
     event?.preventDefault()
     if (!canSend) return
-    onSend({ content: text.trim(), kind, ...(image ? { image } : {}) })
+    const draft = { text, kind, image }
     setText('')
     setKind('text')
     setImage(null)
+    try {
+      await onSend({
+        content: draft.text.trim(),
+        kind: draft.kind,
+        ...(draft.image ? { image: draft.image } : {}),
+      })
+    } catch (e) {
+      setText(draft.text)
+      setKind(draft.kind)
+      setImage(draft.image)
+      setError((e as Error).message)
+    }
   }
 
   function onKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
     if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
       event.preventDefault()
-      submit()
+      void submit()
     }
   }
 
@@ -136,9 +149,9 @@ export function ChatBar({
                 <button
                   type="button"
                   onClick={() => setImage(null)}
-                  className="rounded p-0.5 hover:bg-rule"
+                  className="grid size-6 place-items-center rounded hover:bg-rule"
                 >
-                  <X aria-hidden className="size-3.5" />
+                  <X aria-hidden className="size-4" />
                   <span className="sr-only">Remove image {image.name}</span>
                 </button>
               </span>

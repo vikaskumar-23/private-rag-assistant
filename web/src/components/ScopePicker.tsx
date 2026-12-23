@@ -63,9 +63,9 @@ export function ScopePicker({ documents, selected, onChange, disabled }: Props) 
             <button
               type="button"
               onClick={() => toggle(d.id)}
-              className="rounded p-0.5 hover:bg-rule"
+              className="grid size-6 place-items-center rounded hover:bg-rule"
             >
-              <X aria-hidden className="size-3.5" />
+              <X aria-hidden className="size-4" />
               <span className="sr-only">Remove {d.filename} from this chat</span>
             </button>
           )}

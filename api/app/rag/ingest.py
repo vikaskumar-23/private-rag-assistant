@@ -12,7 +12,8 @@ from app.rag.types import ChunkRecord
 
 EmbedFn = Callable[[list[str]], list[list[float]]]
 
-_SENTENCE_END = re.compile(r"(?<=[.!?])[\"')\]]*\s+(?=[\"'(\[]?[A-Z0-9])")
+# Split after . ! ? (optionally followed by a closing quote or bracket) before a capital or digit.
+_SENTENCE_END = re.compile(r"(?:(?<=[.!?])|(?<=[.!?][\"')\]]))\s+(?=[\"'(\[]?[A-Z0-9])")
 _LINE_HYPHEN = re.compile(r"(\w)-\n(?=[a-z])")
 
 

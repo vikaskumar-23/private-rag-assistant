@@ -1,0 +1,194 @@
+"""Answer every test question end to end, then grade the answers with a local judge model.
+
+    uv run python -m evals.run_answers [--limit N]
+
+Writes reports/answers.json (metrics + every answer and verdict) and, for hand labelling,
+data/eval/answers_full.jsonl with the passages each answer was based on.
+"""
+
+import argparse
+import json
+import time
+from pathlib import Path
+from typing import Any
+
+from app.config import load_settings
+from app.rag.prompt import NOT_FOUND, build_messages, is_refusal, parse_citations
+from app.rag.retrieve import Retriever, should_refuse
+from app.rag.types import Passage
+from evals.common import (
+    EVALS_DIR,
+    REPORTS_DIR,
+    app_retriever,
+    chat_options,
+    eval_embedder,
+    generate,
+    judge_options,
+    load_testset,
+    ollama_client,
+    passage_texts,
+    run_metadata,
+    write_report,
+)
+from evals.judge import (
+    VERDICT_SCHEMA,
+    agreement,
+    answer_metrics,
+    build_judge_messages,
+    parse_verdict,
+)
+from evals.metrics import first_hit_rank, percentile
+
+
+def answer_one(
+    retriever: Retriever, client: Any, model: str, q: dict[str, Any], options: dict[str, Any]
+) -> tuple[dict[str, Any], list[Passage]]:
+    """The app's answer path for one question, timed from question to full answer."""
+    start = time.perf_counter()
+    passages = retriever.retrieve(q["question"], document_ids=None)
+    refused_early = should_refuse(passages, retriever.cfg.refusal_threshold)
+    if refused_early:
+        answer = NOT_FOUND
+    else:
+        answer = generate(client, model, build_messages(q["question"], [], passages), options)[
+            "answer"
+        ]
+    latency_ms = (time.perf_counter() - start) * 1000
+    refused = refused_early or is_refusal(answer)
+    citations = [] if refused else parse_citations(answer, passages, {})
+    return (
+        {
+            "id": q["id"],
+            "type": q["type"],
+            "question": q["question"],
+            "reference": q["answer"],
+            "answer": answer,
+            "refused": refused,
+            "refused_before_model": refused_early,
+            "top_rerank_score": passages[0].rerank_score if passages else None,
+            "gold_rank": first_hit_rank(passages, q["gold"]) if q["gold"] else None,
+            "citations": [
+                {"n": c["n"], "doc": c["document_id"], "page": c["page"]} for c in citations
+            ],
+            "latency_ms": round(latency_ms, 1),
+        },
+        passages,
+    )
+
+
+def _read_jsonl(path: Path) -> list[dict[str, Any]]:
+    if not path.exists():
+        return []
+    return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line]
+
+
+def _append_jsonl(path: Path, record: dict[str, Any]) -> None:
+    with path.open("a", encoding="utf-8", newline="\n") as fh:
+        fh.write(json.dumps(record, ensure_ascii=False) + "\n")
+
+
+def load_labels() -> list[dict[str, Any]]:
+    path = EVALS_DIR / "judge_labels.jsonl"
+    if not path.exists():
+        return []
+    return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line]
+
+
+def main() -> None:
+    settings = load_settings()
+    cfg = settings.eval
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--limit", type=int, default=None, help="only the first N questions")
+    parser.add_argument("--resume", action="store_true", help="continue an interrupted run")
+    args = parser.parse_args()
+
+    client = ollama_client(settings)
+    questions = load_testset()[: args.limit]
+    options = chat_options(settings)
+    # Checkpoints, so a long run survives a restart: answered items, then verdicts.
+    work = settings.data_dir / "eval"
+    work.mkdir(parents=True, exist_ok=True)
+    answered_path, judged_path = work / "answers_partial.jsonl", work / "verdicts_partial.jsonl"
+    done = {r["id"]: r for r in _read_jsonl(answered_path)} if args.resume else {}
+    verdicts = {r["id"]: r["verdict"] for r in _read_jsonl(judged_path)} if args.resume else {}
+    if not args.resume:
+        answered_path.unlink(missing_ok=True)
+        judged_path.unlink(missing_ok=True)
+
+    todo = [q for q in questions if q["id"] not in done]
+    if todo:
+        retriever = app_retriever(settings, eval_embedder(settings))
+        for q in todo:
+            item, passages = answer_one(retriever, client, cfg.answer_model, q, options)
+            done[q["id"]] = {**item, "passages": passage_texts(passages)}
+            _append_jsonl(answered_path, done[q["id"]])
+            print(f"{q['id']} refused={item['refused']} {item['latency_ms']:.0f} ms", flush=True)
+        client.unload(cfg.answer_model)
+
+    items, contexts = [], []
+    for q in questions:
+        record = dict(done[q["id"]])
+        contexts.append(record.pop("passages"))
+        items.append(record)
+
+    for q, item, context in zip(questions, items, contexts, strict=True):
+        item["verdict"] = None
+        if item["refused"]:
+            continue
+        if q["id"] not in verdicts:
+            raw = client.chat(
+                cfg.judge_model,
+                build_judge_messages(
+                    q["question"], context, q["answer"] or "(none)", item["answer"]
+                ),
+                options=judge_options(settings),
+                format=VERDICT_SCHEMA,
+            )
+            verdicts[q["id"]] = parse_verdict(raw)
+            _append_jsonl(judged_path, {"id": q["id"], "verdict": verdicts[q["id"]]})
+            print(f"{q['id']} judged {verdicts[q['id']]}", flush=True)
+        item["verdict"] = dict(verdicts[q["id"]])
+        if q["type"] == "unanswerable":
+            item["verdict"]["correct"] = False  # answering an unanswerable question is never right
+    client.unload(cfg.judge_model)
+
+    full = work / "answers_full.jsonl"
+    full.write_text(
+        "".join(
+            json.dumps({**item, "passages": ctx}, ensure_ascii=False) + "\n"
+            for item, ctx in zip(items, contexts, strict=True)
+        ),
+        encoding="utf-8",
+    )
+
+    latencies = [i["latency_ms"] for i in items]
+    labels = load_labels()
+    r = settings.retrieval
+    write_report(
+        "answers",
+        {
+            **run_metadata(),
+            "model": cfg.answer_model,
+            "judge_model": cfg.judge_model,
+            "pipeline": {
+                "chunking": settings.chunking.strategy,
+                "mode": r.mode,
+                "reranker": r.reranker_model if r.rerank else None,
+                "refusal_threshold": r.refusal_threshold,
+                "top_k": r.top_k,
+            },
+            "questions": len(items),
+            **answer_metrics(items),
+            "latency_ms": {
+                "p50": round(percentile(latencies, 50)),
+                "p95": round(percentile(latencies, 95)),
+            },
+            "judge_agreement": agreement(labels, items) if labels else None,
+            "items": items,
+        },
+    )
+    print(f"wrote {REPORTS_DIR / 'answers.json'}")
+
+
+if __name__ == "__main__":
+    main()

@@ -36,6 +36,7 @@ function MetricPanel({
       <div className="h-52" aria-hidden>
         <ResponsiveContainer width="100%" height="100%">
           <BarChart
+            accessibilityLayer={false}
             data={data}
             layout="vertical"
             margin={{ left: 0, right: 48, top: 0, bottom: 0 }}
@@ -232,15 +233,16 @@ export function RetrievalCard({
 
           {threshold && (
             <p className="text-sm leading-6">
-              <span className="font-semibold">Refusal threshold.</span> The app answers “not found”
-              without calling the model when the best rerank score is below{' '}
-              {threshold.chosen.threshold.toFixed(2)}. On the test set that refuses{' '}
+              <span className="font-semibold">Refusal threshold.</span> With {threshold.reranker},
+              refusing without calling the model whenever the best rerank score is below{' '}
+              {threshold.chosen.threshold.toFixed(2)} turns away{' '}
               {percent(threshold.chosen.correct_refusal)} of the {threshold.unanswerable}{' '}
               unanswerable questions and {percent(threshold.chosen.false_refusal)} of the{' '}
-              {threshold.answerable} answerable ones; with the threshold picked on held-out folds (
-              {threshold.cross_validated.folds}-fold) the rates are{' '}
+              {threshold.answerable} answerable ones. Picked on held-out folds (
+              {threshold.cross_validated.folds}-fold), the rates are{' '}
               {percent(threshold.cross_validated.correct_refusal)} and{' '}
-              {percent(threshold.cross_validated.false_refusal)}.
+              {percent(threshold.cross_validated.false_refusal)}. The threshold the app actually
+              used for the answer evaluation is listed under Answers.
             </p>
           )}
         </div>

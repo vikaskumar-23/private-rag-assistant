@@ -16,7 +16,7 @@ export function ResultsPage() {
   return (
     <div className="min-h-0 flex-1 overflow-y-auto">
       <div className="mx-auto max-w-5xl px-4 py-8 md:px-8">
-        <h1 className="text-xl font-bold">Results</h1>
+        <h1 className="text-xl font-semibold">Results</h1>
         <p className="mt-1 max-w-[70ch] text-ink-soft">
           Every number here comes from a report in <code>api/reports/</code>, written by the
           evaluation scripts on a fixed, public test set. Run them again with{' '}

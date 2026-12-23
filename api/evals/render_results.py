@@ -1,0 +1,136 @@
+"""Write the results tables in README.md and docs/evaluation.md from the committed reports,
+so the numbers in the docs can never drift from the measured ones.
+
+    uv run python -m evals.render_results
+"""
+
+import json
+import re
+from typing import Any
+
+from evals.common import API_DIR, REPORTS_DIR
+
+ROOT = API_DIR.parent
+TARGETS = [ROOT / "README.md", ROOT / "docs" / "evaluation.md"]
+
+
+def pct(x: float) -> str:
+    return f"{x * 100:.1f}%"
+
+
+def replace_block(text: str, name: str, body: str) -> str:
+    pattern = re.compile(rf"(<!-- results:{name} -->\n).*?(\n<!-- /results:{name} -->)", re.S)
+    return pattern.sub(lambda m: f"{m.group(1)}{body}{m.group(2)}", text)
+
+
+def retrieval_table(report: dict[str, Any]) -> str:
+    rows = ["| Setup | Hit@1 | Hit@5 | MRR | Median latency |", "|---|---|---|---|---|"]
+    for s in report["setups"]:
+        name = f"{s['id']}. {s['name']}"
+        if s["id"] == report["default_setup"]:
+            name = f"**{name}** (app default)"
+        rows.append(
+            f"| {name} | {pct(s['hit_at_1'])} | {pct(s['hit_at_5'])} | {s['mrr']:.3f} "
+            f"| {s['latency_ms_p50']:.0f} ms |"
+        )
+    return "\n".join(rows)
+
+
+def reranker_table(report: dict[str, Any], threshold: dict[str, Any] | None) -> str:
+    rows = [
+        "| Cross-encoder | Hit@5 | MRR | Median latency | Correct refusals* | False refusals* |",
+        "|---|---|---|---|---|---|",
+    ]
+    by = (threshold or {}).get("by_reranker", {})
+    for r in report["reranker_ablation"]:
+        cv = by.get(r["model"], {}).get("cross_validated")
+        refusals = (
+            f"{pct(cv['correct_refusal'])} | {pct(cv['false_refusal'])}" if cv else "n/a | n/a"
+        )
+        rows.append(
+            f"| `{r['model']}` | {pct(r['hit_at_5'])} | {r['mrr']:.3f} "
+            f"| {r['latency_ms_p50']:.0f} ms | {refusals} |"
+        )
+    return "\n".join(rows) + "\n\n*Refusal threshold picked on held-out folds (5-fold)."
+
+
+def sweep_table(report: dict[str, Any]) -> str:
+    rows = ["| Chunk size / overlap (chars) | Chunks | Hit@5 | MRR |", "|---|---|---|---|"]
+    for s in report["chunk_size_sweep"]:
+        rows.append(
+            f"| {s['size']} / {s['overlap']} | {s['chunks']} | {pct(s['hit_at_5'])} "
+            f"| {s['mrr']:.3f} |"
+        )
+    return "\n".join(rows)
+
+
+def answers_table(report: dict[str, Any]) -> str:
+    agreement = report.get("judge_agreement")
+    judge = f"{pct(agreement['overall'])} (n = {agreement['n']})" if agreement else "not measured"
+    rows = [
+        "| Metric | Value |",
+        "|---|---|",
+        f"| Faithful to the passages (answered questions) | {pct(report['faithfulness'])} |",
+        f"| Correct (answerable questions, n = {report['answerable']}) "
+        f"| {pct(report['correctness'])} |",
+        f"| Correct refusals (unanswerable, n = {report['unanswerable']}) "
+        f"| {pct(report['correct_refusal'])} |",
+        f"| Refused although answerable | {pct(report['false_refusal'])} |",
+        f"| Judge agreement with hand labels | {judge} |",
+        f"| Time to full answer, p50 / p95 | {report['latency_ms']['p50'] / 1000:.1f} s "
+        f"/ {report['latency_ms']['p95'] / 1000:.1f} s |",
+    ]
+    return (
+        "\n".join(rows) + f"\n\nAnswer model `{report['model']}`, judge `{report['judge_model']}`."
+    )
+
+
+def benchmark_table(report: dict[str, Any]) -> str:
+    rows = [
+        "| Model | Tokens/s | First token p50 / p95 | GPU memory | On GPU | Faithful | Correct |",
+        "|---|---|---|---|---|---|---|",
+    ]
+    for m in report["models"]:
+        rows.append(
+            f"| `{m['tag']}` | {m['tokens_per_s']:.1f} | {m['ttft_ms_p50']:.0f} / "
+            f"{m['ttft_ms_p95']:.0f} ms | {m['vram_gb']:.1f} GB | {pct(m['gpu_share'])} "
+            f"| {pct(m['faithfulness'])} | {pct(m['correctness'])} |"
+        )
+    return (
+        "\n".join(rows)
+        + f"\n\n{report['gpu']}; {report['prompts']} prompts x {report['runs']} runs after one "
+        f"warm-up, up to {report['max_tokens']} new tokens each."
+    )
+
+
+def _load(name: str) -> dict[str, Any] | None:
+    path = REPORTS_DIR / f"{name}.json"
+    return json.loads(path.read_text(encoding="utf-8")) if path.exists() else None
+
+
+def main() -> None:
+    retrieval, threshold = _load("retrieval"), _load("threshold")
+    answers, benchmark = _load("answers"), _load("benchmark")
+    blocks: dict[str, str] = {}
+    if retrieval:
+        blocks |= {
+            "retrieval": retrieval_table(retrieval),
+            "rerankers": reranker_table(retrieval, threshold),
+            "sweep": sweep_table(retrieval),
+        }
+    if answers:
+        blocks["answers"] = answers_table(answers)
+    if benchmark:
+        blocks["benchmark"] = benchmark_table(benchmark)
+    for target in TARGETS:
+        if not target.exists():
+            continue
+        text = target.read_text(encoding="utf-8")
+        for name, body in blocks.items():
+            text = replace_block(text, name, body)
+        target.write_text(text, encoding="utf-8", newline="\n")
+        print(f"updated {target.relative_to(ROOT)}")
+
+
+if __name__ == "__main__":
+    main()

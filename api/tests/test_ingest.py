@@ -133,3 +133,12 @@ def test_chunk_semantic_merges_a_short_last_group_into_the_previous_one() -> Non
     sentences = ["This opening sentence is long enough to stand alone.", "Tiny."]
     chunks = chunk_semantic(sentences, [1.0], threshold=0.5, min_chars=20, max_chars=1000)
     assert chunks == ["This opening sentence is long enough to stand alone. Tiny."]
+
+
+def test_split_sentences_keeps_closing_brackets_and_quotes() -> None:
+    assert split_sentences('(see Section 2.) Next one. He said "stop." Then left.') == [
+        "(see Section 2.)",
+        "Next one.",
+        'He said "stop."',
+        "Then left.",
+    ]

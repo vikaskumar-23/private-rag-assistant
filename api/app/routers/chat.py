@@ -31,9 +31,12 @@ def create_session(body: SessionCreate, conn: ConnDep) -> dict:
 
 
 @router.delete("/sessions/{session_id}", status_code=204)
-def delete_session(session_id: str, conn: ConnDep) -> Response:
+def delete_session(session_id: str, state: StateDep, conn: ConnDep) -> Response:
+    attachments = repo.session_attachments(conn, session_id)
     if not repo.delete_session(conn, session_id):
         raise HTTPException(404, "Session not found")
+    for relative in attachments:
+        (state.uploads_dir / relative).unlink(missing_ok=True)
     return Response(status_code=204)
 
 
