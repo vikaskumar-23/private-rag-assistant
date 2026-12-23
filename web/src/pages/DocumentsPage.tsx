@@ -50,7 +50,7 @@ export function DocumentsPage() {
   return (
     <div className="min-h-0 flex-1 overflow-y-auto">
       <div className="mx-auto max-w-5xl px-4 py-8 md:px-8">
-        <h1 className="text-xl font-bold">Documents</h1>
+        <h1 className="text-xl font-semibold">Documents</h1>
         <p className="mt-1 text-ink-soft">
           PDFs are split into passages and indexed on this computer. Choose which ones a chat may
           use from the chat page.

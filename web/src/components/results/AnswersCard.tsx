@@ -6,7 +6,7 @@ function Figure({ value, label, detail }: { value: string; label: string; detail
   return (
     <div>
       <dt className="font-semibold">{label}</dt>
-      <dd className="mt-1 text-xl font-bold tabular-nums">{value}</dd>
+      <dd className="mt-1 text-xl font-semibold tabular-nums">{value}</dd>
       <dd className="mt-1 text-sm text-ink-soft">{detail}</dd>
     </div>
   )

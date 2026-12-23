@@ -42,7 +42,7 @@ export function AppShell() {
             <span className="sr-only">{menuOpen ? 'Close menu' : 'Open menu'}</span>
           </button>
           <Logo className="size-6" />
-          <span className="font-bold">PrivateRAG</span>
+          <span className="font-semibold">PrivateRAG</span>
         </header>
         <div className="relative flex min-h-0 flex-1">
           <Sidebar open={menuOpen} />

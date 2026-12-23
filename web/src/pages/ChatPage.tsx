@@ -239,7 +239,7 @@ function ChatPage() {
 function EmptyChat({ modelError, hasScope }: { modelError: string | null; hasScope: boolean }) {
   return (
     <div className="mx-auto max-w-xl px-6 py-16">
-      <h1 className="text-xl font-bold">Ask about your documents</h1>
+      <h1 className="text-xl font-semibold">Ask about your documents</h1>
       <p className="mt-3 leading-7 text-ink-soft">
         Answers come from models running on this computer. When documents are added to the chat,
         every answer cites the page it came from, and says so when the documents do not contain the

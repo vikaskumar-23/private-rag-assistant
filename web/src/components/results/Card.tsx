@@ -10,7 +10,7 @@ export function Card({ title, summary, children }: Props) {
   const id = `card-${title.toLowerCase().replace(/\W+/g, '-')}`
   return (
     <section aria-labelledby={id} className="rounded-xl border border-rule bg-paper p-5 md:p-7">
-      <h2 id={id} className="text-lg font-bold">
+      <h2 id={id} className="text-lg font-semibold">
         {title}
       </h2>
       <p className="mt-1 max-w-[70ch] text-ink-soft">{summary}</p>

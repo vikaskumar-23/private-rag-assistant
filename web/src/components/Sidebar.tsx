@@ -41,7 +41,7 @@ export function Sidebar({ open }: { open: boolean }) {
     >
       <div className="hidden items-center gap-2.5 px-5 pb-3 pt-5 md:flex">
         <Logo />
-        <span className="text-lg font-bold tracking-tight">PrivateRAG</span>
+        <span className="text-lg font-semibold tracking-tight">PrivateRAG</span>
       </div>
 
       <div className="px-3 pt-3 md:pt-1">
@@ -80,7 +80,7 @@ export function Sidebar({ open }: { open: boolean }) {
                     <button
                       type="button"
                       onClick={() => handleDelete(s.id, s.title)}
-                      className="absolute right-1 top-1/2 -translate-y-1/2 rounded p-1.5 text-ink-soft opacity-0 hover:bg-mist hover:text-danger focus-visible:opacity-100 group-hover:opacity-100"
+                      className="absolute right-1 top-1/2 -translate-y-1/2 rounded p-1.5 text-ink-soft hover:bg-mist hover:text-danger focus-visible:opacity-100 md:opacity-0 md:group-hover:opacity-100"
                     >
                       <Trash2 aria-hidden className="size-4" />
                       <span className="sr-only">Delete chat {s.title}</span>

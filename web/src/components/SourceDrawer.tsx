@@ -53,7 +53,7 @@ export function SourceDrawer({ citation, onClose }: Props) {
     >
       <div className="flex items-start justify-between gap-3 border-b border-rule bg-paper px-5 py-4">
         <div className="min-w-0">
-          <h2 id="source-heading" ref={headingRef} tabIndex={-1} className="truncate font-bold">
+          <h2 id="source-heading" ref={headingRef} tabIndex={-1} className="truncate font-semibold">
             {citation.filename}
           </h2>
           <p className="text-sm text-ink-soft">

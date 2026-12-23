@@ -84,7 +84,7 @@ export function Answer({ content, citations, refused, streaming, onOpenCitation 
                   onClick={() => onOpenCitation(c)}
                   className="flex items-center gap-2 rounded-md border border-rule bg-paper py-1 pl-1 pr-2.5 text-sm hover:border-ink"
                 >
-                  <span className="grid size-5 place-items-center rounded bg-mark text-xs font-bold">
+                  <span className="grid size-5 place-items-center rounded bg-mark text-xs font-semibold">
                     {c.n}
                   </span>
                   <span>
@@ -105,7 +105,7 @@ function CitationChip({ citation, onOpen }: { citation: Citation; onOpen: () => 
     <button
       type="button"
       onClick={onOpen}
-      className="mx-0.5 inline-grid h-5 min-w-5 place-items-center rounded bg-mark px-1 align-[0.1em] text-xs font-bold leading-none hover:outline hover:outline-1 hover:outline-ink"
+      className="mx-0.5 inline-grid h-5 min-w-5 place-items-center rounded bg-mark px-1 align-[0.1em] text-xs font-semibold leading-none hover:outline hover:outline-1 hover:outline-ink"
     >
       {citation.n}
       <span className="sr-only">

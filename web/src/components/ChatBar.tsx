@@ -149,9 +149,9 @@ export function ChatBar({
                 <button
                   type="button"
                   onClick={() => setImage(null)}
-                  className="rounded p-0.5 hover:bg-rule"
+                  className="grid size-6 place-items-center rounded hover:bg-rule"
                 >
-                  <X aria-hidden className="size-3.5" />
+                  <X aria-hidden className="size-4" />
                   <span className="sr-only">Remove image {image.name}</span>
                 </button>
               </span>
