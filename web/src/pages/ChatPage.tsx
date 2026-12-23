@@ -28,7 +28,7 @@ function ChatPage() {
   const { sessions, refresh: refreshSessions } = useSessions()
   const { documents, refresh: refreshDocuments } = useDocuments()
   const conversation = useConversation(sessionId, refreshSessions)
-  const [models, setModels] = useState<ModelInfo[]>([])
+  const [models, setModels] = useState<ModelInfo[] | null>(null)
   const [model, setModel] = useState(() => localStorage.getItem(MODEL_KEY) ?? '')
   const [modelError, setModelError] = useState<string | null>(null)
   const [scope, setScope] = useState<string[]>([])
@@ -47,7 +47,10 @@ function ChatPage() {
             : ((list.find((m) => m.default) ?? list[0])?.name ?? ''),
         )
       },
-      (e: Error) => setModelError(e.message),
+      (e: Error) => {
+        setModels([])
+        setModelError(e.message)
+      },
     )
   }, [])
 
