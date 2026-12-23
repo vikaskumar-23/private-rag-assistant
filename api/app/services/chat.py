@@ -1,11 +1,16 @@
-"""Turns one user message into a streamed, persisted answer (Server-Sent Events)."""
+"""Turns one user message into a streamed, persisted answer (Server-Sent Events).
+
+Modes: "chat" (no documents in scope), "rag" (answer only from retrieved passages).
+"""
 
 import textwrap
 from collections.abc import Iterator
+from typing import Any
 
 from app import repo
 from app.rag.llm import OllamaError
-from app.rag.prompt import build_messages
+from app.rag.prompt import NOT_FOUND, build_messages, is_refusal, parse_citations
+from app.rag.retrieve import should_refuse
 from app.sse import sse
 from app.state import AppState
 
@@ -20,6 +25,15 @@ def stream_answer(
     conn = state.connect()
     answer: list[str] = []
     saved = False
+
+    def finish(citations: list[dict[str, Any]] | None, refused: bool, mode: str) -> str:
+        nonlocal saved
+        text = "".join(answer)
+        message = repo.add_message(conn, session_id, "assistant", "text", text, citations=citations)
+        saved = True
+        payload = {"message_id": message["id"], "citations": citations or [], "refused": refused}
+        return sse("done", {**payload, "mode": mode})
+
     try:
         history = repo.list_messages(conn, session_id, limit=settings.chat.memory_messages)
         user_message = repo.add_message(conn, session_id, "user", kind, content)
@@ -28,23 +42,34 @@ def stream_answer(
             repo.rename_session(conn, session_id, textwrap.shorten(content, 60, placeholder="…"))
         yield sse("meta", {"user_message_id": user_message["id"], "model": model})
 
+        scope = repo.get_scope(conn, session_id)
+        passages, filenames = None, {}
+        if scope:
+            passages = state.retriever.retrieve(content, scope)
+            if should_refuse(passages, settings.retrieval.refusal_threshold):
+                answer.append(NOT_FOUND)
+                yield sse("token", {"t": NOT_FOUND})
+                yield finish([], refused=True, mode="rag")
+                return
+            filenames = repo.document_names(conn, sorted({p.document_id for p in passages}))
+
         options = {
             "temperature": settings.chat.temperature,
             "num_ctx": settings.chat.num_ctx,
             "num_predict": settings.chat.max_tokens,
         }
-        for part in state.ollama.chat_stream(
-            model, build_messages(content, history), options=options
-        ):
+        messages = build_messages(content, history, passages, filenames)
+        for part in state.ollama.chat_stream(model, messages, options=options):
             if part.content:
                 answer.append(part.content)
                 yield sse("token", {"t": part.content})
 
-        message = repo.add_message(conn, session_id, "assistant", "text", "".join(answer))
-        saved = True
-        yield sse(
-            "done", {"message_id": message["id"], "citations": [], "refused": False, "mode": "chat"}
-        )
+        if passages is None:
+            yield finish(None, refused=False, mode="chat")
+        else:
+            refused = is_refusal("".join(answer))
+            citations = [] if refused else parse_citations("".join(answer), passages, filenames)
+            yield finish(citations, refused=refused, mode="rag")
     except OllamaError as exc:
         yield sse("error", {"detail": str(exc)})
     finally:
