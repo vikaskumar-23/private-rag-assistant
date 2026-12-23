@@ -1,5 +1,132 @@
 # PrivateRAG
 
-A local, private, multimodal document assistant. Ask questions about your own PDFs, images and voice notes; every answer comes from models running on your machine and cites the page it came from.
+Ask questions about your own PDFs, images and voice notes. Every answer comes from models
+running on your machine, cites the page it came from, and says so when your documents don't
+contain the answer. Nothing is sent to the internet: the app only talks to Ollama on `localhost`.
 
-Work in progress.
+The system's accuracy is measured rather than assumed: a hand-written test set over 310 pages
+of public documents, four retrieval setups compared on it, local models benchmarked on the same
+6 GB laptop GPU, and a CI job that fails when retrieval quality drops.
+
+**Live showcase:** _pending_ (a recorded demo; the app itself runs offline on your machine)
+
+![Chat with a cited answer and the source page open](docs/images/chat.png)
+
+## What it does
+
+- **Chat with your documents.** Upload PDFs, choose which ones a chat may use, and get streamed
+  answers with `[1]`, `[2]` markers. Clicking one opens the cited page with the passage highlighted.
+- **Refuses instead of guessing.** If the retrieved passages don't support an answer, the reply
+  is "I couldn't find this in your documents." (before the model is even called when retrieval
+  is clearly weak).
+- **Images and voice.** Attach an image and a local vision model answers about it. Record a
+  question in the browser; faster-whisper transcribes it locally and you can edit the text
+  before sending.
+- **Local models only.** Pick any chat model installed in Ollama; sessions are stored in SQLite
+  and survive restarts.
+- **Results page.** The retrieval comparison, model benchmark and answer quality, read from the
+  committed reports in [`api/reports/`](api/reports).
+
+## Results
+
+All numbers come from [`api/reports/`](api/reports), produced by the scripts in
+[`api/evals/`](api/evals) and copied into these tables by `uv run python -m evals.render_results`.
+Method and caveats: [docs/evaluation.md](docs/evaluation.md).
+
+### Retrieval: 63 answerable questions, 6 PDFs, 310 pages
+
+<!-- results:retrieval -->
+<!-- /results:retrieval -->
+
+### Answer quality: all 78 questions through the full app pipeline
+
+<!-- results:answers -->
+<!-- /results:answers -->
+
+### Local models on an RTX 3060 Laptop GPU (6 GB)
+
+<!-- results:benchmark -->
+<!-- /results:benchmark -->
+
+## Architecture
+
+```mermaid
+flowchart LR
+  UI["React app<br/>Chat, Documents, Results"] -- "REST + SSE" --> API["FastAPI"]
+  API --> RET["Retriever<br/>BM25 + vector, RRF, cross-encoder"]
+  RET --> CH[("ChromaDB")]
+  RET --> SQL[("SQLite")]
+  API --> OLL["Ollama<br/>chat, vision, embeddings"]
+  API --> ASR["faster-whisper"]
+  API --> REP[("reports/*.json")]
+```
+
+A question goes through hybrid retrieval (vector and BM25 candidates fused with Reciprocal
+Rank Fusion, then reranked by a cross-encoder), a refusal check on the best rerank score, and a
+grounded prompt that asks the model to cite passage numbers. Chunks never cross a page, so
+every citation maps to one page. Details: [docs/architecture.md](docs/architecture.md).
+
+## Quick start
+
+You need [Ollama](https://ollama.com) running on the host:
+
+```bash
+ollama pull nomic-embed-text
+ollama pull qwen3.5:4b-q4_K_M
+```
+
+Then either run everything in containers:
+
+```bash
+docker compose up --build        # http://localhost:5181
+```
+
+or run it directly ([uv](https://docs.astral.sh/uv/) and Node.js 20+):
+
+```bash
+cd api && uv sync && uv run uvicorn app.main:create_app --factory --port 8101
+cd web && npm install && npm run dev          # http://localhost:5181
+```
+
+No GPU? Set `PRAG_NUM_GPU=0` and everything runs on the CPU, just slower. Setup, configuration
+and tests: [docs/development.md](docs/development.md). HTTP API: [docs/api.md](docs/api.md)
+or `http://localhost:8101/docs`.
+
+Reproduce every number above (the benchmark alone takes a couple of hours):
+
+```bash
+cd api && uv run python -m evals.reproduce
+```
+
+## Decisions
+
+Each choice, the alternatives and the evidence are in [docs/decisions.md](docs/decisions.md).
+
+## Limitations
+
+- The test set is small (63 answerable questions; one question is about 1.6 points of hit@5)
+  and was written by one person. Treat differences of a point or two as noise.
+- The refusal threshold is tuned on the same test set; the cross-validated rates in
+  [docs/evaluation.md](docs/evaluation.md) are the honest estimate.
+- Scanned PDFs without a text layer are indexed with no text (no OCR), and the table shows it.
+- Follow-up questions are retrieved on their own text, so "and during probation?" retrieves
+  worse than a self-contained question.
+- Image questions go to the vision model without searching documents.
+- Latencies were measured on a shared laptop with other jobs running and vary with load.
+
+## Demo video
+
+_A two-minute walkthrough will be linked here._
+
+## Project layout
+
+```
+api/            FastAPI app (app/), evaluation (evals/), tests, config.yaml, reports/
+web/            React + Vite + TypeScript + Tailwind frontend
+docs/           architecture, decisions, evaluation, development, API
+docker-compose.yml
+```
+
+## License
+
+[MIT](LICENSE) © 2026 Vikas Kumar
