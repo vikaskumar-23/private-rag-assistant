@@ -1,3 +1,4 @@
+import itertools
 from pathlib import Path
 
 import pytest
@@ -41,7 +42,7 @@ def test_clean_page_joins_hyphenated_line_breaks_and_drops_blank_lines() -> None
 def test_chunk_fixed_respects_size_and_overlaps() -> None:
     chunks = chunk_fixed(WORDS, size=200, overlap=50)
     assert all(0 < len(c) <= 200 for c in chunks)
-    for left, right in zip(chunks, chunks[1:], strict=False):
+    for left, right in itertools.pairwise(chunks):
         assert right.split()[0] in left.split()
     covered = {w for c in chunks for w in c.split()}
     assert covered == set(WORDS.split())

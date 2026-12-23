@@ -72,3 +72,11 @@ class FakeTranscriber:
 
     def transcribe(self, path: str) -> dict[str, Any]:
         return {"text": self.text, "language": "en", "duration_s": 1.5}
+
+
+class FakeReranker:
+    """Scores a passage by how many query words it contains."""
+
+    def score(self, query: str, texts: list[str]) -> list[float]:
+        words = set(re.findall(r"\w+", query.lower()))
+        return [float(len(words & set(re.findall(r"\w+", t.lower())))) for t in texts]

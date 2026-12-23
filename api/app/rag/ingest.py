@@ -101,9 +101,12 @@ def chunk_semantic(
             merged[-1] = f"{merged[-1]} {group}"
         else:
             merged.append(group)
-    if len(merged) > 1 and len(merged[-1]) < min_chars:
-        if len(merged[-2]) + len(merged[-1]) < max_chars:
-            merged[-2] = f"{merged[-2]} {merged.pop()}"
+    if (
+        len(merged) > 1
+        and len(merged[-1]) < min_chars
+        and len(merged[-2]) + len(merged[-1]) < max_chars
+    ):
+        merged[-2] = f"{merged[-2]} {merged.pop()}"
 
     chunks: list[str] = []
     for text in merged:
