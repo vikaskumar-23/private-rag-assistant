@@ -34,3 +34,4 @@ Thumbs.db
 
 # Produced by the CI retrieval gate run
 api/reports/ci_retrieval.json
+!web/.env.showcase

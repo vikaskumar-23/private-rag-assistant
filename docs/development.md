@@ -96,5 +96,5 @@ uv run python -m evals.render_results     # refresh the tables in README.md and 
 
 ```bash
 cd api && uv run python scripts/record_showcase.py      # capture a real local session
-cd web && VITE_SHOWCASE=1 npm run build                 # static demo in web/dist
+cd web && npm run build:showcase                         # static demo in web/dist
 ```
