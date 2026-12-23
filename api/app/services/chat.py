@@ -5,6 +5,8 @@ Modes: "chat" (no documents in scope), "rag" (answer only from retrieved passage
 """
 
 import base64
+import logging
+import sqlite3
 import textwrap
 from collections.abc import Iterator
 from typing import Any
@@ -23,6 +25,8 @@ from app.sse import sse
 from app.state import AppState
 
 DEFAULT_TITLE = "New chat"
+
+log = logging.getLogger(__name__)
 
 
 def stream_answer(
@@ -62,6 +66,15 @@ def stream_answer(
         scope = [] if attachment else repo.get_scope(conn, session_id)
         passages, filenames = None, {}
         if scope:
+            documents = [repo.get_document(conn, d) for d in scope]
+            busy = [d["filename"] for d in documents if d and d["status"] == "processing"]
+            if busy:
+                names = ", ".join(busy)
+                yield sse(
+                    "error",
+                    {"detail": f"{names} is still being indexed. Ask again when it shows Ready."},
+                )
+                return
             passages = state.retriever.retrieve(content, scope)
             if should_refuse(passages, settings.retrieval.refusal_threshold):
                 answer.append(NOT_FOUND)
@@ -96,8 +109,15 @@ def stream_answer(
             yield finish(citations, refused=refused, mode="rag")
     except OllamaError as exc:
         yield sse("error", {"detail": str(exc)})
+    except Exception as exc:
+        log.exception("Answering failed in session %s", session_id)
+        yield sse("error", {"detail": f"Something went wrong while answering: {exc}"})
     finally:
         # Keep whatever was generated if the model failed or the client went away mid-stream.
-        if not saved and answer:
-            repo.add_message(conn, session_id, "assistant", "text", "".join(answer))
-        conn.close()
+        try:
+            if not saved and answer:
+                repo.add_message(conn, session_id, "assistant", "text", "".join(answer))
+        except sqlite3.Error:
+            log.exception("Could not save the partial answer in session %s", session_id)
+        finally:
+            conn.close()

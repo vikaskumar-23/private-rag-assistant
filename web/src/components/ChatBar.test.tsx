@@ -63,3 +63,9 @@ test('when disabled the reason is shown and nothing can be typed', () => {
   expect(screen.getByText('This is a recorded demo.')).toBeInTheDocument()
   expect(screen.getByRole('textbox', { name: /ask about your documents/i })).toBeDisabled()
 })
+
+test('if sending fails the question is put back in the box', async () => {
+  const { box } = setup({ onSend: vi.fn(async () => Promise.reject(new Error('API down'))) })
+  await userEvent.type(box, 'Keep me{Enter}')
+  expect(await screen.findByDisplayValue('Keep me')).toBe(box)
+})

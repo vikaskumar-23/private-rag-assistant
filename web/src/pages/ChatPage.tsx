@@ -33,6 +33,7 @@ function ChatPage() {
   const [modelError, setModelError] = useState<string | null>(null)
   const [scope, setScope] = useState<string[]>([])
   const [citation, setCitation] = useState<Citation | null>(null)
+  const [scopeError, setScopeError] = useState<string | null>(null)
   const pendingSent = useRef(false)
   const endRef = useRef<HTMLDivElement>(null)
   const { send } = conversation
@@ -63,22 +64,35 @@ function ChatPage() {
   }, [sessionId])
 
   // A first question typed on the new-chat screen arrives here after the session is created.
+  // Sent from a timer so StrictMode's mount, unmount, mount cycle in development cannot
+  // abort it before it starts.
   useEffect(() => {
     const pending = (location.state as { pending?: Outgoing } | null)?.pending
     if (!sessionId || !pending || pendingSent.current) return
-    pendingSent.current = true
-    navigate(location.pathname, { replace: true, state: null })
-    void send(sessionId, pending)
+    const timer = window.setTimeout(() => {
+      pendingSent.current = true
+      navigate(location.pathname, { replace: true, state: null })
+      void send(sessionId, pending)
+    })
+    return () => window.clearTimeout(timer)
   }, [sessionId, location, navigate, send])
 
   useEffect(() => {
     endRef.current?.scrollIntoView({ block: 'end' })
   }, [conversation.messages, conversation.draft?.answer])
 
+  const scopeRequest = useRef(0)
   const changeScope = useCallback(
     async (ids: string[]) => {
       setScope(ids)
-      if (sessionId) setScope(await api.setScope(sessionId, ids))
+      if (!sessionId) return
+      const request = ++scopeRequest.current
+      try {
+        const saved = await api.setScope(sessionId, ids)
+        if (request === scopeRequest.current) setScope(saved) // ignore out-of-order replies
+      } catch (e) {
+        setScopeError((e as Error).message)
+      }
     },
     [sessionId],
   )
@@ -93,7 +107,12 @@ function ChatPage() {
     const outgoing: Outgoing = { ...message, ...(model ? { model } : {}) }
     if (sessionId) return send(sessionId, outgoing)
     const session = await api.createSession()
-    if (scope.length) await api.setScope(session.id, scope)
+    try {
+      if (scope.length) await api.setScope(session.id, scope)
+    } catch (e) {
+      await api.deleteSession(session.id).catch(() => undefined)
+      throw e
+    }
     refreshSessions()
     navigate(`/chat/${session.id}`, { state: { pending: outgoing } })
   }
@@ -115,6 +134,11 @@ function ChatPage() {
             onChange={changeScope}
             disabled={isShowcase}
           />
+          {scopeError && (
+            <p role="alert" className="w-full text-sm text-danger">
+              The documents for this chat could not be saved: {scopeError}
+            </p>
+          )}
         </div>
 
         {/* Focusable so keyboard users can scroll a long conversation. */}

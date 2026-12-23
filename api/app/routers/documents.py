@@ -1,3 +1,4 @@
+import logging
 import shutil
 import uuid
 from pathlib import Path
@@ -12,6 +13,7 @@ from app.schemas import Document, PageText
 from app.services.ingest import ingest_document
 
 router = APIRouter(prefix="/api/documents")
+log = logging.getLogger(__name__)
 
 
 def _check_pdf(upload: UploadFile, max_bytes: int) -> None:
@@ -56,7 +58,10 @@ def delete_document(document_id: str, state: StateDep, conn: ConnDep) -> Respons
     if not repo.delete_document(conn, document_id):
         raise HTTPException(404, "Document not found")
     state.store.delete_document(document_id)
-    (state.uploads_dir / f"{document_id}.pdf").unlink(missing_ok=True)
+    try:
+        (state.uploads_dir / f"{document_id}.pdf").unlink(missing_ok=True)
+    except OSError:  # e.g. still open on Windows; the document itself is already gone
+        log.warning("Could not remove the file of deleted document %s", document_id)
     state.reload_index()
     return Response(status_code=204)
 

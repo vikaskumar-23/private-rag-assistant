@@ -173,3 +173,49 @@ def test_num_gpu_is_omitted_by_default(client: TestClient, fake_ollama) -> None:
     session_id = _new_session(client)
     _chat(client, session_id, "hi")
     assert "num_gpu" not in fake_ollama.chat_calls[-1]["options"]
+
+
+def test_question_while_a_scoped_document_is_indexing_is_not_refused(client, fake_ollama):
+    from app import repo
+
+    with client.state.connect() as conn:
+        repo.create_document(conn, "busy", "big.pdf")
+    session_id = _new_session(client)
+    client.put(f"/api/sessions/{session_id}/scope", json={"document_ids": ["busy"]})
+
+    _, events = _chat(client, session_id, "What does big.pdf say?")
+
+    assert events[-1][0] == "error" and "still being indexed" in events[-1][1]["detail"]
+    assert fake_ollama.chat_calls == []
+    roles = [m["role"] for m in client.get(f"/api/sessions/{session_id}/messages").json()]
+    assert roles == ["user"]
+
+
+def test_unexpected_failure_still_ends_the_stream_with_an_error(client, fake_ollama):
+    def explode(*args, **kwargs):
+        raise RuntimeError("disk full")
+
+    fake_ollama.chat_stream = explode
+    session_id = _new_session(client)
+
+    _, events = _chat(client, session_id, "hi")
+
+    assert events[-1] == ("error", {"detail": "Something went wrong while answering: disk full"})
+
+
+def test_deleting_a_chat_removes_its_attached_images(client) -> None:
+    from tests.test_multimodal_api import PNG, _ask_with_image
+
+    session_id = _new_session(client)
+    _ask_with_image(client, session_id, PNG)
+    assert list(client.state.images_dir.glob("*.png"))
+
+    client.delete(f"/api/sessions/{session_id}")
+
+    assert not list(client.state.images_dir.glob("*.png"))
+
+
+def test_state_changing_requests_need_the_app_header(client) -> None:
+    response = client.post("/api/sessions", json={}, headers={"X-PrivateRAG": ""})
+    assert response.status_code == 403
+    assert client.get("/api/sessions", headers={"X-PrivateRAG": ""}).status_code == 200
