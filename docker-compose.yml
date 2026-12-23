@@ -1,0 +1,27 @@
+# One-command local run: API + web in containers, Ollama on the host (for GPU access).
+#   docker compose up --build   ->  http://localhost:5181
+services:
+  api:
+    build: ./api
+    ports:
+      - "8101:8101"
+    environment:
+      OLLAMA_BASE_URL: http://host.docker.internal:11434
+      PRAG_CORS_ORIGINS: http://localhost:5181
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - privaterag-data:/data
+
+  web:
+    build:
+      context: ./web
+      args:
+        VITE_API_BASE_URL: http://localhost:8101
+    ports:
+      - "5181:5181"
+    depends_on:
+      - api
+
+volumes:
+  privaterag-data:

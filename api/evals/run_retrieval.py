@@ -147,12 +147,19 @@ def run_full(cpu: bool) -> None:
     print("refusal threshold ...", flush=True)
     default_strategy = settings.chunking.strategy
     store, chunks = index_for(default_strategy)
-    app_retriever = make_retriever(
-        store, chunks, embedder, settings.retrieval, rerankers[settings.retrieval.reranker_model]
-    )
-    scores_a = evaluate(app_retriever, answerable)["top_scores"]
-    scores_u = evaluate(app_retriever, unanswerable)["top_scores"]
-    chosen = choose_threshold(scores_a, scores_u)
+    refusal: dict[str, Any] = {}
+    for name, reranker in rerankers.items():
+        cfg_r = settings.retrieval.model_copy(update={"rerank": True, "reranker_model": name})
+        retriever = make_retriever(store, chunks, embedder, cfg_r, reranker)
+        scores_a = evaluate(retriever, answerable)["top_scores"]
+        scores_u = evaluate(retriever, unanswerable)["top_scores"]
+        refusal[name] = {
+            "chosen": choose_threshold(scores_a, scores_u),
+            "cross_validated": cross_validated_refusal(scores_a, scores_u, folds=5, seed=0),
+            "scores": {"answerable": scores_a, "unanswerable": scores_u},
+        }
+        print(f"  {name}: threshold={refusal[name]['chosen']['threshold']:.3f}", flush=True)
+    chosen = refusal[settings.retrieval.reranker_model]["chosen"]
 
     default_setup = next(
         (
@@ -190,11 +197,12 @@ def run_full(cpu: bool) -> None:
         {
             **run_metadata(),
             "reranker": settings.retrieval.reranker_model,
-            "answerable": len(scores_a),
-            "unanswerable": len(scores_u),
-            "chosen": chosen,
-            "cross_validated": cross_validated_refusal(scores_a, scores_u, folds=5, seed=0),
-            "scores": {"answerable": scores_a, "unanswerable": scores_u},
+            "answerable": len(answerable),
+            "unanswerable": len(unanswerable),
+            **{
+                k: v for k, v in refusal[settings.retrieval.reranker_model].items() if k != "scores"
+            },
+            "by_reranker": refusal,
         },
     )
     print(f"best chunking={best}; suggested refusal_threshold={chosen['threshold']:.3f}")
