@@ -3,7 +3,6 @@ import { AppShell } from './components/AppShell'
 import { ChatRoute } from './pages/ChatPage'
 import { DocumentsPage } from './pages/DocumentsPage'
 import { NotFoundPage } from './pages/NotFoundPage'
-import { ResultsPage } from './pages/ResultsPage'
 
 export const router = createBrowserRouter([
   {
@@ -13,7 +12,11 @@ export const router = createBrowserRouter([
       { index: true, Component: ChatRoute },
       { path: 'chat/:sessionId', Component: ChatRoute },
       { path: 'documents', Component: DocumentsPage },
-      { path: 'results', Component: ResultsPage },
+      {
+        path: 'results',
+        // Loaded on demand: the charts library is most of the bundle.
+        lazy: async () => ({ Component: (await import('./pages/ResultsPage')).ResultsPage }),
+      },
       { path: '*', Component: NotFoundPage },
     ],
   },
