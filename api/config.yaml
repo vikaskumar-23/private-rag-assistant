@@ -10,7 +10,7 @@ ollama:
   keep_alive: 10m
 
 chunking:
-  strategy: fixed          # fixed | semantic
+  strategy: semantic       # fixed | semantic (semantic won on MRR, see reports/retrieval.json)
   size: 800                # characters (fixed)
   overlap: 150             # characters (fixed)
   breakpoint_percentile: 90  # semantic: split where neighbour distance is in the top 10%
