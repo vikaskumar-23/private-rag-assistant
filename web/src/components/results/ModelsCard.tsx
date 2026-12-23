@@ -1,0 +1,189 @@
+import {
+  CartesianGrid,
+  LabelList,
+  ResponsiveContainer,
+  Scatter,
+  ScatterChart,
+  Tooltip,
+  XAxis,
+  YAxis,
+  ZAxis,
+} from 'recharts'
+import type { BenchmarkModel, BenchmarkReport } from '../../api'
+import { percent } from '../../lib/format'
+import { Card, NotMeasured } from './Card'
+
+const INK = '#18212f'
+const MARK = '#ffe45c'
+
+const label = (m: BenchmarkModel) => `${m.family} ${m.quantization.replace('_K_M', '')}`
+
+interface DotProps {
+  cx?: number
+  cy?: number
+  size?: number
+  payload?: BenchmarkModel & { chosen: boolean }
+}
+
+/** Q4 filled, Q8 hollow; the model the app uses wears the highlighter. */
+function Dot({ cx = 0, cy = 0, size = 64, payload }: DotProps) {
+  const r = Math.sqrt(size / Math.PI)
+  const q8 = payload?.quantization.toUpperCase().startsWith('Q8')
+  const fill = payload?.chosen ? MARK : q8 ? '#ffffff' : INK
+  return <circle cx={cx} cy={cy} r={r} fill={fill} stroke={INK} strokeWidth={2} />
+}
+
+export function ModelsCard({
+  report,
+  chosen,
+}: {
+  report: BenchmarkReport | null
+  chosen: string | null
+}) {
+  if (!report) {
+    return (
+      <Card
+        title="Models"
+        summary="Speed, memory and answer quality of local models on the same laptop."
+      >
+        <NotMeasured what="The model benchmark" />
+      </Card>
+    )
+  }
+  const data = report.models.map((m) => ({
+    ...m,
+    chosen: m.tag === chosen,
+    quality: m.correctness * 100,
+  }))
+  return (
+    <Card
+      title="Models"
+      summary={`${report.models.length} model builds on ${report.gpu}: generation speed against the share of ${report.prompts} test questions answered correctly. Circle area is GPU memory used.`}
+    >
+      <figure>
+        <div className="h-80" aria-hidden>
+          <ResponsiveContainer width="100%" height="100%">
+            <ScatterChart margin={{ top: 16, right: 32, bottom: 24, left: 8 }}>
+              <CartesianGrid stroke="#eef0f3" />
+              <XAxis
+                type="number"
+                dataKey="tokens_per_s"
+                name="Tokens per second"
+                tick={{ fill: '#4a5463', fontSize: 12 }}
+                label={{
+                  value: 'Tokens per second',
+                  position: 'bottom',
+                  offset: 4,
+                  fill: '#4a5463',
+                  fontSize: 13,
+                }}
+              />
+              <YAxis
+                type="number"
+                dataKey="quality"
+                name="Correct answers"
+                unit="%"
+                domain={[0, 100]}
+                tick={{ fill: '#4a5463', fontSize: 12 }}
+                width={48}
+              />
+              <ZAxis
+                type="number"
+                dataKey="vram_gb"
+                range={[60, 600]}
+                name="GPU memory"
+                unit=" GB"
+              />
+              <Tooltip
+                cursor={{ strokeDasharray: '3 3' }}
+                formatter={(value, name) => [
+                  typeof value === 'number' ? value.toFixed(1) : value,
+                  name,
+                ]}
+                labelFormatter={() => ''}
+              />
+              <Scatter data={data} shape={<Dot />} isAnimationActive={false}>
+                <LabelList
+                  dataKey={(d: unknown) => label(d as BenchmarkModel)}
+                  position="top"
+                  offset={12}
+                  style={{ fill: INK, fontSize: 12 }}
+                />
+              </Scatter>
+            </ScatterChart>
+          </ResponsiveContainer>
+        </div>
+        <figcaption className="mt-2 flex flex-wrap items-center gap-x-5 gap-y-1 text-sm text-ink-soft">
+          <span className="flex items-center gap-1.5">
+            <span aria-hidden className="inline-block size-3 rounded-full bg-ink" /> 4-bit (Q4_K_M)
+          </span>
+          <span className="flex items-center gap-1.5">
+            <span aria-hidden className="inline-block size-3 rounded-full border-2 border-ink" />{' '}
+            8-bit (Q8_0)
+          </span>
+          {chosen && (
+            <span className="flex items-center gap-1.5">
+              <span
+                aria-hidden
+                className="inline-block size-3 rounded-full border-2 border-ink bg-mark"
+              />{' '}
+              The app’s default model
+            </span>
+          )}
+        </figcaption>
+      </figure>
+
+      <div className="mt-6 overflow-x-auto">
+        <table className="w-full text-left text-sm tabular-nums">
+          <caption className="sr-only">Model benchmark</caption>
+          <thead className="text-ink-soft">
+            <tr>
+              <th scope="col" className="py-1.5 pr-4 font-semibold">
+                Model
+              </th>
+              <th scope="col" className="py-1.5 pr-4 text-right font-semibold">
+                Tokens/s
+              </th>
+              <th scope="col" className="py-1.5 pr-4 text-right font-semibold">
+                First token (p50 / p95)
+              </th>
+              <th scope="col" className="py-1.5 pr-4 text-right font-semibold">
+                GPU memory
+              </th>
+              <th scope="col" className="py-1.5 pr-4 text-right font-semibold">
+                On GPU
+              </th>
+              <th scope="col" className="py-1.5 pr-4 text-right font-semibold">
+                Faithful
+              </th>
+              <th scope="col" className="py-1.5 text-right font-semibold">
+                Correct
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {report.models.map((m) => (
+              <tr
+                key={m.tag}
+                className={`border-t border-rule ${m.tag === chosen ? 'bg-mark/40' : ''}`}
+              >
+                <th scope="row" className="py-1.5 pr-4 font-normal">
+                  {m.tag}
+                  {m.tag === chosen && <span className="sr-only"> (default)</span>}
+                </th>
+                <td className="py-1.5 pr-4 text-right">{m.tokens_per_s.toFixed(1)}</td>
+                <td className="py-1.5 pr-4 text-right">
+                  {Math.round(m.ttft_ms_p50)} / {Math.round(m.ttft_ms_p95)} ms
+                </td>
+                <td className="py-1.5 pr-4 text-right">{m.vram_gb.toFixed(1)} GB</td>
+                <td className="py-1.5 pr-4 text-right">{percent(m.gpu_share)}</td>
+                <td className="py-1.5 pr-4 text-right">{percent(m.faithfulness)}</td>
+                <td className="py-1.5 text-right">{percent(m.correctness)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </Card>
+  )
+}

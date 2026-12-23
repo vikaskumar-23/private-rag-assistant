@@ -1,0 +1,77 @@
+import type { AnswersReport } from '../../api'
+import { percent, shortDateTime } from '../../lib/format'
+import { Card, NotMeasured } from './Card'
+
+function Figure({ value, label, detail }: { value: string; label: string; detail: string }) {
+  return (
+    <div>
+      <dt className="font-semibold">{label}</dt>
+      <dd className="mt-1 text-xl font-bold tabular-nums">{value}</dd>
+      <dd className="mt-1 text-sm text-ink-soft">{detail}</dd>
+    </div>
+  )
+}
+
+export function AnswersCard({ report }: { report: AnswersReport | null }) {
+  if (!report) {
+    return (
+      <Card
+        title="Answers"
+        summary="Whether answers stay faithful to the passages and refuse when they should."
+      >
+        <NotMeasured what="Answer quality" />
+      </Card>
+    )
+  }
+  const agreement = report.judge_agreement
+  return (
+    <Card
+      title="Answers"
+      summary={`Every test question answered end to end by ${report.model}, then marked by a local judge model (${report.judge_model}) whose verdicts were checked against hand labels.`}
+    >
+      <dl className="grid gap-x-8 gap-y-6 sm:grid-cols-2 lg:grid-cols-3">
+        <Figure
+          value={percent(report.faithfulness)}
+          label="Faithful to the passages"
+          detail={`of answered questions, judged against the retrieved text`}
+        />
+        <Figure
+          value={percent(report.correctness)}
+          label="Correct"
+          detail={`of ${report.answerable} answerable questions, against the reference answer`}
+        />
+        <Figure
+          value={percent(report.correct_refusal)}
+          label="Correct refusals"
+          detail={`of ${report.unanswerable} questions the documents cannot answer`}
+        />
+        <Figure
+          value={percent(report.false_refusal)}
+          label="Refused but answerable"
+          detail={`of ${report.answerable} answerable questions`}
+        />
+        <Figure
+          value={agreement ? percent(agreement.overall) : 'Not checked'}
+          label="Judge agreement"
+          detail={agreement ? `with ${agreement.n} answers labelled by hand` : 'no hand labels yet'}
+        />
+        <Figure
+          value={`${(report.latency_ms.p50 / 1000).toFixed(1)} s / ${(report.latency_ms.p95 / 1000).toFixed(1)} s`}
+          label="Time to full answer"
+          detail="median and 95th percentile, including retrieval"
+        />
+      </dl>
+      <p className="mt-6 text-sm text-ink-soft">
+        Last run {shortDateTime(report.generated_at)}
+        {report.git_commit ? ` at commit ${report.git_commit}` : ''}. Pipeline:{' '}
+        {report.pipeline.chunking} chunks, {report.pipeline.mode} search
+        {report.pipeline.reranker ? `, reranked by ${report.pipeline.reranker}` : ''}, top{' '}
+        {report.pipeline.top_k} passages
+        {report.pipeline.refusal_threshold !== null
+          ? `, refusal threshold ${report.pipeline.refusal_threshold.toFixed(2)}`
+          : ''}
+        .
+      </p>
+    </Card>
+  )
+}
