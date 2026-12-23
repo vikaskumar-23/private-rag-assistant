@@ -1,0 +1,148 @@
+"""PDF -> page text -> chunks. Chunks never cross a page, so every chunk cites exactly one page."""
+
+import re
+from collections.abc import Callable
+from pathlib import Path
+
+import numpy as np
+import pypdfium2 as pdfium
+
+from app.config import ChunkingSettings
+from app.rag.types import ChunkRecord
+
+EmbedFn = Callable[[list[str]], list[list[float]]]
+
+_SENTENCE_END = re.compile(r"(?<=[.!?])[\"')\]]*\s+(?=[\"'(\[]?[A-Z0-9])")
+_LINE_HYPHEN = re.compile(r"(\w)-\n(?=[a-z])")
+
+
+class PdfError(ValueError):
+    """The file could not be read as a PDF."""
+
+
+def clean_page(raw: str) -> str:
+    text = _LINE_HYPHEN.sub(r"\1", raw.replace("\r\n", "\n").replace("\r", "\n"))
+    lines = (" ".join(line.split()) for line in text.split("\n"))
+    return "\n".join(line for line in lines if line)
+
+
+def extract_pages(path: Path) -> list[str]:
+    """Text of each page, in order (index 0 is page 1). Image-only pages give ''."""
+    try:
+        pdf = pdfium.PdfDocument(path)
+    except pdfium.PdfiumError as exc:
+        raise PdfError(f"Could not read PDF: {exc}") from exc
+    try:
+        return [clean_page(page.get_textpage().get_text_range()) for page in pdf]
+    finally:
+        pdf.close()
+
+
+def _flatten(text: str) -> str:
+    return " ".join(text.split())
+
+
+def chunk_fixed(text: str, size: int, overlap: int) -> list[str]:
+    """Character windows of at most `size`, cut at spaces, each starting `overlap` chars back."""
+    text = _flatten(text)
+    chunks: list[str] = []
+    start = 0
+    while start < len(text):
+        end = min(start + size, len(text))
+        if end < len(text):
+            cut = text.rfind(" ", start + 1, end + 1)
+            if cut > start:
+                end = cut
+        chunks.append(text[start:end].strip())
+        if end >= len(text):
+            break
+        back = text.find(" ", end - overlap, end) if overlap else -1
+        start = back + 1 if back > start else end
+    return [c for c in chunks if c]
+
+
+def split_sentences(text: str) -> list[str]:
+    pieces = [p.strip() for p in _SENTENCE_END.split(_flatten(text)) if p.strip()]
+    sentences: list[str] = []
+    for piece in pieces:
+        # "4." or "(a)" on its own is list numbering, not a sentence.
+        if sentences and len(sentences[-1]) <= 4:
+            sentences[-1] = f"{sentences[-1]} {piece}"
+        else:
+            sentences.append(piece)
+    return sentences
+
+
+def neighbour_distances(embeddings: list[list[float]]) -> list[float]:
+    """Cosine distance between each sentence and the next."""
+    if len(embeddings) < 2:
+        return []
+    vectors = np.asarray(embeddings, dtype=np.float32)
+    vectors /= np.linalg.norm(vectors, axis=1, keepdims=True) + 1e-12
+    return (1.0 - np.sum(vectors[:-1] * vectors[1:], axis=1)).tolist()
+
+
+def chunk_semantic(
+    sentences: list[str], distances: list[float], threshold: float, min_chars: int, max_chars: int
+) -> list[str]:
+    """Split where the meaning shifts (distance >= threshold), then fix up chunk sizes."""
+    if not sentences:
+        return []
+    groups = [sentences[0]]
+    for sentence, distance in zip(sentences[1:], distances, strict=True):
+        if distance >= threshold:
+            groups.append(sentence)
+        else:
+            groups[-1] = f"{groups[-1]} {sentence}"
+
+    merged: list[str] = []
+    for group in groups:
+        if merged and len(merged[-1]) < min_chars and len(merged[-1]) + len(group) < max_chars:
+            merged[-1] = f"{merged[-1]} {group}"
+        else:
+            merged.append(group)
+    if len(merged) > 1 and len(merged[-1]) < min_chars:
+        if len(merged[-2]) + len(merged[-1]) < max_chars:
+            merged[-2] = f"{merged[-2]} {merged.pop()}"
+
+    chunks: list[str] = []
+    for text in merged:
+        chunks.extend([text] if len(text) <= max_chars else chunk_fixed(text, max_chars, 0))
+    return chunks
+
+
+def make_chunks(
+    document_id: str,
+    pages: list[str],
+    cfg: ChunkingSettings,
+    embed_sentences: EmbedFn | None = None,
+) -> list[ChunkRecord]:
+    if cfg.strategy == "fixed":
+        per_page = [chunk_fixed(text, cfg.size, cfg.overlap) for text in pages]
+    else:
+        if embed_sentences is None:
+            raise ValueError("semantic chunking needs a sentence embedding function")
+        per_page = _semantic_pages(pages, cfg, embed_sentences)
+    return [
+        ChunkRecord(f"{document_id}:{page}:{idx}", document_id, page, idx, text)
+        for page, chunks in enumerate(per_page, start=1)
+        for idx, text in enumerate(chunks)
+    ]
+
+
+def _semantic_pages(pages: list[str], cfg: ChunkingSettings, embed: EmbedFn) -> list[list[str]]:
+    sentences = [split_sentences(text) for text in pages]
+    flat = [s for page in sentences for s in page]
+    vectors = embed(flat) if flat else []
+    distances: list[list[float]] = []
+    offset = 0
+    for page in sentences:
+        distances.append(neighbour_distances(vectors[offset : offset + len(page)]))
+        offset += len(page)
+    every = [d for page in distances for d in page]
+    # One threshold per document: a page with two sentences has no meaningful percentile.
+    threshold = float(np.percentile(every, cfg.breakpoint_percentile)) if every else 1.0
+    return [
+        chunk_semantic(s, d, threshold, cfg.min_chars, cfg.max_chars)
+        for s, d in zip(sentences, distances, strict=True)
+    ]
