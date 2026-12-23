@@ -160,3 +160,16 @@ def test_model_refusal_is_flagged_and_drops_citations(client, fake_ollama, tmp_p
 
     assert events[-1][1]["refused"] is True
     assert events[-1][1]["citations"] == []
+
+
+def test_num_gpu_setting_is_passed_to_ollama(client: TestClient, fake_ollama) -> None:
+    client.state.settings.ollama.num_gpu = 0
+    session_id = _new_session(client)
+    _chat(client, session_id, "hi")
+    assert fake_ollama.chat_calls[-1]["options"]["num_gpu"] == 0
+
+
+def test_num_gpu_is_omitted_by_default(client: TestClient, fake_ollama) -> None:
+    session_id = _new_session(client)
+    _chat(client, session_id, "hi")
+    assert "num_gpu" not in fake_ollama.chat_calls[-1]["options"]

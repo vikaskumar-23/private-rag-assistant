@@ -21,6 +21,7 @@ class OllamaSettings(_Section):
     embed_model: str
     timeout_s: float
     keep_alive: str
+    num_gpu: int | None = None
 
 
 class ChunkingSettings(_Section):
@@ -113,6 +114,8 @@ def load_settings(path: Path | None = None) -> Settings:
         raw["ollama"]["base_url"] = url
     if data_dir := os.environ.get("PRAG_DATA_DIR"):
         raw["paths"]["data_dir"] = data_dir
+    if (num_gpu := os.environ.get("PRAG_NUM_GPU")) is not None:
+        raw["ollama"]["num_gpu"] = int(num_gpu)
     if origins := os.environ.get("PRAG_CORS_ORIGINS"):
         raw["cors_origins"] = [o.strip() for o in origins.split(",") if o.strip()]
     return Settings.model_validate(raw)

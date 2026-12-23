@@ -31,3 +31,10 @@ def test_unknown_chunking_strategy_is_rejected(tmp_path: Path) -> None:
     bad.write_text(re.sub(r"strategy: \w+", "strategy: magic", text, count=1), encoding="utf-8")
     with pytest.raises(ValueError):
         load_settings(bad)
+
+
+def test_num_gpu_environment_override(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("PRAG_NUM_GPU", "0")
+    assert load_settings().ollama.num_gpu == 0
+    monkeypatch.delenv("PRAG_NUM_GPU")
+    assert load_settings().ollama.num_gpu is None

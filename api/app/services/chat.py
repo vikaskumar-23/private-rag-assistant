@@ -75,6 +75,8 @@ def stream_answer(
             "num_ctx": settings.chat.num_ctx,
             "num_predict": settings.chat.max_tokens,
         }
+        if settings.ollama.num_gpu is not None:
+            options["num_gpu"] = settings.ollama.num_gpu
         if attachment is not None:
             image = base64.b64encode((state.uploads_dir / attachment).read_bytes()).decode()
             messages = build_vision_messages(content, history, image)
