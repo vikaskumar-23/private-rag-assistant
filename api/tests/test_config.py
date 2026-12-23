@@ -1,0 +1,32 @@
+from pathlib import Path
+
+import pytest
+
+from app.config import API_DIR, load_settings
+
+
+def test_defaults_come_from_config_yaml(monkeypatch: pytest.MonkeyPatch) -> None:
+    for var in ("OLLAMA_BASE_URL", "PRAG_DATA_DIR", "PRAG_CORS_ORIGINS", "PRAG_CONFIG"):
+        monkeypatch.delenv(var, raising=False)
+    settings = load_settings()
+    assert settings.ollama.embed_model == "nomic-embed-text"
+    assert settings.retrieval.rrf_k == 60
+    assert settings.data_dir == API_DIR / "data"
+
+
+def test_environment_overrides(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    monkeypatch.setenv("OLLAMA_BASE_URL", "http://host.docker.internal:11434")
+    monkeypatch.setenv("PRAG_DATA_DIR", str(tmp_path))
+    monkeypatch.setenv("PRAG_CORS_ORIGINS", "https://a.example, https://b.example")
+    settings = load_settings()
+    assert settings.ollama.base_url == "http://host.docker.internal:11434"
+    assert settings.data_dir == tmp_path
+    assert settings.cors_origins == ["https://a.example", "https://b.example"]
+
+
+def test_unknown_chunking_strategy_is_rejected(tmp_path: Path) -> None:
+    text = (API_DIR / "config.yaml").read_text(encoding="utf-8")
+    bad = tmp_path / "config.yaml"
+    bad.write_text(text.replace("strategy: fixed", "strategy: magic"), encoding="utf-8")
+    with pytest.raises(ValueError):
+        load_settings(bad)
