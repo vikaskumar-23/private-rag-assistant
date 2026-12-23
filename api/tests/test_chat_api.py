@@ -23,9 +23,10 @@ def test_health_reports_ollama_status(client: TestClient, fake_ollama) -> None:
     assert client.get("/health").json()["ollama"] is False
 
 
-def test_models_lists_chat_models_only(client: TestClient) -> None:
-    names = [m["name"] for m in client.get("/api/models").json()]
-    assert names == ["qwen3.5:4b-q4_K_M", "llama3.2:3b-instruct-q4_K_M"]
+def test_models_lists_chat_models_only_and_flags_the_default(client: TestClient) -> None:
+    models = client.get("/api/models").json()
+    assert [m["name"] for m in models] == ["qwen3.5:4b-q4_K_M", "llama3.2:3b-instruct-q4_K_M"]
+    assert [m["default"] for m in models] == [True, False]
 
 
 def test_sessions_create_list_delete(client: TestClient) -> None:

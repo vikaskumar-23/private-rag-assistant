@@ -25,6 +25,7 @@ def models(state: StateDep) -> list[Model]:
             quantization=m.quantization,
             size_bytes=m.size_bytes,
             vision=m.vision,
+            default=m.name == state.settings.ollama.chat_model,
         )
         for m in installed
         if not m.embedding
