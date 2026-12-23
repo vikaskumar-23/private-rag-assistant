@@ -1,6 +1,9 @@
 """Benchmark local chat models on the same RAG prompts: speed, memory and answer quality.
 
-    uv run python -m evals.benchmark_models [--prompts N] [--runs N]
+    uv run python -m evals.benchmark_models [--prompts N] [--runs N] [--resume]
+
+Each finished model and each judge verdict is checkpointed under data/eval/, so after an
+interruption `--resume` continues where it stopped.
 
 Per model: one warm-up request, then `runs` passes over the prompts. Tokens/s is Ollama's own
 eval_count / eval_duration; time to first token is measured in this client while streaming;
@@ -8,6 +11,7 @@ GPU memory comes from /api/ps. Quality is the judge's verdict on the first pass'
 """
 
 import argparse
+import json
 import statistics
 import subprocess
 from typing import Any
@@ -49,6 +53,17 @@ def gpu_share(ps_entry: dict[str, Any]) -> float:
     return ps_entry["size_vram"] / ps_entry["size"] if ps_entry.get("size") else 0.0
 
 
+def _read_jsonl(path) -> list[dict[str, Any]]:
+    if not path.exists():
+        return []
+    return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line]
+
+
+def _append_jsonl(path, record: dict[str, Any]) -> None:
+    with path.open("a", encoding="utf-8", newline="\n") as fh:
+        fh.write(json.dumps(record, ensure_ascii=False) + "\n")
+
+
 def gpu_name() -> str:
     try:
         out = subprocess.run(
@@ -70,7 +85,16 @@ def main() -> None:
     parser.add_argument("--prompts", type=int, default=cfg.benchmark_prompts)
     parser.add_argument("--runs", type=int, default=cfg.benchmark_runs)
     parser.add_argument("--models", nargs="*", default=cfg.benchmark_models)
+    parser.add_argument("--resume", action="store_true", help="continue an interrupted run")
     args = parser.parse_args()
+    work = settings.data_dir / "eval"
+    work.mkdir(parents=True, exist_ok=True)
+    models_path, verdicts_path = work / "benchmark_partial.jsonl", work / "benchmark_verdicts.jsonl"
+    if not args.resume:
+        models_path.unlink(missing_ok=True)
+        verdicts_path.unlink(missing_ok=True)
+    finished = {r["row"]["tag"]: r for r in _read_jsonl(models_path)}
+    verdicts = {(r["tag"], r["index"]): r["verdict"] for r in _read_jsonl(verdicts_path)}
 
     client = ollama_client(settings)
     retriever = app_retriever(settings, eval_embedder(settings))
@@ -84,6 +108,11 @@ def main() -> None:
 
     results, answers = [], {}
     for tag in args.models:
+        if tag in finished:
+            results.append(finished[tag]["row"])
+            answers[tag] = finished[tag]["answers"]
+            print(f"{tag}: already measured, skipping", flush=True)
+            continue
         for loaded in client.ps():
             client.unload(loaded["name"])
         print(f"{tag}: warm-up", flush=True)
@@ -99,32 +128,42 @@ def main() -> None:
                 print(f"  run {run + 1} prompt {i + 1}: {result['ttft_ms']:.0f} ms", flush=True)
         client.unload(tag)
         info = installed[tag]
-        results.append(
-            {
-                "tag": tag,
-                "family": tag.split(":")[0],
-                "parameters": info.parameter_size,
-                "quantization": info.quantization,
-                "size_gb": round(info.size_bytes / 1e9, 2),
-                "vram_gb": round(ps_entry["size_vram"] / 1e9, 2),
-                "gpu_share": round(gpu_share(ps_entry), 3),
-                **summarise_runs(runs),
-            }
-        )
+        row = {
+            "tag": tag,
+            "family": tag.split(":")[0],
+            "parameters": info.parameter_size,
+            "quantization": info.quantization,
+            "size_gb": round(info.size_bytes / 1e9, 2),
+            "vram_gb": round(ps_entry["size_vram"] / 1e9, 2),
+            "gpu_share": round(gpu_share(ps_entry), 3),
+            **summarise_runs(runs),
+        }
+        results.append(row)
+        _append_jsonl(models_path, {"row": row, "answers": answers[tag]})
 
     print(f"judging with {cfg.judge_model}", flush=True)
     for row in results:
         faithful = correct = answered = 0
-        for (q, passages, _), answer in zip(prompts, answers[row["tag"]], strict=True):
+        for index, ((q, passages, _), answer) in enumerate(
+            zip(prompts, answers[row["tag"]], strict=True)
+        ):
             if is_refusal(answer):
                 continue
-            raw = client.chat(
-                cfg.judge_model,
-                build_judge_messages(q["question"], passage_texts(passages), q["answer"], answer),
-                options=judge_options(settings),
-                format=VERDICT_SCHEMA,
-            )
-            verdict = parse_verdict(raw)
+            key = (row["tag"], index)
+            if key not in verdicts:
+                raw = client.chat(
+                    cfg.judge_model,
+                    build_judge_messages(
+                        q["question"], passage_texts(passages), q["answer"], answer
+                    ),
+                    options=judge_options(settings),
+                    format=VERDICT_SCHEMA,
+                )
+                verdicts[key] = parse_verdict(raw)
+                _append_jsonl(
+                    verdicts_path, {"tag": key[0], "index": index, "verdict": verdicts[key]}
+                )
+            verdict = verdicts[key]
             answered += 1
             faithful += verdict["faithful"]
             correct += verdict["correct"]
