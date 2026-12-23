@@ -11,9 +11,9 @@ ollama:
   num_gpu: null            # 0 = CPU only (no GPU, or the GPU is busy); null = let Ollama decide
 
 chunking:
-  strategy: semantic       # fixed | semantic (semantic won on MRR, see reports/retrieval.json)
-  size: 800                # characters (fixed)
-  overlap: 150             # characters (fixed)
+  strategy: fixed          # fixed | semantic; chosen by evals/run_retrieval.py
+  size: 400                # characters (fixed); best of the size sweep
+  overlap: 75              # characters (fixed)
   breakpoint_percentile: 90  # semantic: split where neighbour distance is in the top 10%
   min_chars: 200           # semantic: merge smaller pieces
   max_chars: 1200          # semantic: split larger pieces
@@ -25,7 +25,7 @@ retrieval:
   rrf_k: 60
   top_k: 5
   rerank: true
-  reranker_model: cross-encoder/ms-marco-MiniLM-L-6-v2
+  reranker_model: BAAI/bge-reranker-base
   refusal_threshold: null  # best rerank score below this -> "not found"
 
 chat:

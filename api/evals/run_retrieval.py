@@ -80,92 +80,95 @@ def run_full(cpu: bool) -> None:
     corpus = load_corpus()
     embedder = eval_embedder(settings, cpu)
     depth_cfg = settings.retrieval.model_copy(update={"top_k": cfg.depth})
-    indexes: dict[str, Any] = {}
+    indexes: dict[tuple[str, int, int], Any] = {}
 
-    def index_for(strategy: str):
-        if strategy not in indexes:
-            print(f"indexing corpus with {strategy} chunks ...", flush=True)
-            indexes[strategy] = build_index(
-                corpus, _chunking(settings.chunking, strategy), embedder
-            )
-        return indexes[strategy]
+    def index_for(chunking: ChunkingSettings):
+        key = (chunking.strategy, chunking.size, chunking.overlap)
+        if key not in indexes:
+            print(f"indexing corpus with {key} ...", flush=True)
+            indexes[key] = build_index(corpus, chunking, embedder)
+        return indexes[key]
 
-    def run_setup(setup, strategy: str, retrieval: RetrievalSettings, reranker=None):
-        store, chunks = index_for(strategy)
-        retriever = make_retriever(store, chunks, embedder, retrieval, reranker)
-        result = evaluate(retriever, answerable)
-        summary = summarise(answerable, result["ranks"], result["latencies_ms"])
+    def score(chunking: ChunkingSettings, retrieval: RetrievalSettings, reranker=None):
+        store, chunks = index_for(chunking)
+        result = evaluate(make_retriever(store, chunks, embedder, retrieval, reranker), answerable)
+        return result, summarise(answerable, result["ranks"], result["latencies_ms"]), len(chunks)
+
+    # 1. Pick the fixed chunk size first, so the fixed-vs-semantic comparison is fair.
+    print("fixed chunk size sweep ...", flush=True)
+    vector = depth_cfg.model_copy(update={"mode": "vector", "rerank": False})
+    sweep = []
+    for size, overlap in cfg.chunk_sizes:
+        _, summary, n = score(_chunking(settings.chunking, "fixed", size, overlap), vector)
+        sweep.append({"size": size, "overlap": overlap, "chunks": n, **summary})
         print(
-            f"  setup {setup.id}: hit@5={summary['hit_at_5']:.3f} mrr={summary['mrr']:.3f}",
-            flush=True,
+            f"  size {size}: hit@5={summary['hit_at_5']:.3f} mrr={summary['mrr']:.3f}", flush=True
         )
-        return {
-            "id": setup.id,
-            "name": setup.name,
-            "chunking": strategy,
-            "mode": retrieval.mode,
-            "reranker": retrieval.reranker_model if retrieval.rerank else None,
-            "chunks": len(chunks),
-            **summary,
-            "ranks": dict(zip([q["id"] for q in answerable], result["ranks"], strict=True)),
-        }
+    best_size = max(sweep, key=lambda r: (r["hit_at_5"], r["mrr"]))
+    chunkings = {
+        "fixed": _chunking(settings.chunking, "fixed", best_size["size"], best_size["overlap"]),
+        "semantic": _chunking(settings.chunking, "semantic"),
+    }
 
+    # 2. The four setups.
     rerankers = {name: Reranker(name) for name in cfg.rerankers}
     results: list[dict[str, Any]] = []
     for setup in cfg.setups:
         strategy = best_chunking(results[:2]) if setup.chunking == "best" else setup.chunking
         retrieval = depth_cfg.model_copy(update={"mode": setup.mode, "rerank": setup.rerank})
         reranker = rerankers[settings.retrieval.reranker_model] if setup.rerank else None
-        results.append(run_setup(setup, strategy, retrieval, reranker))
-
+        result, summary, n = score(chunkings[strategy], retrieval, reranker)
+        print(
+            f"  setup {setup.id}: hit@5={summary['hit_at_5']:.3f} mrr={summary['mrr']:.3f}",
+            flush=True,
+        )
+        results.append(
+            {
+                "id": setup.id,
+                "name": setup.name,
+                "chunking": strategy,
+                "chunk_size": chunkings[strategy].size if strategy == "fixed" else None,
+                "mode": retrieval.mode,
+                "reranker": retrieval.reranker_model if retrieval.rerank else None,
+                "chunks": n,
+                **summary,
+                "ranks": dict(zip([q["id"] for q in answerable], result["ranks"], strict=True)),
+            }
+        )
     best = best_chunking(results[:2])
-    print("reranker ablation ...", flush=True)
-    ablation = []
+
+    # 3. Each candidate reranker on the best chunks + hybrid search, with its refusal threshold.
+    print("reranker ablation and refusal thresholds ...", flush=True)
+    store, chunks = index_for(chunkings[best])
+    ablation, refusal = [], {}
     for name, reranker in rerankers.items():
         retrieval = depth_cfg.model_copy(
             update={"mode": "hybrid", "rerank": True, "reranker_model": name}
         )
-        store, chunks = index_for(best)
-        result = evaluate(make_retriever(store, chunks, embedder, retrieval, reranker), answerable)
+        retriever = make_retriever(store, chunks, embedder, retrieval, reranker)
+        result = evaluate(retriever, answerable)
         summary = summarise(answerable, result["ranks"], result["latencies_ms"])
         ablation.append({"model": name, **{k: v for k, v in summary.items() if k != "by_type"}})
-        print(f"  {name}: hit@5={summary['hit_at_5']:.3f} mrr={summary['mrr']:.3f}", flush=True)
-
-    print("fixed chunk size sweep ...", flush=True)
-    sweep = []
-    for size, overlap in cfg.chunk_sizes:
-        chunking = _chunking(settings.chunking, "fixed", size, overlap)
-        store, chunks = build_index(corpus, chunking, embedder)
-        retrieval = depth_cfg.model_copy(update={"mode": "vector", "rerank": False})
-        result = evaluate(make_retriever(store, chunks, embedder, retrieval), answerable)
-        summary = summarise(answerable, result["ranks"], result["latencies_ms"])
-        sweep.append({"size": size, "overlap": overlap, "chunks": len(chunks), **summary})
-        print(
-            f"  size {size}: hit@5={summary['hit_at_5']:.3f} mrr={summary['mrr']:.3f}", flush=True
-        )
-
-    print("refusal threshold ...", flush=True)
-    default_strategy = settings.chunking.strategy
-    store, chunks = index_for(default_strategy)
-    refusal: dict[str, Any] = {}
-    for name, reranker in rerankers.items():
-        cfg_r = settings.retrieval.model_copy(update={"rerank": True, "reranker_model": name})
-        retriever = make_retriever(store, chunks, embedder, cfg_r, reranker)
-        scores_a = evaluate(retriever, answerable)["top_scores"]
+        scores_a = result["top_scores"]
         scores_u = evaluate(retriever, unanswerable)["top_scores"]
         refusal[name] = {
             "chosen": choose_threshold(scores_a, scores_u),
             "cross_validated": cross_validated_refusal(scores_a, scores_u, folds=5, seed=0),
             "scores": {"answerable": scores_a, "unanswerable": scores_u},
         }
-        print(f"  {name}: threshold={refusal[name]['chosen']['threshold']:.3f}", flush=True)
-    chosen = refusal[settings.retrieval.reranker_model]["chosen"]
+        print(
+            f"  {name}: hit@5={summary['hit_at_5']:.3f} mrr={summary['mrr']:.3f} "
+            f"threshold={refusal[name]['chosen']['threshold']:.3f}",
+            flush=True,
+        )
 
+    app = settings.chunking
     default_setup = next(
         (
             r["id"]
             for r in results
-            if r["chunking"] == default_strategy
+            if r["chunking"] == app.strategy
+            and (r["chunk_size"] in (None, app.size))
             and r["mode"] == settings.retrieval.mode
             and (r["reranker"] is not None) == settings.retrieval.rerank
         ),
@@ -185,6 +188,7 @@ def run_full(cpu: bool) -> None:
                 "vector": settings.retrieval.k_vector,
                 "bm25": settings.retrieval.k_bm25,
             },
+            "best_fixed_size": {"size": best_size["size"], "overlap": best_size["overlap"]},
             "best_chunking": best,
             "default_setup": default_setup,
             "setups": results,
@@ -192,20 +196,23 @@ def run_full(cpu: bool) -> None:
             "chunk_size_sweep": sweep,
         },
     )
+    reranker = settings.retrieval.reranker_model
     write_report(
         "threshold",
         {
             **run_metadata(),
-            "reranker": settings.retrieval.reranker_model,
+            "reranker": reranker,
+            "chunking": best,
             "answerable": len(answerable),
             "unanswerable": len(unanswerable),
-            **{
-                k: v for k, v in refusal[settings.retrieval.reranker_model].items() if k != "scores"
-            },
+            **{k: v for k, v in refusal[reranker].items() if k != "scores"},
             "by_reranker": refusal,
         },
     )
-    print(f"best chunking={best}; suggested refusal_threshold={chosen['threshold']:.3f}")
+    print(
+        f"best fixed size={best_size['size']}; best chunking={best}; "
+        f"thresholds={ {k: round(v['chosen']['threshold'], 3) for k, v in refusal.items()} }"
+    )
 
 
 def run_ci(cpu: bool) -> None:
