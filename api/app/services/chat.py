@@ -1,15 +1,23 @@
 """Turns one user message into a streamed, persisted answer (Server-Sent Events).
 
-Modes: "chat" (no documents in scope), "rag" (answer only from retrieved passages).
+Modes: "chat" (no documents in scope), "rag" (answer only from retrieved passages),
+"vision" (an attached image goes to the vision model; documents are not searched).
 """
 
+import base64
 import textwrap
 from collections.abc import Iterator
 from typing import Any
 
 from app import repo
 from app.rag.llm import OllamaError
-from app.rag.prompt import NOT_FOUND, build_messages, is_refusal, parse_citations
+from app.rag.prompt import (
+    NOT_FOUND,
+    build_messages,
+    build_vision_messages,
+    is_refusal,
+    parse_citations,
+)
 from app.rag.retrieve import should_refuse
 from app.sse import sse
 from app.state import AppState
@@ -18,9 +26,18 @@ DEFAULT_TITLE = "New chat"
 
 
 def stream_answer(
-    state: AppState, *, session_id: str, content: str, kind: str, model: str | None
+    state: AppState,
+    *,
+    session_id: str,
+    content: str,
+    kind: str,
+    model: str | None,
+    attachment: str | None = None,
 ) -> Iterator[str]:
+    """`attachment` is an image path relative to the uploads folder (already saved)."""
     settings = state.settings
+    if attachment is not None:
+        kind, model = "image", settings.ollama.vision_model
     model = model or settings.ollama.chat_model
     conn = state.connect()
     answer: list[str] = []
@@ -36,13 +53,13 @@ def stream_answer(
 
     try:
         history = repo.list_messages(conn, session_id, limit=settings.chat.memory_messages)
-        user_message = repo.add_message(conn, session_id, "user", kind, content)
+        user_message = repo.add_message(conn, session_id, "user", kind, content, attachment)
         session = repo.get_session(conn, session_id)
         if session and session["title"] == DEFAULT_TITLE:
             repo.rename_session(conn, session_id, textwrap.shorten(content, 60, placeholder="…"))
         yield sse("meta", {"user_message_id": user_message["id"], "model": model})
 
-        scope = repo.get_scope(conn, session_id)
+        scope = [] if attachment else repo.get_scope(conn, session_id)
         passages, filenames = None, {}
         if scope:
             passages = state.retriever.retrieve(content, scope)
@@ -58,14 +75,18 @@ def stream_answer(
             "num_ctx": settings.chat.num_ctx,
             "num_predict": settings.chat.max_tokens,
         }
-        messages = build_messages(content, history, passages, filenames)
+        if attachment is not None:
+            image = base64.b64encode((state.uploads_dir / attachment).read_bytes()).decode()
+            messages = build_vision_messages(content, history, image)
+        else:
+            messages = build_messages(content, history, passages, filenames)
         for part in state.ollama.chat_stream(model, messages, options=options):
             if part.content:
                 answer.append(part.content)
                 yield sse("token", {"t": part.content})
 
         if passages is None:
-            yield finish(None, refused=False, mode="chat")
+            yield finish(None, refused=False, mode="vision" if attachment else "chat")
         else:
             refused = is_refusal("".join(answer))
             citations = [] if refused else parse_citations("".join(answer), passages, filenames)

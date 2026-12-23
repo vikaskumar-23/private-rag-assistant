@@ -36,9 +36,11 @@ def client(settings, fake_ollama):
 
     from app.main import create_app
     from app.state import AppState
-    from tests.fakes import FakeReranker
+    from tests.fakes import FakeReranker, FakeTranscriber
 
-    state = AppState.create(settings, ollama=fake_ollama, reranker=FakeReranker())
+    state = AppState.create(
+        settings, ollama=fake_ollama, reranker=FakeReranker(), transcriber=FakeTranscriber()
+    )
     with TestClient(create_app(state)) as test_client:
         test_client.state = state  # type: ignore[attr-defined]
         yield test_client

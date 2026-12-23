@@ -1,0 +1,43 @@
+{
+  "generated_at": "2026-12-23T13:22:31+00:00",
+  "git_commit": "13bdc9e",
+  "machine": {
+    "os": "Windows-11",
+    "cpu": "Intel64 Family 6 Model 154 Stepping 3, GenuineIntel"
+  },
+  "documents": [
+    "nist-csf-2.0.pdf",
+    "postgresql-17-backup-and-restore.pdf"
+  ],
+  "questions": 20,
+  "pipeline": {
+    "chunking": "fixed",
+    "mode": "hybrid",
+    "reranker": "cross-encoder/ms-marco-MiniLM-L-6-v2"
+  },
+  "hit_at_1": 0.55,
+  "hit_at_5": 0.85,
+  "mrr": 0.6905,
+  "by_type": {
+    "exact": {
+      "n": 7,
+      "hit_at_5": 0.8571,
+      "mrr": 0.7109
+    },
+    "fact": {
+      "n": 7,
+      "hit_at_5": 1.0,
+      "mrr": 0.7857
+    },
+    "multi": {
+      "n": 2,
+      "hit_at_5": 1.0,
+      "mrr": 1.0
+    },
+    "table": {
+      "n": 4,
+      "hit_at_5": 0.5,
+      "mrr": 0.3333
+    }
+  }
+}

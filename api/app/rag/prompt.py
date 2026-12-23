@@ -9,6 +9,11 @@ NOT_FOUND = "I couldn't find this in your documents."
 
 CHAT_SYSTEM = "You are PrivateRAG, a helpful assistant running locally. Answer clearly and briefly."
 
+VISION_SYSTEM = (
+    "You are PrivateRAG, running locally. Answer the user's question about the attached image. "
+    "Describe only what you can see; say so if the image does not show the answer."
+)
+
 RAG_SYSTEM = (
     "You are PrivateRAG. Answer the user's question using only the numbered passages from "
     "their documents. Cite every fact with the number of the passage it came from in square "
@@ -39,6 +44,14 @@ def build_messages(
     )
     prompt = f"Passages:\n\n{context}\n\nQuestion: {question}"
     return [{"role": "system", "content": RAG_SYSTEM}, *turns, {"role": "user", "content": prompt}]
+
+
+def build_vision_messages(
+    question: str, history: list[dict[str, Any]], image_b64: str
+) -> list[dict[str, Any]]:
+    turns = [{"role": m["role"], "content": m["content"]} for m in history]
+    user = {"role": "user", "content": question, "images": [image_b64]}
+    return [{"role": "system", "content": VISION_SYSTEM}, *turns, user]
 
 
 def parse_citations(
