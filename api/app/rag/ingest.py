@@ -38,6 +38,20 @@ def extract_pages(path: Path) -> list[str]:
         pdf.close()
 
 
+def extract_page(path: Path, page: int) -> tuple[str, int]:
+    """Text of one page (1-based) and the page count; IndexError if out of range."""
+    try:
+        pdf = pdfium.PdfDocument(path)
+    except pdfium.PdfiumError as exc:
+        raise PdfError(f"Could not read PDF: {exc}") from exc
+    try:
+        if not 1 <= page <= len(pdf):
+            raise IndexError(page)
+        return clean_page(pdf[page - 1].get_textpage().get_text_range()), len(pdf)
+    finally:
+        pdf.close()
+
+
 def _flatten(text: str) -> str:
     return " ".join(text.split())
 

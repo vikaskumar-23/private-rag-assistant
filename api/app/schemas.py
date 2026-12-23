@@ -50,3 +50,20 @@ class Message(BaseModel):
 
 class Scope(BaseModel):
     document_ids: list[str]
+
+
+class Document(BaseModel):
+    id: str
+    filename: str
+    pages: int | None
+    chunks: int
+    status: Literal["processing", "ready", "failed"]
+    created_at: str
+
+
+class PageText(BaseModel):
+    document_id: str
+    filename: str
+    page: int
+    pages: int
+    text: str
