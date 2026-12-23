@@ -1,0 +1,51 @@
+# Every tunable value lives here. The evaluation scripts in evals/ decide the
+# retrieval values; see docs/decisions.md for the numbers behind each choice.
+
+ollama:
+  base_url: http://localhost:11434
+  chat_model: qwen3.5:4b-q4_K_M
+  vision_model: qwen3.5:4b-q4_K_M
+  embed_model: nomic-embed-text
+  timeout_s: 300
+  keep_alive: 10m
+
+chunking:
+  strategy: fixed          # fixed | semantic
+  size: 800                # characters (fixed)
+  overlap: 150             # characters (fixed)
+  breakpoint_percentile: 90  # semantic: split where neighbour distance is in the top 10%
+  min_chars: 200           # semantic: merge smaller pieces
+  max_chars: 1200          # semantic: split larger pieces
+
+retrieval:
+  mode: hybrid             # vector | hybrid
+  k_vector: 20
+  k_bm25: 20
+  rrf_k: 60
+  top_k: 5
+  rerank: true
+  reranker_model: cross-encoder/ms-marco-MiniLM-L-6-v2
+  refusal_threshold: null  # best rerank score below this -> "not found"
+
+chat:
+  memory_messages: 6
+  temperature: 0.2
+  num_ctx: 8192
+  max_tokens: 768
+
+whisper:
+  model: small
+  device: cpu
+  compute_type: int8
+
+paths:
+  data_dir: data           # relative to the api/ folder
+
+cors_origins:
+  - http://localhost:5181
+  - http://127.0.0.1:5181
+
+limits:
+  max_upload_mb: 50
+  max_image_mb: 10
+  max_audio_mb: 25
