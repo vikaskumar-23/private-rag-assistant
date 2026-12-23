@@ -145,3 +145,9 @@ def insert_chunks(conn: sqlite3.Connection, chunks: list[ChunkRecord]) -> None:
 def all_chunks(conn: sqlite3.Connection) -> list[ChunkRecord]:
     rows = conn.execute("SELECT id, document_id, page, idx, text FROM chunks ORDER BY rowid")
     return [ChunkRecord(*r) for r in rows]
+
+
+def document_names(conn: sqlite3.Connection, document_ids: list[str]) -> dict[str, str]:
+    marks = ",".join("?" * len(document_ids))
+    rows = conn.execute(f"SELECT id, filename FROM documents WHERE id IN ({marks})", document_ids)
+    return {r[0]: r[1] for r in rows}

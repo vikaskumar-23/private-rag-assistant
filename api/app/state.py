@@ -1,14 +1,18 @@
 """Long-lived objects shared by all requests, built once at startup."""
 
 import sqlite3
+import threading
 from contextlib import closing
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from app import db
+from app import db, repo
 from app.config import Settings
+from app.rag.embed import Embedder, EmbeddingCache
 from app.rag.llm import OllamaClient
+from app.rag.retrieve import Reranker, Retriever
+from app.rag.vectors import VectorStore
 
 
 @dataclass
@@ -16,17 +20,45 @@ class AppState:
     settings: Settings
     ollama: Any  # OllamaClient, or a test double with the same methods
     db_path: Path
+    embedder: Embedder
+    store: VectorStore
+    retriever: Retriever
+    index_lock: threading.Lock = field(default_factory=threading.Lock)
 
     @classmethod
-    def create(cls, settings: Settings, ollama: Any = None) -> "AppState":
-        settings.data_dir.mkdir(parents=True, exist_ok=True)
-        db_path = settings.data_dir / "privaterag.sqlite"
+    def create(cls, settings: Settings, ollama: Any = None, reranker: Any = None) -> "AppState":
+        data_dir = settings.data_dir
+        (data_dir / "uploads").mkdir(parents=True, exist_ok=True)
+        db_path = data_dir / "privaterag.sqlite"
         with closing(db.connect(db_path)) as conn:
             db.init_schema(conn)
         client = ollama or OllamaClient(
             settings.ollama.base_url, settings.ollama.timeout_s, settings.ollama.keep_alive
         )
-        return cls(settings=settings, ollama=client, db_path=db_path)
+        embedder = Embedder(
+            client, settings.ollama.embed_model, EmbeddingCache(data_dir / "embedding_cache.sqlite")
+        )
+        store = VectorStore(data_dir / "chroma", "chunks")
+        if reranker is None and settings.retrieval.rerank:
+            reranker = Reranker(settings.retrieval.reranker_model)
+        state = cls(
+            settings=settings,
+            ollama=client,
+            db_path=db_path,
+            embedder=embedder,
+            store=store,
+            retriever=Retriever(store, embedder, settings.retrieval, reranker),
+        )
+        state.reload_index()
+        return state
+
+    @property
+    def uploads_dir(self) -> Path:
+        return self.settings.data_dir / "uploads"
 
     def connect(self) -> sqlite3.Connection:
         return db.connect(self.db_path)
+
+    def reload_index(self) -> None:
+        with self.index_lock, closing(self.connect()) as conn:
+            self.retriever.reload(repo.all_chunks(conn))

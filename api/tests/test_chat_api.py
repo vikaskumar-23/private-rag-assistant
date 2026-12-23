@@ -1,5 +1,6 @@
 from fastapi.testclient import TestClient
 
+from app.rag.prompt import NOT_FOUND
 from tests.sse import parse_sse
 
 
@@ -110,3 +111,51 @@ def test_blank_message_is_rejected(client: TestClient) -> None:
     session_id = _new_session(client)
     response, _ = _chat(client, session_id, "   ")
     assert response.status_code == 422
+
+
+def _scoped_session(client: TestClient, tmp_path) -> str:
+    from tests.test_documents_api import _ready_doc
+
+    doc = _ready_doc(client, tmp_path)
+    session_id = _new_session(client)
+    client.put(f"/api/sessions/{session_id}/scope", json={"document_ids": [doc["id"]]})
+    return session_id
+
+
+def test_scoped_chat_answers_from_passages_with_page_citations(client, fake_ollama, tmp_path):
+    fake_ollama.reply = "Confirmed staff give 30 days [1]; probation is 15 days [2]. [9]"
+    session_id = _scoped_session(client, tmp_path)
+
+    _, events = _chat(client, session_id, "What is the notice period during probation?")
+
+    done = events[-1][1]
+    assert done["mode"] == "rag" and done["refused"] is False
+    assert [c["n"] for c in done["citations"]] == [1, 2]
+    assert {c["page"] for c in done["citations"]} == {1, 2}
+    assert all(c["filename"] == "policy.pdf" for c in done["citations"])
+    prompt = fake_ollama.chat_calls[-1]["messages"][-1]["content"]
+    assert prompt.startswith("Passages:") and "page 2" in prompt
+    saved = client.get(f"/api/sessions/{session_id}/messages").json()[-1]
+    assert [c["n"] for c in saved["citations"]] == [1, 2]
+
+
+def test_weak_retrieval_refuses_without_calling_the_model(client, fake_ollama, tmp_path):
+    session_id = _scoped_session(client, tmp_path)
+    client.state.settings.retrieval.refusal_threshold = 100.0
+
+    _, events = _chat(client, session_id, "Who won the football world cup?")
+
+    assert fake_ollama.chat_calls == []
+    assert "".join(d["t"] for e, d in events if e == "token") == NOT_FOUND
+    assert events[-1][1]["refused"] is True and events[-1][1]["citations"] == []
+    assert client.get(f"/api/sessions/{session_id}/messages").json()[-1]["content"] == NOT_FOUND
+
+
+def test_model_refusal_is_flagged_and_drops_citations(client, fake_ollama, tmp_path):
+    fake_ollama.reply = f"{NOT_FOUND} [1]"
+    session_id = _scoped_session(client, tmp_path)
+
+    _, events = _chat(client, session_id, "What is the canteen menu?")
+
+    assert events[-1][1]["refused"] is True
+    assert events[-1][1]["citations"] == []
