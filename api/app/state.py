@@ -8,11 +8,12 @@ from pathlib import Path
 from typing import Any
 
 from app import db, repo
-from app.config import Settings
+from app.config import API_DIR, Settings
 from app.rag.embed import Embedder, EmbeddingCache
 from app.rag.llm import OllamaClient
 from app.rag.retrieve import Reranker, Retriever
 from app.rag.vectors import VectorStore
+from app.speech import Transcriber
 
 
 @dataclass
@@ -23,12 +24,21 @@ class AppState:
     embedder: Embedder
     store: VectorStore
     retriever: Retriever
+    transcriber: Any
+    reports_dir: Path = API_DIR / "reports"
     index_lock: threading.Lock = field(default_factory=threading.Lock)
 
     @classmethod
-    def create(cls, settings: Settings, ollama: Any = None, reranker: Any = None) -> "AppState":
+    def create(
+        cls,
+        settings: Settings,
+        ollama: Any = None,
+        reranker: Any = None,
+        transcriber: Any = None,
+    ) -> "AppState":
         data_dir = settings.data_dir
-        (data_dir / "uploads").mkdir(parents=True, exist_ok=True)
+        for folder in ("uploads/images", "tmp", "models"):
+            (data_dir / folder).mkdir(parents=True, exist_ok=True)
         db_path = data_dir / "privaterag.sqlite"
         with closing(db.connect(db_path)) as conn:
             db.init_schema(conn)
@@ -48,6 +58,7 @@ class AppState:
             embedder=embedder,
             store=store,
             retriever=Retriever(store, embedder, settings.retrieval, reranker),
+            transcriber=transcriber or Transcriber(settings.whisper, data_dir / "models"),
         )
         state.reload_index()
         return state
@@ -55,6 +66,14 @@ class AppState:
     @property
     def uploads_dir(self) -> Path:
         return self.settings.data_dir / "uploads"
+
+    @property
+    def images_dir(self) -> Path:
+        return self.uploads_dir / "images"
+
+    @property
+    def tmp_dir(self) -> Path:
+        return self.settings.data_dir / "tmp"
 
     def connect(self) -> sqlite3.Connection:
         return db.connect(self.db_path)

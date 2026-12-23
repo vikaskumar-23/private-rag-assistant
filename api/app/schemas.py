@@ -67,3 +67,9 @@ class PageText(BaseModel):
     page: int
     pages: int
     text: str
+
+
+class Transcript(BaseModel):
+    text: str
+    language: str
+    duration_s: float

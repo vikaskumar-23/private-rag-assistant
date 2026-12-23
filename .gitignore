@@ -31,3 +31,6 @@ hf-cache/
 Thumbs.db
 .vscode/
 .idea/
+
+# Produced by the CI retrieval gate run
+api/reports/ci_retrieval.json
