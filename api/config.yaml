@@ -49,3 +49,30 @@ limits:
   max_upload_mb: 50
   max_image_mb: 10
   max_audio_mb: 25
+
+# Evaluation (evals/). Run everything with: uv run python -m evals.reproduce
+eval:
+  depth: 10                # ranks are measured over the top 10 passages (hit@1, hit@5, MRR@10)
+  setups:
+    - {id: 1, name: "Fixed chunks + vector", chunking: fixed, mode: vector, rerank: false}
+    - {id: 2, name: "Semantic chunks + vector", chunking: semantic, mode: vector, rerank: false}
+    - {id: 3, name: "Best chunks + hybrid (BM25 + vector, RRF)", chunking: best, mode: hybrid, rerank: false}
+    - {id: 4, name: "Setup 3 + cross-encoder rerank", chunking: best, mode: hybrid, rerank: true}
+  chunk_sizes: [[400, 75], [800, 150], [1200, 200]]   # fixed-size sweep: [size, overlap]
+  rerankers:
+    - cross-encoder/ms-marco-MiniLM-L-6-v2
+    - BAAI/bge-reranker-base
+  ci_documents: [nist-csf-2.0.pdf, postgresql-17-backup-and-restore.pdf]
+  ci_tolerance: 0.03
+  answer_model: qwen3.5:4b-q4_K_M
+  judge_model: qwen3.5:4b-q8_0
+  benchmark_models:
+    - qwen3.5:4b-q4_K_M
+    - qwen3.5:4b-q8_0
+    - ministral-3:3b-instruct-2512-q4_K_M
+    - ministral-3:3b-instruct-2512-q8_0
+    - llama3.2:3b-instruct-q4_K_M
+    - llama3.2:3b-instruct-q8_0
+  benchmark_prompts: 30
+  benchmark_runs: 3
+  benchmark_max_tokens: 256
