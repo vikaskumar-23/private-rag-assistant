@@ -18,10 +18,18 @@ async function errorMessage(response: Response): Promise<string> {
 export function createHttpClient(baseUrl: string): ApiClient {
   const url = (path: string) => `${baseUrl.replace(/\/$/, '')}${path}`
 
+  // Required by the API on state-changing requests; it forces a CORS preflight, so other
+  // websites cannot post to the local API.
+  const APP_HEADER = { 'X-PrivateRAG': '1' }
+
   async function request<T>(path: string, init?: RequestInit): Promise<T> {
     let response: Response
+    const unsafe = init?.method && init.method !== 'GET'
     try {
-      response = await fetch(url(path), init)
+      response = await fetch(
+        url(path),
+        unsafe ? { ...init, headers: { ...init.headers, ...APP_HEADER } } : init,
+      )
     } catch {
       throw new ApiError(0, `Cannot reach the PrivateRAG API at ${baseUrl}. Is it running?`)
     }
@@ -61,7 +69,12 @@ export function createHttpClient(baseUrl: string): ApiClient {
       if (input.image) form.set('image', input.image)
       let response: Response
       try {
-        response = await fetch(url('/api/chat'), { method: 'POST', body: form, signal })
+        response = await fetch(url('/api/chat'), {
+          method: 'POST',
+          body: form,
+          signal,
+          headers: APP_HEADER,
+        })
       } catch {
         if (signal?.aborted) return
         throw new ApiError(0, `Cannot reach the PrivateRAG API at ${baseUrl}. Is it running?`)

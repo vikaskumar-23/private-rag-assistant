@@ -41,6 +41,6 @@ def client(settings, fake_ollama):
     state = AppState.create(
         settings, ollama=fake_ollama, reranker=FakeReranker(), transcriber=FakeTranscriber()
     )
-    with TestClient(create_app(state)) as test_client:
+    with TestClient(create_app(state), headers={"X-PrivateRAG": "1"}) as test_client:
         test_client.state = state  # type: ignore[attr-defined]
         yield test_client

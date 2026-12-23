@@ -41,6 +41,13 @@ data: {"message_id": 13, "citations": [{"n": 1, "document_id": "…", "filename"
 attached). On failure, for example when Ollama is not running, the stream ends with
 `event: error` and `data: {"detail": "…"}`; the user's message is kept.
 
+## Cross-site protection
+
+The API has no login because it only listens on this machine. To stop other websites open in
+the same browser from posting to it, every `POST`, `PUT` and `DELETE` must carry the header
+`X-PrivateRAG: 1` (requests without it get 403). A custom header makes the browser send a CORS
+preflight, and CORS only allows the origins in `cors_origins`.
+
 ## Errors
 
 Validation failures return 422, unknown ids 404, oversized uploads 413 and wrong file types
