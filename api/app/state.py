@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import Any
 
 from app import db, repo
-from app.config import Settings
+from app.config import API_DIR, Settings
 from app.rag.embed import Embedder, EmbeddingCache
 from app.rag.llm import OllamaClient
 from app.rag.retrieve import Reranker, Retriever
@@ -25,6 +25,7 @@ class AppState:
     store: VectorStore
     retriever: Retriever
     transcriber: Any
+    reports_dir: Path = API_DIR / "reports"
     index_lock: threading.Lock = field(default_factory=threading.Lock)
 
     @classmethod
