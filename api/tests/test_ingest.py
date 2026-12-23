@@ -39,6 +39,10 @@ def test_clean_page_joins_hyphenated_line_breaks_and_drops_blank_lines() -> None
     assert clean_page(raw) == "Multi-factor authentication is required.\nNext line"
 
 
+def test_clean_page_restores_pdfium_soft_hyphens() -> None:
+    assert clean_page("organization\ufffewide policy") == "organization-wide policy"
+
+
 def test_chunk_fixed_respects_size_and_overlaps() -> None:
     chunks = chunk_fixed(WORDS, size=200, overlap=50)
     assert all(0 < len(c) <= 200 for c in chunks)

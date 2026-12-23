@@ -21,7 +21,9 @@ class PdfError(ValueError):
 
 
 def clean_page(raw: str) -> str:
-    text = _LINE_HYPHEN.sub(r"\1", raw.replace("\r\n", "\n").replace("\r", "\n"))
+    # PDFium reports a hyphen at a line break as U+FFFE.
+    raw = raw.replace("\ufffe", "-").replace("\r\n", "\n").replace("\r", "\n")
+    text = _LINE_HYPHEN.sub(r"\1", raw)
     lines = (" ".join(line.split()) for line in text.split("\n"))
     return "\n".join(line for line in lines if line)
 
