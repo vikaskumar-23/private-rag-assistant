@@ -46,19 +46,39 @@ The four setups (all with `nomic-embed-text` embeddings, 20 vector + 20 BM25 can
 4. Setup 3 + cross-encoder reranking
 
 <!-- results:retrieval -->
+| Setup | Hit@1 | Hit@5 | MRR | Median latency |
+|---|---|---|---|---|
+| 1. Fixed chunks + vector | 61.9% | 84.1% | 0.714 | 1 ms |
+| 2. Semantic chunks + vector | 55.6% | 81.0% | 0.671 | 2 ms |
+| 3. Best chunks + hybrid (BM25 + vector, RRF) | 63.5% | 87.3% | 0.745 | 9 ms |
+| **4. Setup 3 + cross-encoder rerank** (app default) | 65.1% | 95.2% | 0.771 | 3994 ms |
 <!-- /results:retrieval -->
 
 ### Reranker comparison
 
 Two cross-encoders on setup 3's candidates. Latency is the median per question for the whole
-retrieval (query embedding, both searches, fusion and reranking), with the reranker on the CPU.
+retrieval (both searches, fusion and reranking), with the reranker on the CPU. Query embeddings
+come from the evaluation's embedding cache, so these latencies leave out the embedding call
+(tens of milliseconds through Ollama); the setups without a reranker are therefore not
+realistic end-to-end figures. End-to-end timing is in the Answers section.
 
 <!-- results:rerankers -->
+| Cross-encoder | Hit@5 | MRR | Median latency | Correct refusals* | False refusals* |
+|---|---|---|---|---|---|
+| `cross-encoder/ms-marco-MiniLM-L-6-v2` | 88.9% | 0.784 | 652 ms | 73.3% | 19.0% |
+| `BAAI/bge-reranker-base` | 95.2% | 0.771 | 4066 ms | 66.7% | 6.3% |
+
+*Refusal threshold picked on held-out folds (5-fold).
 <!-- /results:rerankers -->
 
 ### Chunk size (fixed-size chunks, vector search)
 
 <!-- results:sweep -->
+| Chunk size / overlap (chars) | Chunks | Hit@5 | MRR |
+|---|---|---|---|
+| 400 / 75 | 2589 | 84.1% | 0.714 |
+| 800 / 150 | 1333 | 81.0% | 0.619 |
+| 1200 / 200 | 911 | 84.1% | 0.681 |
 <!-- /results:sweep -->
 
 ### Refusal threshold
@@ -87,11 +107,22 @@ ones.
 
 ### Judge validation
 
-A small local judge makes mistakes, so its verdicts were checked against hand labels: 30
-answers were read and labelled (faithful, correct) by hand in
-[`api/evals/judge_labels.jsonl`](../api/evals/judge_labels.jsonl). Each label stores a hash of
-the answer text it was written for, and agreement only counts labels whose answer is unchanged
-in the current report, so regenerating answers cannot silently reuse stale labels.
+A small local judge makes mistakes, so its verdicts must be checked against human labels before
+the answer metrics are trusted. **Status: not yet validated.** The labels have to be written by a
+person, blind to the judge's verdict, with:
+
+```bash
+cd api
+uv run python -m evals.label_answers --list            # answered questions
+uv run python -m evals.label_answers --show q001       # question, reference, passages, answer
+uv run python -m evals.label_answers --label q001 --faithful yes --correct yes
+uv run python -m evals.judge_agreement                  # writes the agreement into answers.json
+```
+
+Labels go to [`api/evals/judge_labels.jsonl`](../api/evals/judge_labels.jsonl). Each stores a hash
+of the answer text it was written for, and agreement only counts labels whose answer is unchanged
+in the current report, so regenerating answers cannot silently reuse stale labels. Until 30
+labels exist, the judge-based numbers above should be read as unvalidated.
 
 ## Model benchmark
 

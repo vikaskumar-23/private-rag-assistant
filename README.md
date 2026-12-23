@@ -8,7 +8,7 @@ The system's accuracy is measured rather than assumed: a hand-written test set o
 of public documents, four retrieval setups compared on it, local models benchmarked on the same
 6 GB laptop GPU, and a CI job that fails when retrieval quality drops.
 
-**Live showcase:** _pending_ (a recorded demo; the app itself runs offline on your machine)
+**Live showcase:** [privaterag-showcase.vercel.app](https://privaterag-showcase.vercel.app) (a recorded demo; the app itself runs offline on your machine)
 
 ![Chat with a cited answer and the source page open](docs/images/chat.png)
 
@@ -36,6 +36,12 @@ Method and caveats: [docs/evaluation.md](docs/evaluation.md).
 ### Retrieval: 63 answerable questions, 6 PDFs, 310 pages
 
 <!-- results:retrieval -->
+| Setup | Hit@1 | Hit@5 | MRR | Median latency |
+|---|---|---|---|---|
+| 1. Fixed chunks + vector | 61.9% | 84.1% | 0.714 | 1 ms |
+| 2. Semantic chunks + vector | 55.6% | 81.0% | 0.671 | 2 ms |
+| 3. Best chunks + hybrid (BM25 + vector, RRF) | 63.5% | 87.3% | 0.745 | 9 ms |
+| **4. Setup 3 + cross-encoder rerank** (app default) | 65.1% | 95.2% | 0.771 | 3994 ms |
 <!-- /results:retrieval -->
 
 ### Answer quality: all 78 questions through the full app pipeline

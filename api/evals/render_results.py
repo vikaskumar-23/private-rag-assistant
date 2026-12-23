@@ -19,8 +19,8 @@ def pct(x: float) -> str:
 
 
 def replace_block(text: str, name: str, body: str) -> str:
-    pattern = re.compile(rf"(<!-- results:{name} -->\n).*?(\n<!-- /results:{name} -->)", re.S)
-    return pattern.sub(lambda m: f"{m.group(1)}{body}{m.group(2)}", text)
+    pattern = re.compile(rf"(<!-- results:{name} -->\n)(?:.*?\n)?(<!-- /results:{name} -->)", re.S)
+    return pattern.sub(lambda m: f"{m.group(1)}{body}\n{m.group(2)}", text)
 
 
 def retrieval_table(report: dict[str, Any]) -> str:

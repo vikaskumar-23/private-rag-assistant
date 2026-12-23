@@ -33,3 +33,10 @@ def test_retrieval_table_lists_setups_and_marks_the_default() -> None:
     table = retrieval_table(report)
     assert "| 1. Fixed + vector | 50.0% | 80.0% | 0.610 | 1 ms |" in table
     assert "| **2. Hybrid** (app default) | 60.0% | 90.0% | 0.700 | 4 ms |" in table
+
+
+def test_replace_block_fills_an_empty_block() -> None:
+    text = "<!-- results:retrieval -->\n<!-- /results:retrieval -->"
+    assert replace_block(text, "retrieval", "table") == (
+        "<!-- results:retrieval -->\ntable\n<!-- /results:retrieval -->"
+    )
