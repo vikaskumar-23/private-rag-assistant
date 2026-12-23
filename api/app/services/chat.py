@@ -74,6 +74,7 @@ def stream_answer(
             "temperature": settings.chat.temperature,
             "num_ctx": settings.chat.num_ctx,
             "num_predict": settings.chat.max_tokens,
+            "seed": settings.chat.seed,
         }
         if settings.ollama.num_gpu is not None:
             options["num_gpu"] = settings.ollama.num_gpu

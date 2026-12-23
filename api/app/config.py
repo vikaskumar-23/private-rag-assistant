@@ -47,6 +47,7 @@ class RetrievalSettings(_Section):
 class ChatSettings(_Section):
     memory_messages: int
     temperature: float
+    seed: int
     num_ctx: int
     max_tokens: int
 

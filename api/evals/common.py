@@ -3,6 +3,7 @@
 import json
 import platform
 import subprocess
+import time
 import uuid
 from collections.abc import Iterable
 from datetime import UTC, datetime
@@ -13,8 +14,8 @@ from app.config import API_DIR, ChunkingSettings, RetrievalSettings, Settings
 from app.rag.embed import Embedder, EmbeddingCache
 from app.rag.ingest import extract_pages, make_chunks
 from app.rag.llm import OllamaClient
-from app.rag.retrieve import Retriever
-from app.rag.types import ChunkRecord
+from app.rag.retrieve import Reranker, Retriever
+from app.rag.types import ChunkRecord, Passage
 from app.rag.vectors import VectorStore
 
 EVALS_DIR = Path(__file__).resolve().parent
@@ -93,3 +94,51 @@ def write_report(name: str, data: dict[str, Any]) -> Path:
         json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8", newline="\n"
     )
     return path
+
+
+def chat_options(settings: Settings, max_tokens: int | None = None) -> dict[str, Any]:
+    """The same generation options the app uses (fixed seed, so reruns are comparable)."""
+    options: dict[str, Any] = {
+        "temperature": settings.chat.temperature,
+        "num_ctx": settings.chat.num_ctx,
+        "num_predict": max_tokens or settings.chat.max_tokens,
+        "seed": settings.chat.seed,
+    }
+    if settings.ollama.num_gpu is not None:
+        options["num_gpu"] = settings.ollama.num_gpu
+    return options
+
+
+def generate(
+    client: OllamaClient, model: str, messages: list[dict[str, Any]], options: dict[str, Any]
+) -> dict[str, Any]:
+    """Stream one answer; time to first token and total time are measured here, in the client."""
+    start = time.perf_counter()
+    first: float | None = None
+    parts: list[str] = []
+    stats: dict[str, int] = {}
+    for part in client.chat_stream(model, messages, options=options):
+        if part.content:
+            first = first or time.perf_counter()
+            parts.append(part.content)
+        if part.done:
+            stats = part.stats or {}
+    end = time.perf_counter()
+    return {
+        "answer": "".join(parts),
+        "ttft_ms": ((first or end) - start) * 1000,
+        "total_ms": (end - start) * 1000,
+        "stats": stats,
+    }
+
+
+def app_retriever(settings: Settings, embedder: Embedder) -> Retriever:
+    """The retrieval pipeline exactly as configured for the app, over the whole corpus."""
+    store, chunks = build_index(load_corpus(), settings.chunking, embedder)
+    cfg = settings.retrieval
+    reranker = Reranker(cfg.reranker_model) if cfg.rerank else None
+    return make_retriever(store, chunks, embedder, cfg, reranker)
+
+
+def passage_texts(passages: list[Passage]) -> list[str]:
+    return [f"[{n}] ({p.document_id}, page {p.page})\n{p.text}" for n, p in enumerate(passages, 1)]
