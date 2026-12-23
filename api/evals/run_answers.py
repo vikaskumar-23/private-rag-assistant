@@ -9,6 +9,7 @@ data/eval/answers_full.jsonl with the passages each answer was based on.
 import argparse
 import json
 import time
+from pathlib import Path
 from typing import Any
 
 from app.config import load_settings
@@ -22,6 +23,7 @@ from evals.common import (
     chat_options,
     eval_embedder,
     generate,
+    judge_options,
     load_testset,
     ollama_client,
     passage_texts,
@@ -74,6 +76,17 @@ def answer_one(
     )
 
 
+def _read_jsonl(path: Path) -> list[dict[str, Any]]:
+    if not path.exists():
+        return []
+    return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line]
+
+
+def _append_jsonl(path: Path, record: dict[str, Any]) -> None:
+    with path.open("a", encoding="utf-8", newline="\n") as fh:
+        fh.write(json.dumps(record, ensure_ascii=False) + "\n")
+
+
 def load_labels() -> list[dict[str, Any]]:
     path = EVALS_DIR / "judge_labels.jsonl"
     if not path.exists():
@@ -86,39 +99,60 @@ def main() -> None:
     cfg = settings.eval
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--limit", type=int, default=None, help="only the first N questions")
+    parser.add_argument("--resume", action="store_true", help="continue an interrupted run")
     args = parser.parse_args()
 
     client = ollama_client(settings)
-    retriever = app_retriever(settings, eval_embedder(settings))
     questions = load_testset()[: args.limit]
     options = chat_options(settings)
+    # Checkpoints, so a long run survives a restart: answered items, then verdicts.
+    work = settings.data_dir / "eval"
+    work.mkdir(parents=True, exist_ok=True)
+    answered_path, judged_path = work / "answers_partial.jsonl", work / "verdicts_partial.jsonl"
+    done = {r["id"]: r for r in _read_jsonl(answered_path)} if args.resume else {}
+    verdicts = {r["id"]: r["verdict"] for r in _read_jsonl(judged_path)} if args.resume else {}
+    if not args.resume:
+        answered_path.unlink(missing_ok=True)
+        judged_path.unlink(missing_ok=True)
+
+    todo = [q for q in questions if q["id"] not in done]
+    if todo:
+        retriever = app_retriever(settings, eval_embedder(settings))
+        for q in todo:
+            item, passages = answer_one(retriever, client, cfg.answer_model, q, options)
+            done[q["id"]] = {**item, "passages": passage_texts(passages)}
+            _append_jsonl(answered_path, done[q["id"]])
+            print(f"{q['id']} refused={item['refused']} {item['latency_ms']:.0f} ms", flush=True)
+        client.unload(cfg.answer_model)
 
     items, contexts = [], []
     for q in questions:
-        item, passages = answer_one(retriever, client, cfg.answer_model, q, options)
-        items.append(item)
-        contexts.append(passage_texts(passages))
-        print(f"{q['id']} refused={item['refused']} {item['latency_ms']:.0f} ms", flush=True)
-    client.unload(cfg.answer_model)
+        record = dict(done[q["id"]])
+        contexts.append(record.pop("passages"))
+        items.append(record)
 
     for q, item, context in zip(questions, items, contexts, strict=True):
         item["verdict"] = None
         if item["refused"]:
             continue
-        raw = client.chat(
-            cfg.judge_model,
-            build_judge_messages(q["question"], context, q["answer"] or "(none)", item["answer"]),
-            options={"temperature": 0, "seed": settings.chat.seed},
-            format=VERDICT_SCHEMA,
-        )
-        item["verdict"] = parse_verdict(raw)
+        if q["id"] not in verdicts:
+            raw = client.chat(
+                cfg.judge_model,
+                build_judge_messages(
+                    q["question"], context, q["answer"] or "(none)", item["answer"]
+                ),
+                options=judge_options(settings),
+                format=VERDICT_SCHEMA,
+            )
+            verdicts[q["id"]] = parse_verdict(raw)
+            _append_jsonl(judged_path, {"id": q["id"], "verdict": verdicts[q["id"]]})
+            print(f"{q['id']} judged {verdicts[q['id']]}", flush=True)
+        item["verdict"] = dict(verdicts[q["id"]])
         if q["type"] == "unanswerable":
             item["verdict"]["correct"] = False  # answering an unanswerable question is never right
-        print(f"{q['id']} judged {item['verdict']}", flush=True)
     client.unload(cfg.judge_model)
 
-    full = settings.data_dir / "eval" / "answers_full.jsonl"
-    full.parent.mkdir(parents=True, exist_ok=True)
+    full = work / "answers_full.jsonl"
     full.write_text(
         "".join(
             json.dumps({**item, "passages": ctx}, ensure_ascii=False) + "\n"

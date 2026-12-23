@@ -109,6 +109,13 @@ def chat_options(settings: Settings, max_tokens: int | None = None) -> dict[str,
     return options
 
 
+def judge_options(settings: Settings) -> dict[str, Any]:
+    options: dict[str, Any] = {"temperature": 0, "seed": settings.chat.seed}
+    if settings.ollama.num_gpu is not None:
+        options["num_gpu"] = settings.ollama.num_gpu
+    return options
+
+
 def generate(
     client: OllamaClient, model: str, messages: list[dict[str, Any]], options: dict[str, Any]
 ) -> dict[str, Any]:

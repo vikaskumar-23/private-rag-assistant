@@ -19,6 +19,7 @@ from evals.common import (
     chat_options,
     eval_embedder,
     generate,
+    judge_options,
     load_testset,
     ollama_client,
     passage_texts,
@@ -120,7 +121,7 @@ def main() -> None:
             raw = client.chat(
                 cfg.judge_model,
                 build_judge_messages(q["question"], passage_texts(passages), q["answer"], answer),
-                options={"temperature": 0, "seed": settings.chat.seed},
+                options=judge_options(settings),
                 format=VERDICT_SCHEMA,
             )
             verdict = parse_verdict(raw)
