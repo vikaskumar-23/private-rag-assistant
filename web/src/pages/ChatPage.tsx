@@ -114,7 +114,13 @@ function ChatPage() {
           />
         </div>
 
-        <div className="min-h-0 flex-1 overflow-y-auto">
+        {/* Focusable so keyboard users can scroll a long conversation. */}
+        <div
+          className="min-h-0 flex-1 overflow-y-auto"
+          role="region"
+          aria-label="Conversation"
+          tabIndex={0}
+        >
           {loading && <StatePanel kind="loading" title="Loading the conversation…" />}
           {loadError && (
             <StatePanel kind="error" title="This chat could not be loaded">

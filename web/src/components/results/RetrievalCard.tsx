@@ -36,6 +36,7 @@ function MetricPanel({
       <div className="h-52" aria-hidden>
         <ResponsiveContainer width="100%" height="100%">
           <BarChart
+            accessibilityLayer={false}
             data={data}
             layout="vertical"
             margin={{ left: 0, right: 48, top: 0, bottom: 0 }}

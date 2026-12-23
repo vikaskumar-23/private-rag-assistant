@@ -63,7 +63,10 @@ export function ModelsCard({
       <figure>
         <div className="h-80" aria-hidden>
           <ResponsiveContainer width="100%" height="100%">
-            <ScatterChart margin={{ top: 16, right: 32, bottom: 24, left: 8 }}>
+            <ScatterChart
+              accessibilityLayer={false}
+              margin={{ top: 16, right: 32, bottom: 24, left: 8 }}
+            >
               <CartesianGrid stroke="#eef0f3" />
               <XAxis
                 type="number"
