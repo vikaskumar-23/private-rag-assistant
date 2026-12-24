@@ -130,7 +130,7 @@ Softening the prompt is a candidate improvement, which would need a new evaluati
 | Correct refusals (unanswerable, n = 15) | 100.0% |
 | Refused although answerable | 12.7% |
 | Judge agreement with hand labels | not yet validated (needs 30 human labels) |
-| Time to full answer, p50 / p95 | 20.7 s / 29.8 s |
+| Time to full answer, p50 / p95 (CPU only) | 20.7 s / 29.8 s |
 
 Answer model `qwen3.5:4b-q4_K_M`, judge `qwen3.5:4b-q8_0` (same model family as the answer model, so its verdicts may be generous).
 <!-- /results:answers -->
@@ -209,16 +209,16 @@ all 153 graded (non-refused) answers were identical to the previous run's, so th
 columns did not change.
 
 <!-- results:benchmark -->
-| Model | Tokens/s | First token p50 / p95 | GPU memory | On GPU | Faithful | Correct |
-|---|---|---|---|---|---|---|
-| `qwen3.5:4b-q4_K_M` | 16.8 | 180 / 1548 ms | 3.4 GB | 100.0% | 92.6% | 80.0% |
-| `qwen3.5:4b-q8_0` | 12.9 | 1732 / 1972 ms | 3.7 GB | 63.4% | 96.2% | 83.3% |
-| `ministral-3:3b-instruct-2512-q4_K_M` | 23.1 | 106 / 656 ms | 3.4 GB | 100.0% | 90.9% | 66.7% |
-| `ministral-3:3b-instruct-2512-q8_0` | 18.5 | 139 / 1089 ms | 3.6 GB | 67.3% | 96.0% | 73.3% |
-| `llama3.2:3b-instruct-q4_K_M` | 29.8 | 105 / 341 ms | 3.1 GB | 100.0% | 85.2% | 73.3% |
-| `llama3.2:3b-instruct-q8_0` | 21.5 | 136 / 750 ms | 4.2 GB | 84.9% | 80.8% | 70.0% |
+| Model | Cool start tok/s | Sustained tok/s | First token p50 / p95 | GPU memory | On GPU | Faithful | Correct |
+|---|---|---|---|---|---|---|---|
+| `qwen3.5:4b-q4_K_M` | 73.5 | 16.8 | 180 / 1548 ms | 3.4 GB | 100.0% | 92.6% | 80.0% |
+| `qwen3.5:4b-q8_0` | 26.0 | 12.9 | 1732 / 1972 ms | 3.7 GB | 63.4% | 96.2% | 83.3% |
+| `ministral-3:3b-instruct-2512-q4_K_M` | 98.9 | 23.1 | 106 / 656 ms | 3.4 GB | 100.0% | 90.9% | 66.7% |
+| `ministral-3:3b-instruct-2512-q8_0` | 35.5 | 18.5 | 139 / 1089 ms | 3.6 GB | 67.3% | 96.0% | 73.3% |
+| `llama3.2:3b-instruct-q4_K_M` | 108.3 | 29.8 | 105 / 341 ms | 3.1 GB | 100.0% | 85.2% | 73.3% |
+| `llama3.2:3b-instruct-q8_0` | 62.1 | 21.5 | 136 / 750 ms | 4.2 GB | 84.9% | 80.8% | 70.0% |
 
-NVIDIA GeForce RTX 3060 Laptop GPU (6144 MiB); 30 prompts x 3 runs after one warm-up, up to 256 new tokens each. GPU temperature 79-80 C before each model and 91-93 C after the sustained runs (the laptop GPU throttles its clock under sustained load).
+NVIDIA GeForce RTX 3060 Laptop GPU (6144 MiB); 30 prompts x 3 runs after one warm-up, up to 256 new tokens each. GPU temperature 79-80 C before each model and 91-93 C after the sustained runs (the laptop GPU throttles its clock under sustained load). Cool start: the first 5 prompts, starting at 72-78 C (the idle temperature; clock 997-1845 MHz at the end), about what one question gets after a pause. Sustained: all runs back to back, what a long session gets. Both describe this laptop, not the models.
 <!-- /results:benchmark -->
 
 ## Limitations

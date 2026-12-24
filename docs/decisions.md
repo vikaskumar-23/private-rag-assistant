@@ -59,8 +59,9 @@ Llama 3.2 (3B), each at 4-bit (Q4_K_M) and 8-bit (Q8_0).
 
 **Evidence.** From `reports/benchmark.json` (30 prompts x 3 runs, RTX 3060 Laptop GPU): among the 4-bit
 builds it answered the most questions correctly (80.0%, against 73.3% for Llama 3.2 3B and 66.7%
-for Ministral 3 3B), fits entirely on the GPU (3.4 GB) and sustains 16.8 tokens/s on the throttled laptop GPU. Llama 3.2 3B
-is about 1.8x faster (29.8 tokens/s), so it is the choice when speed matters more than accuracy. The
+for Ministral 3 3B), fits entirely on the GPU (3.4 GB) and generates 73.5 tokens/s from the GPU's idle temperature, 16.8
+sustained once the laptop GPU throttles (`reports/burst.json`, `reports/benchmark.json`). Llama 3.2 3B
+is faster (108.3 cool start, 29.8 sustained), so it is the choice when speed matters more than accuracy. The
 8-bit Qwen build was slightly more correct (83.3%) but did not fit in the free VRAM (63% of it on the
 GPU), which raised its median time to first token from 0.18 s to 1.7 s. Speeds were re-measured on a
 quiet machine; the ranking did not change, so neither did the choice. Caveat: the judge is also a
