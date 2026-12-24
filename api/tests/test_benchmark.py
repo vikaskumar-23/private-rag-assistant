@@ -21,12 +21,13 @@ def test_gpu_share_from_ollama_ps() -> None:
     assert gpu_share({"size": 0, "size_vram": 0}) == 0.0
 
 
-def test_verdict_key_depends_on_answer_question_judge_and_context_only() -> None:
+def test_verdict_key_covers_everything_the_judge_sees() -> None:
     from evals.benchmark_models import verdict_key
 
-    base = verdict_key("judge:q8", "q001", "The answer [1].", {"top_k": 5})
-    assert base == verdict_key("judge:q8", "q001", "The answer [1].", {"top_k": 5})
-    assert base != verdict_key("judge:q8", "q001", "Another answer.", {"top_k": 5})
-    assert base != verdict_key("judge:q8", "q002", "The answer [1].", {"top_k": 5})
-    assert base != verdict_key("other-judge", "q001", "The answer [1].", {"top_k": 5})
-    assert base != verdict_key("judge:q8", "q001", "The answer [1].", {"top_k": 3})
+    messages = [{"role": "user", "content": "question, passages, reference, answer"}]
+    base = verdict_key("judge:q8", {"temperature": 0}, messages)
+    assert base == verdict_key("judge:q8", {"temperature": 0}, [dict(m) for m in messages])
+    changed = [{"role": "user", "content": "question, other passages, reference, answer"}]
+    assert base != verdict_key("judge:q8", {"temperature": 0}, changed)
+    assert base != verdict_key("other-judge", {"temperature": 0}, messages)
+    assert base != verdict_key("judge:q8", {"temperature": 0.7}, messages)

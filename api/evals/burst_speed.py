@@ -25,6 +25,8 @@ from evals.common import (
     write_report,
 )
 
+COOL_C = 65.0  # well below the ~87 C where this GPU starts throttling
+
 
 def main() -> None:
     settings = load_settings()
@@ -42,19 +44,23 @@ def main() -> None:
     for tag in cfg.benchmark_models:
         for loaded in client.ps():
             client.unload(loaded["name"])
-        wait_for_cool_gpu()
+        cooled = wait_for_cool_gpu(max_c=COOL_C)
         generate(client, tag, [{"role": "user", "content": "Hi"}], load_options)  # load only
         gpu_before = gpu_state()
         runs = [generate(client, tag, messages, options) for _, _, messages in prompts]
         gpu_after = gpu_state()
         client.unload(tag)
-        rate = statistics.median(
-            r["stats"]["eval_count"] / r["stats"]["eval_duration"] * 1e9 for r in runs
-        )
+        rates = [
+            r["stats"]["eval_count"] / r["stats"]["eval_duration"] * 1e9
+            for r in runs
+            if r["stats"].get("eval_duration")
+        ]
+        rate = statistics.median(rates) if rates else 0.0
         rows.append(
             {
                 "tag": tag,
                 "tokens_per_s": round(rate, 2),
+                "cooled_to_c": COOL_C if cooled else None,
                 "gpu_before": gpu_before,
                 "gpu_after": gpu_after,
             }

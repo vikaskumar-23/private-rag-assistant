@@ -141,3 +141,24 @@ def test_benchmark_table_puts_burst_next_to_sustained_speed() -> None:
     assert "| `m:q4` | 61.0 | 20.0 |" in table
     assert "Cool start" in table and "Sustained" in table
     assert "this laptop" in table
+
+
+def test_latency_table_survives_a_run_where_nothing_reached_the_model() -> None:
+    from evals.render_results import latency_table
+
+    p = {"p50": 1000, "p95": 2000}
+    report = {
+        "device": "gpu",
+        "gpu": "GPU",
+        "model": "m",
+        "reranker": "r",
+        "questions": 3,
+        "reached_model": 0,
+        "max_tokens": 768,
+        "retrieve_ms": p,
+        "rerank_ms": p,
+        "first_token_ms": {},
+        "generation_ms": {},
+        "total_ms": {},
+    }
+    assert "| Full answer | n/a | n/a |" in latency_table(report)

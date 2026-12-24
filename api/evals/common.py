@@ -149,10 +149,11 @@ def gpu_state() -> dict[str, float | None]:
         return dict.fromkeys(GPU_FIELDS)
 
 
-def wait_for_cool_gpu(max_c: float = 80.0, timeout_s: float = 900.0) -> float | None:
-    """Wait (models unloaded) until the GPU is below max_c, so each timed block starts equal.
+def wait_for_cool_gpu(max_c: float = 80.0, timeout_s: float = 900.0) -> bool:
+    """Wait (models unloaded) until the GPU is at or below max_c, so timed blocks start equal.
 
-    80 C is about where this laptop idles; under load it throttles at about 87 C.
+    Returns False if it was still hotter after timeout_s, so the report can say so. Under load
+    this laptop's GPU throttles at about 87 C.
     """
     deadline = time.monotonic() + timeout_s
     while (temp := gpu_state()["gpu_temperature_c"]) is not None and temp > max_c:
@@ -160,7 +161,7 @@ def wait_for_cool_gpu(max_c: float = 80.0, timeout_s: float = 900.0) -> float | 
             break
         print(f"GPU at {temp:.0f} C, waiting to cool below {max_c:.0f} C", flush=True)
         time.sleep(15)
-    return temp
+    return temp is None or temp <= max_c
 
 
 def write_report(name: str, data: dict[str, Any]) -> Path:

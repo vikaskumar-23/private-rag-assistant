@@ -101,7 +101,7 @@ Each step is a few dozen lines of plain Python: page extraction, chunking, an em
 BM25, RRF, a cross-encoder call, a prompt and a regex for citations. Writing them directly
 keeps every step visible and testable with fakes, keeps the dependency tree small, and makes
 the evaluation measure this code rather than a framework's defaults. The cost is writing the
-Ollama client and the retrieval glue by hand: `app/rag/` is about 590 non-blank lines,
+Ollama client and the retrieval glue directly: `app/rag/` is about 590 non-blank lines,
 including both chunkers and the Ollama client.
 
 ## Why SQLite plus ChromaDB rather than one database

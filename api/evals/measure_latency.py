@@ -59,7 +59,7 @@ def main() -> None:
     parser.add_argument("--limit", type=int, help="only the first N questions")
     args = parser.parse_args()
 
-    wait_for_cool_gpu()
+    cooled = wait_for_cool_gpu()
     load_before = machine_load()
     client = ollama_client(settings)
     model = settings.eval.answer_model
@@ -69,6 +69,7 @@ def main() -> None:
     questions = sorted(load_testset(), key=lambda q: q["id"])[: args.limit]
 
     def answer(question: str) -> dict[str, Any]:
+        reranker.last_ms = 0.0  # stays 0 when there is nothing to rerank
         start = time.perf_counter()
         passages = retriever.retrieve(question, document_ids=None)
         retrieve_ms = (time.perf_counter() - start) * 1000
@@ -89,7 +90,8 @@ def main() -> None:
             else None,
         }
 
-    answer(questions[0]["question"])  # warm-up: loads the embedder, reranker and chat model
+    # Warm-up loads the embedder and reranker, and the chat model once a question reaches it.
+    next(q for q in questions if not answer(q["question"])["refused_before_model"])
     ps_entry = next((m for m in client.ps() if m["name"] == model), {})
     rows = []
     for n, q in enumerate(questions, 1):
@@ -115,6 +117,7 @@ def main() -> None:
             "reached_model": len(generated),
             "max_tokens": options["num_predict"],
             "num_ctx": options["num_ctx"],
+            "cooled_before": cooled,
             "load_before": load_before,
             "load_after": load_after,
             "retrieve_ms": summary([r["retrieve_ms"] for r in rows]),

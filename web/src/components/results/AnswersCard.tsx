@@ -73,7 +73,7 @@ export function AnswersCard({
               : 'needs 30 answers labelled by a person'
           }
         />
-        {latency ? (
+        {latency && latency.reached_model > 0 ? (
           <Figure
             value={seconds(latency.total_ms)}
             label="Time to full answer"

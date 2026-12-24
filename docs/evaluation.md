@@ -188,19 +188,19 @@ is measured in the client while streaming; GPU memory and the GPU/CPU split come
 also drives the display, so less than the full 6 GB is free; builds that do not fit spill
 layers to the CPU, which the "On GPU" column shows.
 
-Measured with the quiet-machine lock held (no other GPU job, under 20% other CPU load when each
-of the two sessions started), on the RTX 3060 Laptop GPU with 6 GB, of which the desktop itself
-uses part. Each model starts once the GPU has cooled below 80 C, and the report records the GPU
-temperature and clock before and after each model.
+Measured with the quiet-machine lock held (no other GPU job), on the RTX 3060 Laptop GPU with 6 GB,
+of which the desktop itself uses part. CPU load was checked below 20% before each of the two
+benchmark sessions started (a 10-second sample, not stored in the report). The report's top-level
+`load_before` (46% CPU) was read after the script had built its own index, so it includes that
+work; later runs record CPU load and GPU state per model, before the warm-up.
 
-**These are sustained speeds on a hot laptop GPU.** Under continuous load this GPU reaches about
-90 C within a minute and cuts its clock from up to 2100 MHz to its 210 MHz floor (`nvidia-smi`
-reports thermal and power throttling). In a separate quick check, `llama3.2:3b-instruct-q4_K_M`
-generated 76 tokens/s in its first block and 24 tokens/s a few minutes later with the same prompt
-and settings; `qwen3.5:4b-q4_K_M` went from 55 to 15. The benchmark's longer prompts (about 620
-tokens of passages) and `num_ctx` 8192 cost a further 25 to 35% against a short prompt at
-`num_ctx` 4096 while the GPU is still cool. A desktop GPU or a cooler laptop will be several times
-faster; the ranking between models is what carries over.
+**Two speeds per model, both describing this laptop rather than the model.** Under continuous
+load this GPU reaches 90-93 C and drops to its 210 MHz clock floor (the `gpu_after` fields in
+`reports/benchmark.json`; `nvidia-smi` reports thermal and power throttling). *Sustained* is the
+median over all runs back to back: what a long session of questions gets. *Cool start*
+(`evals/burst_speed.py`, `reports/burst.json`) times only the first five prompts after the GPU
+has cooled to 65 C: about what one question gets after a pause. A desktop GPU or a better-cooled
+laptop will be faster; the ranking between models is what carries over.
 
 Quality columns use the same judge, with the same family caveat as above: it may favour the Qwen
 builds. A timing re-run that produces the same answer reuses the cached verdict; in the latest run

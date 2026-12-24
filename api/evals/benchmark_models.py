@@ -3,8 +3,9 @@
     uv run python -m evals.benchmark_models [--prompts N] [--runs N] [--resume]
 
 Each finished model is checkpointed under data/eval/, so after an interruption `--resume`
-continues where it stopped. Judge verdicts are cached by content (judge, question, answer text and
-retrieval settings) and kept between runs: re-timing the models re-judges only answers that changed.
+continues where it stopped. Judge verdicts are cached by a hash of exactly what the judge receives
+(model, options, and messages with question, passages, reference and answer)
+and kept between runs: re-timing the models re-judges only answers that changed.
 
 Per model: wait until the GPU has cooled below 80 C (a hot laptop GPU throttles), one warm-up
 request, then `runs` passes over the prompts. Tokens/s is Ollama's own
@@ -59,9 +60,9 @@ def summarise_runs(runs: list[dict[str, Any]]) -> dict[str, float]:
     }
 
 
-def verdict_key(judge: str, question_id: str, answer: str, context: dict[str, Any]) -> str:
-    """Same judge, question, answer and retrieval context give the same verdict, so it is reused."""
-    payload = json.dumps([judge, question_id, answer, context], sort_keys=True)
+def verdict_key(judge: str, options: dict[str, Any], messages: list[dict[str, Any]]) -> str:
+    """Hash of exactly what the judge receives, so a verdict is reused only for identical input."""
+    payload = json.dumps([judge, options, messages], sort_keys=True)
     return hashlib.sha256(payload.encode()).hexdigest()
 
 
@@ -131,11 +132,6 @@ def main() -> None:
     )
     finished = {r["row"]["tag"]: r for r in read_jsonl(models_path)}
     verdicts = {r["key"]: r["verdict"] for r in read_jsonl(verdicts_path)}
-    context = {
-        "chunking": settings.chunking.model_dump(),
-        "retrieval": settings.retrieval.model_dump(),
-        "testset_sha": testset_sha(),
-    }
 
     load_before = machine_load()  # before this script builds its index
     client = ollama_client(settings)
@@ -157,8 +153,8 @@ def main() -> None:
         timed += 1
         for loaded in client.ps():
             client.unload(loaded["name"])
-        wait_for_cool_gpu()
-        gpu_before = gpu_state()
+        cooled = wait_for_cool_gpu()
+        gpu_before = machine_load()
         print(f"{tag}: warm-up", flush=True)
         generate(client, tag, prompts[0][2], options)
         ps_entry = next(m for m in client.ps() if m["name"] == tag)
@@ -182,6 +178,7 @@ def main() -> None:
             "vram_gb": round(ps_entry["size_vram"] / 1e9, 2),
             "gpu_share": round(gpu_share(ps_entry), 3),
             **summarise_runs(runs),
+            "cooled_before": cooled,
             "gpu_before": gpu_before,
             "gpu_after": gpu_after,
         }
@@ -196,15 +193,16 @@ def main() -> None:
         for (q, passages, _), answer in zip(prompts, answers[row["tag"]], strict=True):
             if is_refusal(answer):
                 continue
-            key = verdict_key(cfg.judge_model, q["id"], answer, context)
+            judge_messages = build_judge_messages(
+                q["question"], passage_texts(passages), q["answer"], answer
+            )
+            key = verdict_key(cfg.judge_model, judge_options(settings), judge_messages)
             if key in verdicts:
                 reused += 1
             else:
                 raw = client.chat(
                     cfg.judge_model,
-                    build_judge_messages(
-                        q["question"], passage_texts(passages), q["answer"], answer
-                    ),
+                    judge_messages,
                     options=judge_options(settings),
                     format=VERDICT_SCHEMA,
                 )

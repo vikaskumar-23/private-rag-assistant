@@ -175,9 +175,9 @@ Each choice, the alternatives and the evidence are in [docs/decisions.md](docs/d
   human labels, so the answer-quality numbers are upper estimates.
 - The model sometimes refuses even when the right passage was retrieved (5 of the 8 false refusals);
   the strict refusal instruction makes a 4B model over-cautious.
-- Speeds and latencies describe this laptop: its GPU throttles from up to 2100 MHz to 210 MHz at
-  about 90 C, so sustained figures are several times below a cool start. Each report records the
-  GPU temperature, clock and CPU load.
+- Speeds and latencies describe this laptop: under sustained load its GPU reaches about 90 C and
+  drops to its 210 MHz clock floor, so sustained figures are well below a cool start. Each report
+  records the GPU temperature and clock.
 
 ## Demo video
 

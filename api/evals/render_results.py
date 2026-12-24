@@ -143,8 +143,8 @@ def benchmark_table(report: dict[str, Any], burst: dict[str, Any] | None = None)
 
 
 def latency_table(report: dict[str, Any]) -> str:
-    def s(ms: float) -> str:
-        return f"{ms / 1000:.1f} s"
+    def s(stage: dict[str, float], key: str) -> str:
+        return f"{stage[key] / 1000:.1f} s" if stage else "n/a"
 
     stages = [
         ("Retrieve (embed, BM25, vector search, rerank)", "retrieve_ms"),
@@ -154,7 +154,7 @@ def latency_table(report: dict[str, Any]) -> str:
         ("Full answer", "total_ms"),
     ]
     rows = ["| Stage | p50 | p95 |", "|---|---|---|"]
-    rows += [f"| {label} | {s(report[k]['p50'])} | {s(report[k]['p95'])} |" for label, k in stages]
+    rows += [f"| {label} | {s(report[k], 'p50')} | {s(report[k], 'p95')} |" for label, k in stages]
     load = report.get("load_before") or {}
     cpu, temp = load.get("cpu_percent"), load.get("gpu_temperature_c")
     machine = ", ".join(
