@@ -16,6 +16,7 @@ class VectorStore:
             if path
             else chromadb.EphemeralClient(settings=settings)
         )
+        self._client = client
         self._collection = client.get_or_create_collection(
             collection, embedding_function=None, configuration={"hnsw": {"space": "cosine"}}
         )
@@ -46,3 +47,7 @@ class VectorStore:
 
     def count(self) -> int:
         return self._collection.count()
+
+    def close(self) -> None:
+        """Release the database files (the hosted copy deletes a visitor's folder afterwards)."""
+        self._client.close()

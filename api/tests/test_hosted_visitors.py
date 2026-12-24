@@ -128,3 +128,21 @@ def test_the_model_lock_serialises_model_calls_only() -> None:
     t1.join()
     t2.join()
     assert order == ["start", "end", "start", "end"]
+
+
+def test_a_real_app_state_releases_its_files_when_closed(tmp_path: Path, monkeypatch) -> None:
+    from app.config import load_settings
+    from app.state import AppState
+    from tests.fakes import FakeOllama, FakeReranker, FakeTranscriber
+
+    folder = tmp_path / "visitor"
+    monkeypatch.setenv("PRAG_DATA_DIR", str(folder))
+    state = AppState.create(
+        load_settings(), ollama=FakeOllama(), reranker=FakeReranker(), transcriber=FakeTranscriber()
+    )
+    state.store.add([], [])
+    state.close()
+    import shutil
+
+    shutil.rmtree(folder)  # fails on Windows if SQLite or ChromaDB still hold a file
+    assert not folder.exists()

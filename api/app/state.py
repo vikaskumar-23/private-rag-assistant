@@ -90,3 +90,9 @@ class AppState:
     def reload_index(self) -> None:
         with self.index_lock, closing(self.connect()) as conn:
             self.retriever.reload(repo.all_chunks(conn))
+
+    def close(self) -> None:
+        """Release files held open, so this state's data folder can be deleted."""
+        self.store.close()
+        if self.embedder.cache is not None:
+            self.embedder.cache.close()

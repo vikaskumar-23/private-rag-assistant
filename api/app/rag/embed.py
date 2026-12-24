@@ -37,6 +37,9 @@ class EmbeddingCache:
             found.update({k: np.frombuffer(v, dtype=np.float32).tolist() for k, v in rows})
         return found
 
+    def close(self) -> None:
+        self._conn.close()
+
     def put_many(self, items: dict[str, list[float]]) -> None:
         self._conn.executemany(
             "INSERT OR REPLACE INTO vectors VALUES (?, ?)",
