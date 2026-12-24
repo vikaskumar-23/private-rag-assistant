@@ -48,7 +48,7 @@ def test_list_documents_reports_chunk_counts(conn: sqlite3.Connection) -> None:
     assert docs["d1"]["chunks"] == 3
     assert docs["d1"]["status"] == "ready"
     assert docs["d2"]["chunks"] == 0
-    assert docs["d2"]["status"] == "processing"
+    assert docs["d2"]["status"] == "added"
 
 
 def test_citations_round_trip_as_json(conn: sqlite3.Connection) -> None:
