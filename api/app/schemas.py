@@ -58,7 +58,8 @@ class Document(BaseModel):
     filename: str
     pages: int | None
     chunks: int
-    status: Literal["processing", "ready", "failed"]
+    status: Literal["added", "processing", "ready", "failed"]
+    kind: Literal["pdf", "image"]
     created_at: str
 
 

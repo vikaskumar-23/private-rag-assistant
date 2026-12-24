@@ -179,7 +179,7 @@ def test_question_while_a_scoped_document_is_indexing_is_not_refused(client, fak
     from app import repo
 
     with client.state.connect() as conn:
-        repo.create_document(conn, "busy", "big.pdf")
+        repo.create_document(conn, "busy", "big.pdf", status="processing")
     session_id = _new_session(client)
     client.put(f"/api/sessions/{session_id}/scope", json={"document_ids": ["busy"]})
 
@@ -189,6 +189,20 @@ def test_question_while_a_scoped_document_is_indexing_is_not_refused(client, fak
     assert fake_ollama.chat_calls == []
     roles = [m["role"] for m in client.get(f"/api/sessions/{session_id}/messages").json()]
     assert roles == ["user"]
+
+
+def test_question_about_unprocessed_documents_says_to_process_them(client, fake_ollama):
+    from app import repo
+
+    with client.state.connect() as conn:
+        repo.create_document(conn, "new", "new.pdf")
+    session_id = _new_session(client)
+    client.put(f"/api/sessions/{session_id}/scope", json={"document_ids": ["new"]})
+
+    _, events = _chat(client, session_id, "What does new.pdf say?")
+
+    assert events[-1][0] == "error" and "Process documents" in events[-1][1]["detail"]
+    assert fake_ollama.chat_calls == []
 
 
 def test_unexpected_failure_still_ends_the_stream_with_an_error(client, fake_ollama):

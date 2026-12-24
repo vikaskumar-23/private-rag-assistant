@@ -17,11 +17,37 @@ def _upload(client: TestClient, path: Path, name: str | None = None):
         )
 
 
+def _process(client: TestClient) -> dict:
+    response = client.post("/api/documents/process")
+    assert response.status_code == 202
+    return client.get("/api/documents/process").json()
+
+
 def _ready_doc(client: TestClient, tmp_path: Path, pages=POLICY, name="policy.pdf") -> dict:
     response = _upload(client, make_pdf(tmp_path / name, pages))
     assert response.status_code == 201
     (doc,) = response.json()
+    _process(client)
     return next(d for d in client.get("/api/documents").json() if d["id"] == doc["id"])
+
+
+def test_upload_only_stores_the_file_until_processing(client: TestClient, tmp_path: Path) -> None:
+    (doc,) = _upload(client, make_pdf(tmp_path / "policy.pdf", POLICY)).json()
+    assert (doc["status"], doc["chunks"], doc["kind"]) == ("added", 0, "pdf")
+    assert client.state.store.count() == 0
+
+
+def test_processing_reports_its_steps_and_is_safe_to_repeat(client: TestClient, tmp_path: Path):
+    _upload(client, make_pdf(tmp_path / "policy.pdf", POLICY))
+    progress = _process(client)
+    assert progress["running"] is False
+    assert (progress["done"], progress["total"]) == (1, 1)
+    assert (progress["pages"], progress["chunks"]) == (2, 2)
+    assert progress["step"] == "ready"
+    _process(client)  # nothing left to do: no duplicate chunks
+    (doc,) = client.get("/api/documents").json()
+    assert (doc["status"], doc["chunks"]) == ("ready", 2)
+    assert client.state.store.count() == 2
 
 
 def test_upload_indexes_pdf_page_by_page(client: TestClient, tmp_path: Path) -> None:
@@ -45,6 +71,7 @@ def test_corrupt_pdf_is_marked_failed(client: TestClient, tmp_path: Path) -> Non
     bad = tmp_path / "broken.pdf"
     bad.write_bytes(b"%PDF-1.7\n" + b"\x00garbage" * 50)
     _upload(client, bad)
+    _process(client)
     (doc,) = client.get("/api/documents").json()
     assert doc["status"] == "failed"
 

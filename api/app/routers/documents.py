@@ -1,6 +1,7 @@
 import logging
 import shutil
 import uuid
+from dataclasses import asdict
 from pathlib import Path
 from typing import Annotated
 
@@ -10,7 +11,7 @@ from app import repo
 from app.deps import ConnDep, StateDep
 from app.rag.ingest import PdfError, extract_page
 from app.schemas import Document, PageText
-from app.services.ingest import ingest_document
+from app.services.ingest import process_documents, start_processing
 
 router = APIRouter(prefix="/api/documents")
 log = logging.getLogger(__name__)
@@ -35,7 +36,6 @@ def list_documents(conn: ConnDep) -> list[dict]:
 def upload_documents(
     state: StateDep,
     conn: ConnDep,
-    background: BackgroundTasks,
     files: Annotated[list[UploadFile], File()],
 ) -> list[dict]:
     max_bytes = state.settings.limits.max_upload_mb * 2**20
@@ -48,9 +48,22 @@ def upload_documents(
         with destination.open("wb") as out:
             shutil.copyfileobj(upload.file, out)
         repo.create_document(conn, document_id, Path(upload.filename or "upload.pdf").name[:200])
-        background.add_task(ingest_document, state, document_id, destination)
         created.append(repo.get_document(conn, document_id))
     return created
+
+
+@router.post("/process", status_code=202)
+def process(state: StateDep, background: BackgroundTasks) -> dict:
+    """Index every added or failed document. Calling it again while it runs changes nothing."""
+    todo = start_processing(state)
+    if todo:
+        background.add_task(process_documents, state, todo)
+    return asdict(state.progress)
+
+
+@router.get("/process")
+def process_progress(state: StateDep) -> dict:
+    return asdict(state.progress)
 
 
 @router.delete("/{document_id}", status_code=204)

@@ -68,12 +68,14 @@ def stream_answer(
         if scope:
             documents = [repo.get_document(conn, d) for d in scope]
             busy = [d["filename"] for d in documents if d and d["status"] == "processing"]
-            if busy:
-                names = ", ".join(busy)
-                yield sse(
-                    "error",
-                    {"detail": f"{names} is still being indexed. Ask again when it shows Ready."},
+            new = [d["filename"] for d in documents if d and d["status"] == "added"]
+            if busy or new:
+                detail = (
+                    f"{', '.join(busy)} is still being indexed. Ask again when it shows Ready."
+                    if busy
+                    else f"{', '.join(new)} is not processed yet. Click Process documents first."
                 )
+                yield sse("error", {"detail": detail})
                 return
             passages = state.retriever.retrieve(content, scope)
             if should_refuse(passages, settings.retrieval.refusal_threshold):

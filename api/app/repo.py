@@ -108,11 +108,35 @@ def get_scope(conn: sqlite3.Connection, session_id: str) -> list[str]:
     return [r[0] for r in rows]
 
 
-def create_document(conn: sqlite3.Connection, document_id: str, filename: str) -> None:
+def create_document(
+    conn: sqlite3.Connection,
+    document_id: str,
+    filename: str,
+    kind: str = "pdf",
+    status: str = "added",
+) -> None:
     conn.execute(
-        "INSERT INTO documents VALUES (?, ?, NULL, 'processing', ?)",
-        (document_id, filename, _now()),
+        "INSERT INTO documents (id, filename, pages, status, created_at, kind)"
+        " VALUES (?, ?, NULL, ?, ?, ?)",
+        (document_id, filename, status, _now(), kind),
     )
+
+
+def claim_documents_to_process(conn: sqlite3.Connection) -> list[dict[str, Any]]:
+    """Mark every added or failed document as processing, and return them."""
+    with conn:
+        conn.execute("BEGIN IMMEDIATE")
+        rows = [
+            dict(r)
+            for r in conn.execute(
+                "SELECT id, filename, kind FROM documents WHERE status IN ('added', 'failed')"
+                " ORDER BY created_at, rowid"
+            )
+        ]
+        conn.executemany(
+            "UPDATE documents SET status = 'processing' WHERE id = ?", [(r["id"],) for r in rows]
+        )
+    return rows
 
 
 def finish_document(conn: sqlite3.Connection, document_id: str, pages: int, status: str) -> None:

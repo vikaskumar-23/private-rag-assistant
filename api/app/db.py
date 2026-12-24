@@ -3,6 +3,15 @@
 import sqlite3
 from pathlib import Path
 
+DOCUMENTS_COLUMNS = """(
+  id          TEXT PRIMARY KEY,
+  filename    TEXT NOT NULL,
+  pages       INTEGER,
+  status      TEXT NOT NULL CHECK (status IN ('added', 'processing', 'ready', 'failed')),
+  created_at  TEXT NOT NULL,
+  kind        TEXT NOT NULL DEFAULT 'pdf' CHECK (kind IN ('pdf', 'image'))
+)"""
+
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS sessions (
   id          TEXT PRIMARY KEY,
@@ -22,13 +31,7 @@ CREATE TABLE IF NOT EXISTS messages (
 );
 CREATE INDEX IF NOT EXISTS idx_messages_session ON messages(session_id, id);
 
-CREATE TABLE IF NOT EXISTS documents (
-  id          TEXT PRIMARY KEY,
-  filename    TEXT NOT NULL,
-  pages       INTEGER,
-  status      TEXT NOT NULL CHECK (status IN ('processing', 'ready', 'failed')),
-  created_at  TEXT NOT NULL
-);
+CREATE TABLE IF NOT EXISTS documents {documents};
 
 CREATE TABLE IF NOT EXISTS chunks (
   id           TEXT PRIMARY KEY,
@@ -45,7 +48,7 @@ CREATE TABLE IF NOT EXISTS session_documents (
   PRIMARY KEY (session_id, document_id)
 );
 CREATE INDEX IF NOT EXISTS idx_session_documents_document ON session_documents(document_id);
-"""
+""".replace("{documents}", DOCUMENTS_COLUMNS)
 
 
 def connect(path: Path) -> sqlite3.Connection:
@@ -58,5 +61,32 @@ def connect(path: Path) -> sqlite3.Connection:
     return conn
 
 
+SCHEMA_VERSION = 2
+
+
 def init_schema(conn: sqlite3.Connection) -> None:
     conn.executescript(SCHEMA)
+    if conn.execute("PRAGMA user_version").fetchone()[0] < SCHEMA_VERSION:
+        _migrate_documents(conn)
+        conn.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
+
+
+def _migrate_documents(conn: sqlite3.Connection) -> None:
+    """Version 2 adds the 'added' status and the kind column. SQLite cannot change a CHECK
+    constraint in place, so the table is rebuilt (the documented 12-step procedure)."""
+    sql = conn.execute("SELECT sql FROM sqlite_master WHERE name = 'documents'").fetchone()[0]
+    if "'added'" in sql:
+        return
+    conn.execute("PRAGMA foreign_keys = OFF")
+    try:
+        with conn:
+            conn.execute("BEGIN")
+            conn.execute(f"CREATE TABLE documents_v2 {DOCUMENTS_COLUMNS}")
+            conn.execute(
+                "INSERT INTO documents_v2 (id, filename, pages, status, created_at)"
+                " SELECT id, filename, pages, status, created_at FROM documents"
+            )
+            conn.execute("DROP TABLE documents")
+            conn.execute("ALTER TABLE documents_v2 RENAME TO documents")
+    finally:
+        conn.execute("PRAGMA foreign_keys = ON")

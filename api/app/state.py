@@ -27,6 +27,8 @@ class AppState:
     transcriber: Any
     reports_dir: Path = API_DIR / "reports"
     index_lock: threading.Lock = field(default_factory=threading.Lock)
+    process_lock: threading.Lock = field(default_factory=threading.Lock)
+    progress: Any = None  # services.ingest.Progress of the last "Process documents" run
 
     @classmethod
     def create(
@@ -64,6 +66,9 @@ class AppState:
             retriever=Retriever(store, embedder, settings.retrieval, reranker),
             transcriber=transcriber or Transcriber(settings.whisper, data_dir / "models"),
         )
+        from app.services.ingest import Progress
+
+        state.progress = Progress()
         state.reload_index()
         return state
 
