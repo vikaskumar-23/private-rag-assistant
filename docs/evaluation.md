@@ -140,11 +140,13 @@ person, blind to the judge's verdict, with:
 
 ```bash
 cd api
-uv run python -m evals.label_answers --list            # answered questions
-uv run python -m evals.label_answers --show q001       # question, reference, passages, answer
-uv run python -m evals.label_answers --label q001 --faithful yes --correct yes
-uv run python -m evals.judge_agreement                  # writes the agreement into answers.json
+uv run python -m evals.label_answers
 ```
+
+It shows 30 answered questions one by one (question, reference answer, passages, answer, but not
+the judge's verdict), asks two yes/no questions for each, then recomputes the agreement and the
+tables. `--list`, `--show qNNN` and `--label qNNN --faithful yes --correct no` do the same one
+answer at a time.
 
 Labels go to [`api/evals/judge_labels.jsonl`](../api/evals/judge_labels.jsonl). Each stores a hash
 of the answer text it was written for, and agreement only counts labels whose answer is unchanged
