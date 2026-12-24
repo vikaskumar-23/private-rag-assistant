@@ -116,7 +116,7 @@ function ChatPage() {
 
         {/* Focusable so keyboard users can scroll a long conversation. */}
         <div
-          className="min-h-0 flex-1 overflow-y-auto"
+          className="relative min-h-0 flex-1 overflow-y-auto"
           role="region"
           aria-label="Conversation"
           tabIndex={0}

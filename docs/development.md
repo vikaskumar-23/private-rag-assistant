@@ -99,3 +99,10 @@ uv run python -m evals.render_results     # refresh the tables in README.md and 
 cd api && uv run python scripts/record_showcase.py      # capture a real local session
 cd web && npm run build:showcase                         # static demo in web/dist
 ```
+
+## Layout check
+
+`web/scripts/layout-check.sh [url]` opens the showcase in a 600 px high window, asks four recorded
+questions and opens a source page, at 1440 and 390 px wide, and fails if the page itself scrolls.
+Only the chat, the source page and the panels may scroll. It needs agent-browser and a running
+showcase build (`npm run build:showcase && npx vite preview --port 5181`).

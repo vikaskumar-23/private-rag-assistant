@@ -12,7 +12,7 @@ export function ExperimentsPage() {
   }, [])
 
   return (
-    <div className="min-h-0 flex-1 overflow-y-auto">
+    <div className="relative min-h-0 flex-1 overflow-y-auto">
       {!results && !error && <StatePanel kind="loading" title="Loading the results…" />}
       {error && (
         <StatePanel kind="error" title="The results could not be loaded">

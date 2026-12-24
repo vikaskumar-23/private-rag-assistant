@@ -16,11 +16,13 @@ from app.config import ChunkingSettings, RetrievalSettings, Settings, load_setti
 from app.rag.embed import Embedder, EmbeddingCache
 from app.rag.retrieve import Reranker
 from evals.common import (
+    append_jsonl,
     build_index,
     load_corpus,
     load_testset,
     make_retriever,
     ollama_client,
+    read_jsonl,
     run_metadata,
     write_report,
 )
@@ -75,6 +77,7 @@ def main() -> None:
     parser.add_argument("--device", default="cpu", help="where the re-ranker runs (cpu or cuda)")
     parser.add_argument("--where", required=True, help="the machine, for the report")
     parser.add_argument("--only", nargs="*", help="variant ids to run (default: all)")
+    parser.add_argument("--resume", action="store_true", help="keep variants already measured")
     args = parser.parse_args()
     settings = load_settings()
     answerable = [q for q in load_testset() if q["gold"]]
@@ -83,9 +86,17 @@ def main() -> None:
     client = ollama_client(settings)
     reranker = Reranker(settings.retrieval.reranker_model, args.device)
     indexes: dict[tuple[str, str], Any] = {}
+    partial = settings.data_dir / "eval" / "extra_partial.jsonl"
+    partial.parent.mkdir(parents=True, exist_ok=True)
+    if not args.resume:
+        partial.unlink(missing_ok=True)
+    done = {r["id"]: r for r in read_jsonl(partial)}
     rows = []
     for v in VARIANTS:
         if args.only and v.id not in args.only:
+            continue
+        if v.id in done:
+            rows.append(done[v.id])
             continue
         chunking, retrieval, model = variant_settings(settings, v, settings.eval.depth)
         embedder = Embedder(client, model, cache)
@@ -102,20 +113,20 @@ def main() -> None:
         summary.pop("latency_ms_p50")  # timings from another machine are not comparable
         hits = sum(1 for r in result["ranks"] if r is not None and r <= 5)
         print(f"  {v.id}: {hits} of {len(answerable)} hit@5, mrr={summary['mrr']:.3f}", flush=True)
-        rows.append(
-            {
-                "id": v.id,
-                "name": v.name,
-                "chunking": v.chunking,
-                "mode": v.mode,
-                "reranker": retrieval.reranker_model if v.rerank else None,
-                "embed_model": model,
-                "chunks": len(chunks),
-                "hits_at_5": hits,
-                **summary,
-                "ranks": dict(zip([q["id"] for q in answerable], result["ranks"], strict=True)),
-            }
-        )
+        row = {
+            "id": v.id,
+            "name": v.name,
+            "chunking": v.chunking,
+            "mode": v.mode,
+            "reranker": retrieval.reranker_model if v.rerank else None,
+            "embed_model": model,
+            "chunks": len(chunks),
+            "hits_at_5": hits,
+            **summary,
+            "ranks": dict(zip([q["id"] for q in answerable], result["ranks"], strict=True)),
+        }
+        rows.append(row)
+        append_jsonl(partial, row)  # a stopped run resumes from here with --resume
     write_report(
         "extra_comparisons",
         {
