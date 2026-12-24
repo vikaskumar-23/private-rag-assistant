@@ -61,7 +61,7 @@ export function ModelsCard({
   return (
     <Card
       title="Models"
-      summary={`${report.models.length} model builds on ${report.gpu}: sustained generation speed (all runs back to back) against the share of ${report.prompts} test questions answered correctly. Circle area is GPU memory used. This laptop's GPU throttles at about 90 C, so the speeds describe this laptop, not the models${burst ? `; the cool-start column is the first ${burst.prompts} prompts after the GPU cooled` : ''}.`}
+      summary={`${report.models.length} model builds on ${report.gpu}: sustained generation speed (all runs back to back) against the share of ${report.prompts} test questions answered correctly. Circle area is GPU memory used. This laptop's GPU throttles at about 90 C, so the speeds describe this laptop, not the models${burst ? `; the cool-start column is the first ${burst.prompts} prompts, starting from the GPU's idle temperature (about ${Math.round(Math.min(...burst.models.flatMap((m) => m.gpu_before.gpu_temperature_c ?? [])))} C)` : ''}.`}
     >
       <figure>
         <div className="h-80" aria-hidden>

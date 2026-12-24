@@ -198,8 +198,9 @@ work; later runs record CPU load and GPU state per model, before the warm-up.
 load this GPU reaches 90-93 C and drops to its 210 MHz clock floor (the `gpu_after` fields in
 `reports/benchmark.json`; `nvidia-smi` reports thermal and power throttling). *Sustained* is the
 median over all runs back to back: what a long session of questions gets. *Cool start*
-(`evals/burst_speed.py`, `reports/burst.json`) times only the first five prompts after the GPU
-has cooled to 65 C: about what one question gets after a pause. A desktop GPU or a better-cooled
+(`evals/burst_speed.py`, `reports/burst.json`) times only the first five prompts, starting once the GPU is back at its
+idle temperature in normal use (about 71-73 C; each model's start and end temperature and clock
+are in the report): about what one question gets after a pause. A desktop GPU or a better-cooled
 laptop will be faster; the ranking between models is what carries over.
 
 Quality columns use the same judge, with the same family caveat as above: it may favour the Qwen

@@ -134,9 +134,10 @@ def benchmark_table(report: dict[str, Any], burst: dict[str, Any] | None = None)
         before = [m["gpu_before"]["gpu_temperature_c"] for m in burst["models"]]
         clocks = [m["gpu_after"]["gpu_sm_clock_mhz"] for m in burst["models"]]
         caption += (
-            f" Cool start: the first {burst['prompts']} prompts after the GPU cooled to "
-            f"{min(before):.0f}-{max(before):.0f} C (clock {min(clocks):.0f}-{max(clocks):.0f} MHz "
-            "at the end), about what one question gets after a pause. Sustained: all runs back to "
+            f" Cool start: the first {burst['prompts']} prompts, starting at "
+            f"{min(before):.0f}-{max(before):.0f} C (the idle temperature; clock "
+            f"{min(clocks):.0f}-{max(clocks):.0f} MHz at the end), about what one question gets "
+            "after a pause. Sustained: all runs back to "
             "back, what a long session gets. Both describe this laptop, not the models."
         )
     return "\n".join(rows) + "\n\n" + caption
