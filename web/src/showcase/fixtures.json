@@ -204,12 +204,8 @@
   },
   "scopes": {
     "f2254be4f52c43faa79be66a73742625": [],
-    "c877d283c18b44249d5380e1bc05562c": [
-      "92651e55930b4287ba0e9eb08d5bed93"
-    ],
-    "6763eb3ce5484badb32a71ee36e0e93a": [
-      "fbf68508268047f8aa73de1dc1878243"
-    ]
+    "c877d283c18b44249d5380e1bc05562c": ["92651e55930b4287ba0e9eb08d5bed93"],
+    "6763eb3ce5484badb32a71ee36e0e93a": ["fbf68508268047f8aa73de1dc1878243"]
   },
   "documents": [
     {

@@ -155,6 +155,7 @@ function ChatPage() {
             </StatePanel>
           )}
           {empty && <EmptyChat modelError={modelError} hasScope={scope.length > 0} />}
+          {(messages.length > 0 || draft) && <h1 className="sr-only">Chat</h1>}
           {(messages.length > 0 || draft) && (
             <ol aria-label="Conversation" className="mx-auto max-w-3xl space-y-8 px-4 py-8 md:px-8">
               {messages.map((m) => (
