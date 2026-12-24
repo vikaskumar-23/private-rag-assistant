@@ -36,7 +36,11 @@ export function ResultsPage() {
         {results && (
           <div className="mt-8 space-y-8">
             <RetrievalCard report={results.retrieval} threshold={results.threshold} />
-            <ModelsCard report={results.benchmark} chosen={results.answers?.model ?? null} />
+            <ModelsCard
+              report={results.benchmark}
+              chosen={results.answers?.model ?? null}
+              burst={results.burst}
+            />
             <AnswersCard report={results.answers} latency={results.latency} />
           </div>
         )}

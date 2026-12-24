@@ -215,10 +215,22 @@ export interface LatencyReport {
   total_ms: Percentiles
 }
 
+export interface GpuState {
+  gpu_temperature_c: number | null
+  gpu_sm_clock_mhz: number | null
+}
+
+export interface BurstReport {
+  generated_at: string
+  prompts: number
+  models: { tag: string; tokens_per_s: number; gpu_before: GpuState; gpu_after: GpuState }[]
+}
+
 export interface Results {
   retrieval: RetrievalReport | null
   threshold: ThresholdReport | null
   answers: AnswersReport | null
   benchmark: BenchmarkReport | null
   latency: LatencyReport | null
+  burst: BurstReport | null
 }

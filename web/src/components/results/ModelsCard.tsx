@@ -9,7 +9,7 @@ import {
   YAxis,
   ZAxis,
 } from 'recharts'
-import type { BenchmarkModel, BenchmarkReport } from '../../api'
+import type { BenchmarkModel, BenchmarkReport, BurstReport } from '../../api'
 import { percent } from '../../lib/format'
 import { Card, NotMeasured } from './Card'
 
@@ -36,9 +36,11 @@ function Dot({ cx = 0, cy = 0, size = 64, payload }: DotProps) {
 export function ModelsCard({
   report,
   chosen,
+  burst = null,
 }: {
   report: BenchmarkReport | null
   chosen: string | null
+  burst?: BurstReport | null
 }) {
   if (!report) {
     return (
@@ -50,6 +52,7 @@ export function ModelsCard({
       </Card>
     )
   }
+  const cool = new Map(burst?.models.map((m) => [m.tag, m.tokens_per_s]))
   const data = report.models.map((m) => ({
     ...m,
     chosen: m.tag === chosen,
@@ -58,7 +61,7 @@ export function ModelsCard({
   return (
     <Card
       title="Models"
-      summary={`${report.models.length} model builds on ${report.gpu}: generation speed against the share of ${report.prompts} test questions answered correctly. Circle area is GPU memory used.`}
+      summary={`${report.models.length} model builds on ${report.gpu}: sustained generation speed (all runs back to back) against the share of ${report.prompts} test questions answered correctly. Circle area is GPU memory used. This laptop's GPU throttles at about 90 C, so the speeds describe this laptop, not the models${burst ? `; the cool-start column is the first ${burst.prompts} prompts after the GPU cooled` : ''}.`}
     >
       <figure>
         <div className="h-80" aria-hidden>
@@ -71,10 +74,10 @@ export function ModelsCard({
               <XAxis
                 type="number"
                 dataKey="tokens_per_s"
-                name="Tokens per second"
+                name="Sustained tokens per second"
                 tick={{ fill: '#4a5463', fontSize: 12 }}
                 label={{
-                  value: 'Tokens per second',
+                  value: 'Sustained tokens per second',
                   position: 'bottom',
                   offset: 4,
                   fill: '#4a5463',
@@ -145,8 +148,13 @@ export function ModelsCard({
               <th scope="col" className="py-1.5 pr-4 font-semibold">
                 Model
               </th>
+              {burst && (
+                <th scope="col" className="py-1.5 pr-4 text-right font-semibold">
+                  Cool start tok/s
+                </th>
+              )}
               <th scope="col" className="py-1.5 pr-4 text-right font-semibold">
-                Tokens/s
+                Sustained tok/s
               </th>
               <th scope="col" className="py-1.5 pr-4 text-right font-semibold">
                 First token (p50 / p95)
@@ -175,6 +183,9 @@ export function ModelsCard({
                   {m.tag}
                   {m.tag === chosen && <span className="sr-only"> (default)</span>}
                 </th>
+                {burst && (
+                  <td className="py-1.5 pr-4 text-right">{cool.get(m.tag)?.toFixed(1) ?? 'n/a'}</td>
+                )}
                 <td className="py-1.5 pr-4 text-right">{m.tokens_per_s.toFixed(1)}</td>
                 <td className="py-1.5 pr-4 text-right">
                   {Math.round(m.ttft_ms_p50)} / {Math.round(m.ttft_ms_p95)} ms
