@@ -69,6 +69,17 @@ def gpu_share(ps_entry: dict[str, Any]) -> float:
     return ps_entry["size_vram"] / ps_entry["size"] if ps_entry.get("size") else 0.0
 
 
+def benchmark_prompts(settings: Any, n: int) -> list[tuple[dict[str, Any], Any, Any]]:
+    """The first n answerable questions with the app's retrieved passages, as chat messages."""
+    retriever = app_retriever(settings, eval_embedder(settings))
+    questions = sorted((q for q in load_testset() if q["gold"]), key=lambda q: q["id"])
+    prompts = []
+    for q in questions[:n]:
+        passages = retriever.retrieve(q["question"], document_ids=None)
+        prompts.append((q, passages, build_messages(q["question"], [], passages)))
+    return prompts
+
+
 def gpu_name() -> str:
     try:
         out = subprocess.run(
@@ -128,12 +139,7 @@ def main() -> None:
 
     load_before = machine_load()  # before this script builds its index
     client = ollama_client(settings)
-    retriever = app_retriever(settings, eval_embedder(settings))
-    questions = sorted((q for q in load_testset() if q["gold"]), key=lambda q: q["id"])
-    prompts = []
-    for q in questions[: args.prompts]:
-        passages = retriever.retrieve(q["question"], document_ids=None)
-        prompts.append((q, passages, build_messages(q["question"], [], passages)))
+    prompts = benchmark_prompts(settings, args.prompts)
     options = chat_options(settings, cfg.benchmark_max_tokens)
     installed = {m.name: m for m in client.list_models()}
 

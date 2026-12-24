@@ -96,22 +96,50 @@ def answers_table(report: dict[str, Any]) -> str:
     )
 
 
-def benchmark_table(report: dict[str, Any]) -> str:
+def benchmark_table(report: dict[str, Any], burst: dict[str, Any] | None = None) -> str:
+    cool = {m["tag"]: m for m in burst["models"]} if burst else {}
+    speed = "Cool start tok/s | Sustained tok/s" if cool else "Tokens/s"
     rows = [
-        "| Model | Tokens/s | First token p50 / p95 | GPU memory | On GPU | Faithful | Correct |",
-        "|---|---|---|---|---|---|---|",
+        f"| Model | {speed} | First token p50 / p95 | GPU memory | On GPU | Faithful | Correct |",
+        "|---|---|---|---|---|---|---|" + ("---|" if cool else ""),
     ]
     for m in report["models"]:
+        first = (
+            f"{cool[m['tag']]['tokens_per_s']:.1f} | "
+            if m["tag"] in cool
+            else ("n/a | " if cool else "")
+        )
         rows.append(
-            f"| `{m['tag']}` | {m['tokens_per_s']:.1f} | {m['ttft_ms_p50']:.0f} / "
+            f"| `{m['tag']}` | {first}{m['tokens_per_s']:.1f} | {m['ttft_ms_p50']:.0f} / "
             f"{m['ttft_ms_p95']:.0f} ms | {m['vram_gb']:.1f} GB | {pct(m['gpu_share'])} "
             f"| {pct(m['faithfulness'])} | {pct(m['correctness'])} |"
         )
-    return (
-        "\n".join(rows)
-        + f"\n\n{report['gpu']}; {report['prompts']} prompts x {report['runs']} runs after one "
+    caption = (
+        f"{report['gpu']}; {report['prompts']} prompts x {report['runs']} runs after one "
         f"warm-up, up to {report['max_tokens']} new tokens each."
     )
+    temps = [
+        (m["gpu_before"]["gpu_temperature_c"], m["gpu_after"]["gpu_temperature_c"])
+        for m in report["models"]
+        if m.get("gpu_before") and m.get("gpu_after")
+    ]
+    if temps:
+        before, after = [b for b, _ in temps], [a for _, a in temps]
+        caption += (
+            f" GPU temperature {min(before):.0f}-{max(before):.0f} C before each model and "
+            f"{min(after):.0f}-{max(after):.0f} C after the sustained runs (the laptop GPU "
+            "throttles its clock under sustained load)."
+        )
+    if burst:
+        before = [m["gpu_before"]["gpu_temperature_c"] for m in burst["models"]]
+        clocks = [m["gpu_after"]["gpu_sm_clock_mhz"] for m in burst["models"]]
+        caption += (
+            f" Cool start: the first {burst['prompts']} prompts after the GPU cooled to "
+            f"{min(before):.0f}-{max(before):.0f} C (clock {min(clocks):.0f}-{max(clocks):.0f} MHz "
+            "at the end), about what one question gets after a pause. Sustained: all runs back to "
+            "back, what a long session gets. Both describe this laptop, not the models."
+        )
+    return "\n".join(rows) + "\n\n" + caption
 
 
 def latency_table(report: dict[str, Any]) -> str:
@@ -165,7 +193,7 @@ def main() -> None:
     if answers:
         blocks["answers"] = answers_table(answers)
     if benchmark:
-        blocks["benchmark"] = benchmark_table(benchmark)
+        blocks["benchmark"] = benchmark_table(benchmark, _load("burst"))
     if latency:
         blocks["latency"] = latency_table(latency)
     for target in TARGETS:

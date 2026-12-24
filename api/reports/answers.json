@@ -26,6 +26,7 @@
     "p50": 20715,
     "p95": 29807
   },
+  "device": "cpu",
   "judge_agreement": null,
   "items": [
     {

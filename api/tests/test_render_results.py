@@ -87,3 +87,57 @@ def test_latency_table_lists_each_stage_and_the_machine_state() -> None:
     assert "| Full answer | 7.1 s | 10.4 s |" in table
     assert "66 of 78" in table
     assert "15% CPU" in table and "79 C" in table
+
+
+def test_benchmark_table_states_the_gpu_temperatures() -> None:
+    from evals.render_results import benchmark_table
+
+    model = {
+        "tag": "m:q4",
+        "tokens_per_s": 20.0,
+        "ttft_ms_p50": 100,
+        "ttft_ms_p95": 300,
+        "vram_gb": 3.1,
+        "gpu_share": 1.0,
+        "faithfulness": 0.9,
+        "correctness": 0.8,
+    }
+    report = {"gpu": "GPU", "prompts": 30, "runs": 3, "max_tokens": 256}
+    hot = {
+        **model,
+        "gpu_before": {"gpu_temperature_c": 79.3},
+        "gpu_after": {"gpu_temperature_c": 92.6},
+    }
+    assert "79-79 C before" in benchmark_table({**report, "models": [hot]})
+    assert "C before" not in benchmark_table({**report, "models": [model]})
+
+
+def test_benchmark_table_puts_burst_next_to_sustained_speed() -> None:
+    from evals.render_results import benchmark_table
+
+    model = {
+        "tag": "m:q4",
+        "tokens_per_s": 20.0,
+        "ttft_ms_p50": 100,
+        "ttft_ms_p95": 300,
+        "vram_gb": 3.1,
+        "gpu_share": 1.0,
+        "faithfulness": 0.9,
+        "correctness": 0.8,
+    }
+    report = {"gpu": "GPU", "prompts": 30, "runs": 3, "max_tokens": 256, "models": [model]}
+    burst = {
+        "prompts": 5,
+        "models": [
+            {
+                "tag": "m:q4",
+                "tokens_per_s": 61.0,
+                "gpu_before": {"gpu_temperature_c": 79.0, "gpu_sm_clock_mhz": 210.0},
+                "gpu_after": {"gpu_temperature_c": 88.0, "gpu_sm_clock_mhz": 900.0},
+            }
+        ],
+    }
+    table = benchmark_table(report, burst)
+    assert "| `m:q4` | 61.0 | 20.0 |" in table
+    assert "Cool start" in table and "Sustained" in table
+    assert "this laptop" in table

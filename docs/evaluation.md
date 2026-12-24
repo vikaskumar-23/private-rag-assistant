@@ -105,9 +105,10 @@ ones.
 
 **Hardware for these numbers.** The answer evaluation was launched with `PRAG_NUM_GPU=0` while the
 GPU was busy with another job, so the answer and judge models ran on the laptop CPU (the report's
-`machine` field records an Intel64 Family 6 Model 154, a 12th-generation Core i7). This report
-predates the `device` field that `run_answers.py` now writes. The "time to full answer" figures are therefore CPU latencies; on the GPU, generation is far
-faster (see the benchmark below for GPU speeds).
+`machine` field records an Intel64 Family 6 Model 154, a 12th-generation Core i7). The run
+predates the `device` field that `run_answers.py` now writes, so `"device": "cpu"` was added to the
+report afterwards from the launch command. The "time to full answer" figures here are CPU latencies;
+the GPU figures are in the next section.
 
 **The judge is generous by construction.** The judge (`qwen3.5:4b-q8_0`) belongs to the same model
 family as the answer model (`qwen3.5:4b-q4_K_M`), so it may favour answers in its own style. Its
@@ -137,9 +138,23 @@ Answer model `qwen3.5:4b-q4_K_M`, judge `qwen3.5:4b-q8_0` (same model family as 
 ### End-to-end latency on the GPU
 
 Measured by `evals/measure_latency.py`: every test question through the app's own path (retrieve,
-rerank, threshold, then the chat model streaming the answer), after one warm-up question.
+rerank, threshold, then the chat model streaming the answer), after one warm-up question. The
+questions run back to back, so this is the sustained case on a throttled laptop GPU; a single
+question after a pause generates faster. About 3 s of the 7.3 s median is the cross-encoder
+reranker on the CPU: the price of raising hit@5 from 87% to 95%. Running it on the GPU would need a
+CUDA build of PyTorch (about 2.5 GB more) and VRAM that the chat model uses; a smaller reranker is
+faster but gives more false refusals (see [decisions](decisions.md)).
 
 <!-- results:latency -->
+| Stage | p50 | p95 |
+|---|---|---|
+| Retrieve (embed, BM25, vector search, rerank) | 3.0 s | 6.1 s |
+| of which rerank (CPU) | 3.0 s | 6.1 s |
+| First word of the answer | 4.6 s | 8.8 s |
+| Generation (streaming the answer) | 4.0 s | 8.8 s |
+| Full answer | 7.3 s | 14.0 s |
+
+The app's own path, on the GPU (NVIDIA GeForce RTX 3060 Laptop GPU (6144 MiB)): `qwen3.5:4b-q4_K_M`, reranker `BAAI/bge-reranker-base` on the CPU, up to 768 new tokens. 66 of 78 questions reached the model (the rest were refused by the threshold, which is faster). Before the run: 10% CPU in use, GPU at 80 C.
 <!-- /results:latency -->
 
 ### Judge validation
@@ -173,21 +188,36 @@ is measured in the client while streaming; GPU memory and the GPU/CPU split come
 also drives the display, so less than the full 6 GB is free; builds that do not fit spill
 layers to the CPU, which the "On GPU" column shows.
 
-Measured with the GPU lock held (no other GPU job running), on the RTX 3060 Laptop GPU with
-6 GB, of which the desktop itself uses part. Quality columns use the same judge, with the same
-family caveat as above: it may favour the Qwen builds.
+Measured with the quiet-machine lock held (no other GPU job, under 20% other CPU load when each
+of the two sessions started), on the RTX 3060 Laptop GPU with 6 GB, of which the desktop itself
+uses part. Each model starts once the GPU has cooled below 80 C, and the report records the GPU
+temperature and clock before and after each model.
+
+**These are sustained speeds on a hot laptop GPU.** Under continuous load this GPU reaches about
+90 C within a minute and cuts its clock from up to 2100 MHz to its 210 MHz floor (`nvidia-smi`
+reports thermal and power throttling). In a separate quick check, `llama3.2:3b-instruct-q4_K_M`
+generated 76 tokens/s in its first block and 24 tokens/s a few minutes later with the same prompt
+and settings; `qwen3.5:4b-q4_K_M` went from 55 to 15. The benchmark's longer prompts (about 620
+tokens of passages) and `num_ctx` 8192 cost a further 25 to 35% against a short prompt at
+`num_ctx` 4096 while the GPU is still cool. A desktop GPU or a cooler laptop will be several times
+faster; the ranking between models is what carries over.
+
+Quality columns use the same judge, with the same family caveat as above: it may favour the Qwen
+builds. A timing re-run that produces the same answer reuses the cached verdict; in the latest run
+all 153 graded (non-refused) answers were identical to the previous run's, so the quality
+columns did not change.
 
 <!-- results:benchmark -->
 | Model | Tokens/s | First token p50 / p95 | GPU memory | On GPU | Faithful | Correct |
 |---|---|---|---|---|---|---|
-| `qwen3.5:4b-q4_K_M` | 12.2 | 257 / 2253 ms | 3.4 GB | 100.0% | 92.6% | 80.0% |
-| `qwen3.5:4b-q8_0` | 10.0 | 2229 / 2654 ms | 3.7 GB | 63.4% | 96.2% | 83.3% |
-| `ministral-3:3b-instruct-2512-q4_K_M` | 17.1 | 165 / 1240 ms | 3.4 GB | 100.0% | 90.9% | 66.7% |
-| `ministral-3:3b-instruct-2512-q8_0` | 13.7 | 218 / 1647 ms | 3.6 GB | 67.3% | 96.0% | 73.3% |
-| `llama3.2:3b-instruct-q4_K_M` | 21.8 | 140 / 1099 ms | 3.1 GB | 100.0% | 85.2% | 73.3% |
-| `llama3.2:3b-instruct-q8_0` | 13.5 | 202 / 1339 ms | 4.2 GB | 84.9% | 80.8% | 70.0% |
+| `qwen3.5:4b-q4_K_M` | 16.8 | 180 / 1548 ms | 3.4 GB | 100.0% | 92.6% | 80.0% |
+| `qwen3.5:4b-q8_0` | 12.9 | 1732 / 1972 ms | 3.7 GB | 63.4% | 96.2% | 83.3% |
+| `ministral-3:3b-instruct-2512-q4_K_M` | 23.1 | 106 / 656 ms | 3.4 GB | 100.0% | 90.9% | 66.7% |
+| `ministral-3:3b-instruct-2512-q8_0` | 18.5 | 139 / 1089 ms | 3.6 GB | 67.3% | 96.0% | 73.3% |
+| `llama3.2:3b-instruct-q4_K_M` | 29.8 | 105 / 341 ms | 3.1 GB | 100.0% | 85.2% | 73.3% |
+| `llama3.2:3b-instruct-q8_0` | 21.5 | 136 / 750 ms | 4.2 GB | 84.9% | 80.8% | 70.0% |
 
-NVIDIA GeForce RTX 3060 Laptop GPU (6144 MiB); 30 prompts x 3 runs after one warm-up, up to 256 new tokens each.
+NVIDIA GeForce RTX 3060 Laptop GPU (6144 MiB); 30 prompts x 3 runs after one warm-up, up to 256 new tokens each. GPU temperature 79-80 C before each model and 91-93 C after the sustained runs (the laptop GPU throttles its clock under sustained load).
 <!-- /results:benchmark -->
 
 ## Limitations
@@ -202,4 +232,5 @@ NVIDIA GeForce RTX 3060 Laptop GPU (6144 MiB); 30 prompts x 3 runs after one war
   question set would likely score lower.
 - The refusal threshold is tuned on the test set; use the cross-validated rates as the honest
   estimate.
-- Latencies were measured on a shared laptop and vary with background load.
+- Speeds and latencies describe this laptop, whose GPU throttles under sustained load; reports
+  record GPU temperature, clock and CPU load before each timed block.
