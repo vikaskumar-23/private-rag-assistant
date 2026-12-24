@@ -394,7 +394,7 @@ export function ExperimentsView({ results }: { results: Results }) {
           <Stage
             n={extra ? 7 : 6}
             title="Images as documents"
-            verdict={`${images.images} pages with tables were turned into images and described by the local vision model. Questions found the right image for ${images.hits_at_5} of ${images.questions}. Run on ${images.where}; not part of the 63-question results.`}
+            verdict={`${images.images} pages with tables were turned into images and described by the local vision model. Questions found the right image in the top 5 for ${images.hits_at_5} of ${images.questions}. With only ${images.images} images to choose from this is an easy test: it shows the descriptions carry the tables' text, not that image search matches text search. Run on ${images.where}; not part of the 63-question results.`}
           >
             <Bars
               options={[

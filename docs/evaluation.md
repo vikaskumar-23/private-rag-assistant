@@ -104,6 +104,16 @@ what BM25 matches. Re-ranking pays off on top of hybrid candidates (55 to 60) bu
 question on meaning-search candidates alone (53 to 54), so the keyword half of hybrid search matters.
 All choices are still made on the same questions, so treat these as optimistic too.
 
+### Images as searchable documents
+
+`evals/run_images.py` renders the 11 pages that hold the 12 table questions as images,
+has the local vision model (`qwen3.5:4b-q4_K_M`) describe each one as the app does on Process
+documents, and searches the descriptions only. The right image was in the top 5 for
+12 of 12 questions (MRR 1.000), run on an NVIDIA DGX A100 at my college (one A100 GPU). With only 11
+images to choose from this is an easy test: it shows the descriptions carry the tables' text, not
+that image search matches text search. It is reported on its own and is not part of the
+63-question results.
+
 ### Reworded questions (rule fixed before the run)
 
 Keyword search alone nearly tied the app (59 against 60 of 63). One possible reason is that the test
