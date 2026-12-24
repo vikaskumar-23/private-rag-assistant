@@ -2,8 +2,9 @@
 
     uv run python -m evals.benchmark_models [--prompts N] [--runs N] [--resume]
 
-Each finished model and each judge verdict is checkpointed under data/eval/, so after an
-interruption `--resume` continues where it stopped.
+Each finished model is checkpointed under data/eval/, so after an interruption `--resume`
+continues where it stopped. Judge verdicts are cached by content (judge, question, answer text and
+retrieval settings) and kept between runs: re-timing the models re-judges only answers that changed.
 
 Per model: one warm-up request, then `runs` passes over the prompts. Tokens/s is Ollama's own
 eval_count / eval_duration; time to first token is measured in this client while streaming;
@@ -11,6 +12,8 @@ GPU memory comes from /api/ps. Quality is the judge's verdict on the first pass'
 """
 
 import argparse
+import hashlib
+import json
 import statistics
 import subprocess
 from typing import Any
@@ -26,6 +29,7 @@ from evals.common import (
     guard_checkpoint,
     judge_options,
     load_testset,
+    machine_load,
     ollama_client,
     passage_texts,
     read_jsonl,
@@ -50,6 +54,12 @@ def summarise_runs(runs: list[dict[str, Any]]) -> dict[str, float]:
         "ttft_ms_p95": round(percentile(ttft, 95), 1),
         "total_ms_p50": round(percentile([r["total_ms"] for r in runs], 50), 1),
     }
+
+
+def verdict_key(judge: str, question_id: str, answer: str, context: dict[str, Any]) -> str:
+    """Same judge, question, answer and retrieval context give the same verdict, so it is reused."""
+    payload = json.dumps([judge, question_id, answer, context], sort_keys=True)
+    return hashlib.sha256(payload.encode()).hexdigest()
 
 
 def gpu_share(ps_entry: dict[str, Any]) -> float:
@@ -81,10 +91,12 @@ def main() -> None:
     args = parser.parse_args()
     work = settings.data_dir / "eval"
     work.mkdir(parents=True, exist_ok=True)
-    models_path, verdicts_path = work / "benchmark_partial.jsonl", work / "benchmark_verdicts.jsonl"
+    models_path, verdicts_path = (
+        work / "benchmark_partial.jsonl",
+        work / "benchmark_verdict_cache.jsonl",
+    )
     if not args.resume:
         models_path.unlink(missing_ok=True)
-        verdicts_path.unlink(missing_ok=True)
     started = guard_checkpoint(
         work,
         "benchmark",
@@ -101,7 +113,12 @@ def main() -> None:
         args.resume,
     )
     finished = {r["row"]["tag"]: r for r in read_jsonl(models_path)}
-    verdicts = {(r["tag"], r["index"]): r["verdict"] for r in read_jsonl(verdicts_path)}
+    verdicts = {r["key"]: r["verdict"] for r in read_jsonl(verdicts_path)}
+    context = {
+        "chunking": settings.chunking.model_dump(),
+        "retrieval": settings.retrieval.model_dump(),
+        "testset_sha": testset_sha(),
+    }
 
     client = ollama_client(settings)
     retriever = app_retriever(settings, eval_embedder(settings))
@@ -113,6 +130,7 @@ def main() -> None:
     options = chat_options(settings, cfg.benchmark_max_tokens)
     installed = {m.name: m for m in client.list_models()}
 
+    load_before = machine_load()
     results, answers = [], {}
     for tag in args.models:
         if tag in finished:
@@ -148,16 +166,18 @@ def main() -> None:
         results.append(row)
         append_jsonl(models_path, {"row": row, "answers": answers[tag]})
 
+    load_after = machine_load()
     print(f"judging with {cfg.judge_model}", flush=True)
+    reused = 0
     for row in results:
         faithful = correct = answered = 0
-        for index, ((q, passages, _), answer) in enumerate(
-            zip(prompts, answers[row["tag"]], strict=True)
-        ):
+        for (q, passages, _), answer in zip(prompts, answers[row["tag"]], strict=True):
             if is_refusal(answer):
                 continue
-            key = (row["tag"], index)
-            if key not in verdicts:
+            key = verdict_key(cfg.judge_model, q["id"], answer, context)
+            if key in verdicts:
+                reused += 1
+            else:
                 raw = client.chat(
                     cfg.judge_model,
                     build_judge_messages(
@@ -167,9 +187,7 @@ def main() -> None:
                     format=VERDICT_SCHEMA,
                 )
                 verdicts[key] = parse_verdict(raw)
-                append_jsonl(
-                    verdicts_path, {"tag": key[0], "index": index, "verdict": verdicts[key]}
-                )
+                append_jsonl(verdicts_path, {"key": key, "verdict": verdicts[key]})
             verdict = verdicts[key]
             answered += 1
             faithful += verdict["faithful"]
@@ -188,6 +206,9 @@ def main() -> None:
             "runs": args.runs,
             "max_tokens": cfg.benchmark_max_tokens,
             "judge_model": cfg.judge_model,
+            "verdicts_reused": reused,
+            "load_before": load_before,
+            "load_after": load_after,
             "models": results,
         },
     )

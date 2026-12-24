@@ -19,3 +19,14 @@ def test_summarise_runs_uses_ollama_eval_rate_and_client_timings() -> None:
 def test_gpu_share_from_ollama_ps() -> None:
     assert gpu_share({"size": 4_000_000_000, "size_vram": 3_000_000_000}) == 0.75
     assert gpu_share({"size": 0, "size_vram": 0}) == 0.0
+
+
+def test_verdict_key_depends_on_answer_question_judge_and_context_only() -> None:
+    from evals.benchmark_models import verdict_key
+
+    base = verdict_key("judge:q8", "q001", "The answer [1].", {"top_k": 5})
+    assert base == verdict_key("judge:q8", "q001", "The answer [1].", {"top_k": 5})
+    assert base != verdict_key("judge:q8", "q001", "Another answer.", {"top_k": 5})
+    assert base != verdict_key("judge:q8", "q002", "The answer [1].", {"top_k": 5})
+    assert base != verdict_key("other-judge", "q001", "The answer [1].", {"top_k": 5})
+    assert base != verdict_key("judge:q8", "q001", "The answer [1].", {"top_k": 3})

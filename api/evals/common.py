@@ -2,6 +2,7 @@
 
 import hashlib
 import json
+import os
 import platform
 import subprocess
 import time
@@ -90,6 +91,48 @@ def run_metadata() -> dict[str, Any]:
         "git_commit": commit,
         "machine": {"os": platform.platform(terse=True), "cpu": platform.processor()},
     }
+
+
+def machine_load() -> dict[str, Any]:
+    """CPU and GPU use right now, recorded next to every timing (call it before loading models)."""
+    load: dict[str, Any] = {"cpu_percent": None, "gpu_percent": None, "gpu_memory_used_mib": None}
+    try:
+        if platform.system() == "Windows":
+            out = subprocess.run(
+                [
+                    "powershell",
+                    "-NoProfile",
+                    "-Command",
+                    "(Get-CimInstance Win32_Processor | Measure-Object LoadPercentage -Average)"
+                    ".Average",
+                ],
+                capture_output=True,
+                text=True,
+                check=True,
+                timeout=30,
+            ).stdout.strip()
+            load["cpu_percent"] = float(out)
+        else:
+            load["cpu_percent"] = round(os.getloadavg()[0] / (os.cpu_count() or 1) * 100, 1)
+    except (OSError, subprocess.SubprocessError, ValueError):
+        pass
+    try:
+        out = subprocess.run(
+            [
+                "nvidia-smi",
+                "--query-gpu=utilization.gpu,memory.used",
+                "--format=csv,noheader,nounits",
+            ],
+            capture_output=True,
+            text=True,
+            check=True,
+            timeout=30,
+        ).stdout.splitlines()[0]
+        gpu, memory = (float(v) for v in out.split(","))
+        load.update(gpu_percent=gpu, gpu_memory_used_mib=memory)
+    except (OSError, subprocess.SubprocessError, ValueError, IndexError):
+        pass
+    return load
 
 
 def write_report(name: str, data: dict[str, Any]) -> Path:
