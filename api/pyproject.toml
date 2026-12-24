@@ -5,6 +5,7 @@ description = "Local, private, multimodal document assistant: FastAPI backend, r
 authors = [{ name = "Vikas Kumar" }]
 requires-python = ">=3.12,<3.13"
 dependencies = [
+    "av>=11,<19", # faster-whisper 1.2.1 passes metadata_errors, removed in PyAV 19
     "chromadb>=1.5.9",
     "fastapi>=0.168.4",
     "faster-whisper>=1.2.1",
