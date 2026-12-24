@@ -58,6 +58,7 @@ def main() -> None:
     import base64
 
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--device", default="cpu", help="where the re-ranker runs (cpu or cuda)")
     parser.add_argument("--where", required=True)
     args = parser.parse_args()
     settings = load_settings()
@@ -91,7 +92,7 @@ def main() -> None:
     store.add(chunks, embedder.embed_documents([c.text for c in chunks]))
     retrieval = settings.retrieval.model_copy(update={"top_k": settings.eval.depth})
     retriever = make_retriever(
-        store, chunks, embedder, retrieval, Reranker(settings.retrieval.reranker_model)
+        store, chunks, embedder, retrieval, Reranker(settings.retrieval.reranker_model, args.device)
     )
     ranks, rows = [], []
     for q in questions:

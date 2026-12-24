@@ -72,6 +72,7 @@ def variant_settings(
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--device", default="cpu", help="where the re-ranker runs (cpu or cuda)")
     parser.add_argument("--where", required=True, help="the machine, for the report")
     parser.add_argument("--only", nargs="*", help="variant ids to run (default: all)")
     args = parser.parse_args()
@@ -80,7 +81,7 @@ def main() -> None:
     corpus = load_corpus()
     cache = EmbeddingCache(settings.data_dir / "cache" / "eval_embeddings.sqlite")
     client = ollama_client(settings)
-    reranker = Reranker(settings.retrieval.reranker_model)
+    reranker = Reranker(settings.retrieval.reranker_model, args.device)
     indexes: dict[tuple[str, str], Any] = {}
     rows = []
     for v in VARIANTS:

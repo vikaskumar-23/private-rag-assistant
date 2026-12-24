@@ -52,10 +52,14 @@ def rrf_fuse(rankings: list[list[str]], k: int) -> list[tuple[str, float]]:
 
 
 class Reranker:
-    """Cross-encoder that scores (query, passage) pairs; loaded on first use, runs on CPU."""
+    """Cross-encoder that scores (query, passage) pairs; loaded on first use.
 
-    def __init__(self, model_name: str) -> None:
+    The app keeps it on the CPU so the chat model has the GPU to itself; evaluations on a
+    server may pass device="cuda"."""
+
+    def __init__(self, model_name: str, device: str = "cpu") -> None:
         self.model_name = model_name
+        self.device = device
         self._model: Any = None
         self._lock = threading.Lock()
 
@@ -64,7 +68,7 @@ class Reranker:
             if self._model is None:
                 from sentence_transformers import CrossEncoder
 
-                self._model = CrossEncoder(self.model_name, device="cpu")
+                self._model = CrossEncoder(self.model_name, device=self.device)
         return [float(s) for s in self._model.predict([(query, t) for t in texts])]
 
 
