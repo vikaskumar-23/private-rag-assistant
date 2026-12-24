@@ -64,6 +64,14 @@ so read faithfulness and correctness as upper estimates.
 Answer model `qwen3.5:4b-q4_K_M`, judge `qwen3.5:4b-q8_0` (same model family as the answer model, so its verdicts may be generous).
 <!-- /results:answers -->
 
+### End-to-end latency on the GPU
+
+Measured by `evals/measure_latency.py`: every test question through the app's own path (retrieve,
+rerank, threshold, then the chat model streaming the answer), after one warm-up question.
+
+<!-- results:latency -->
+<!-- /results:latency -->
+
 ### Local models on an RTX 3060 Laptop GPU (6 GB)
 
 `qwen3.5:4b-q4_K_M` is the default: the most correct 4-bit build that fits fully on the GPU.

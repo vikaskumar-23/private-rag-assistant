@@ -103,8 +103,10 @@ def machine_load() -> dict[str, Any]:
                     "powershell",
                     "-NoProfile",
                     "-Command",
-                    "(Get-CimInstance Win32_Processor | Measure-Object LoadPercentage -Average)"
-                    ".Average",
+                    # Sampled for 5 s after PowerShell has started, excluding its own start-up.
+                    "(Get-Counter '\\Processor(_Total)\\% Processor Time' -SampleInterval 1"
+                    " -MaxSamples 5).CounterSamples | Measure-Object CookedValue -Average"
+                    " | ForEach-Object { [math]::Round($_.Average, 1) }",
                 ],
                 capture_output=True,
                 text=True,

@@ -134,6 +134,14 @@ Softening the prompt is a candidate improvement, which would need a new evaluati
 Answer model `qwen3.5:4b-q4_K_M`, judge `qwen3.5:4b-q8_0` (same model family as the answer model, so its verdicts may be generous).
 <!-- /results:answers -->
 
+### End-to-end latency on the GPU
+
+Measured by `evals/measure_latency.py`: every test question through the app's own path (retrieve,
+rerank, threshold, then the chat model streaming the answer), after one warm-up question.
+
+<!-- results:latency -->
+<!-- /results:latency -->
+
 ### Judge validation
 
 A small local judge makes mistakes, so its verdicts must be checked against human labels before

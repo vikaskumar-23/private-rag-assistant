@@ -91,6 +91,9 @@ def main() -> None:
     parser.add_argument("--runs", type=int, default=cfg.benchmark_runs)
     parser.add_argument("--models", nargs="*", default=cfg.benchmark_models)
     parser.add_argument("--resume", action="store_true", help="continue an interrupted run")
+    parser.add_argument(
+        "--max-new", type=int, help="stop after timing this many models (resume later)"
+    )
     args = parser.parse_args()
     work = settings.data_dir / "eval"
     work.mkdir(parents=True, exist_ok=True)
@@ -135,12 +138,17 @@ def main() -> None:
 
     load_before = machine_load()
     results, answers = [], {}
+    timed = 0
     for tag in args.models:
         if tag in finished:
             results.append(finished[tag]["row"])
             answers[tag] = finished[tag]["answers"]
             print(f"{tag}: already measured, skipping", flush=True)
             continue
+        if args.max_new is not None and timed >= args.max_new:
+            print("stopping here; run again with --resume to time the rest", flush=True)
+            return
+        timed += 1
         for loaded in client.ps():
             client.unload(loaded["name"])
         wait_for_cool_gpu()

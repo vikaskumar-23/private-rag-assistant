@@ -81,7 +81,8 @@ def answers_table(report: dict[str, Any]) -> str:
         f"| {pct(report['correct_refusal'])} |",
         f"| Refused although answerable | {pct(report['false_refusal'])} |",
         f"| Judge agreement with hand labels | {judge} |",
-        f"| Time to full answer, p50 / p95 | {report['latency_ms']['p50'] / 1000:.1f} s "
+        f"| Time to full answer, p50 / p95{' (CPU only)' if report.get('device') == 'cpu' else ''} "
+        f"| {report['latency_ms']['p50'] / 1000:.1f} s "
         f"/ {report['latency_ms']['p95'] / 1000:.1f} s |",
     ]
     family = report["model"].split(":")[0] == report["judge_model"].split(":")[0]
@@ -113,6 +114,39 @@ def benchmark_table(report: dict[str, Any]) -> str:
     )
 
 
+def latency_table(report: dict[str, Any]) -> str:
+    def s(ms: float) -> str:
+        return f"{ms / 1000:.1f} s"
+
+    stages = [
+        ("Retrieve (embed, BM25, vector search, rerank)", "retrieve_ms"),
+        ("of which rerank (CPU)", "rerank_ms"),
+        ("First word of the answer", "first_token_ms"),
+        ("Generation (streaming the answer)", "generation_ms"),
+        ("Full answer", "total_ms"),
+    ]
+    rows = ["| Stage | p50 | p95 |", "|---|---|---|"]
+    rows += [f"| {label} | {s(report[k]['p50'])} | {s(report[k]['p95'])} |" for label, k in stages]
+    load = report.get("load_before") or {}
+    cpu, temp = load.get("cpu_percent"), load.get("gpu_temperature_c")
+    machine = ", ".join(
+        part
+        for part in (
+            f"{cpu:.0f}% CPU in use" if cpu is not None else "",
+            f"GPU at {temp:.0f} C" if temp is not None else "",
+        )
+        if part
+    )
+    where = f"on the GPU ({report['gpu']})" if report["device"] == "gpu" else "CPU only"
+    return (
+        "\n".join(rows) + f"\n\nThe app's own path, {where}: `{report['model']}`, reranker "
+        f"`{report['reranker']}` on the CPU, up to {report['max_tokens']} new tokens. "
+        f"{report['reached_model']} of {report['questions']} questions reached the model "
+        "(the rest were refused by the threshold, which is faster)."
+        + (f" Before the run: {machine}." if machine else "")
+    )
+
+
 def _load(name: str) -> dict[str, Any] | None:
     path = REPORTS_DIR / f"{name}.json"
     return json.loads(path.read_text(encoding="utf-8")) if path.exists() else None
@@ -120,7 +154,7 @@ def _load(name: str) -> dict[str, Any] | None:
 
 def main() -> None:
     retrieval, threshold = _load("retrieval"), _load("threshold")
-    answers, benchmark = _load("answers"), _load("benchmark")
+    answers, benchmark, latency = _load("answers"), _load("benchmark"), _load("latency")
     blocks: dict[str, str] = {}
     if retrieval:
         blocks |= {
@@ -132,6 +166,8 @@ def main() -> None:
         blocks["answers"] = answers_table(answers)
     if benchmark:
         blocks["benchmark"] = benchmark_table(benchmark)
+    if latency:
+        blocks["latency"] = latency_table(latency)
     for target in TARGETS:
         if not target.exists():
             continue

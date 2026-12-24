@@ -60,3 +60,30 @@ def test_answers_table_says_when_the_judge_is_not_validated() -> None:
     table = answers_table(report)
     assert "not yet validated" in table
     assert "same model family" in table
+    assert "CPU only" not in table
+    assert "CPU only" in answers_table({**report, "device": "cpu"})
+
+
+def test_latency_table_lists_each_stage_and_the_machine_state() -> None:
+    from evals.render_results import latency_table
+
+    p = {"p50": 1000, "p95": 2000}
+    report = {
+        "device": "gpu",
+        "gpu": "RTX 3060 Laptop GPU (6144 MiB)",
+        "model": "qwen3.5:4b-q4_K_M",
+        "reranker": "BAAI/bge-reranker-base",
+        "questions": 78,
+        "reached_model": 66,
+        "max_tokens": 768,
+        "retrieve_ms": p,
+        "rerank_ms": p,
+        "first_token_ms": p,
+        "generation_ms": p,
+        "total_ms": {"p50": 7100, "p95": 10400},
+        "load_before": {"cpu_percent": 15.0, "gpu_temperature_c": 79.0},
+    }
+    table = latency_table(report)
+    assert "| Full answer | 7.1 s | 10.4 s |" in table
+    assert "66 of 78" in table
+    assert "15% CPU" in table and "79 C" in table
