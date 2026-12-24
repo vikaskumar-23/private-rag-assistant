@@ -102,7 +102,34 @@ Metrics: faithfulness over answered questions; correctness over answerable quest
 counts as wrong); correct refusals over unanswerable questions; false refusals over answerable
 ones.
 
+**Hardware for these numbers.** The answer evaluation ran with `PRAG_NUM_GPU=0`, so the answer
+and judge models ran on the laptop CPU (Intel Core i7-12700H) while the GPU was busy with another
+job. The "time to full answer" figures are therefore CPU latencies; on the GPU, generation is far
+faster (see the benchmark below for GPU speeds).
+
+**The judge is generous by construction.** The judge (`qwen3.5:4b-q8_0`) belongs to the same model
+family as the answer model (`qwen3.5:4b-q4_K_M`), so it may favour answers in its own style. Its
+verdicts are not yet validated against human labels (`judge_agreement` is null in the report),
+so treat faithfulness and correctness as upper estimates until the labels exist.
+
+**Why some answerable questions were refused.** Of the 8 false refusals (out of 63), 1 came from
+the refusal threshold (best rerank score 0.21, below 0.5925); in 2 the gold page was not among the
+five passages at all, so refusing was the honest reply; in the other 5 the gold passage was ranked
+1 to 4 and the model still answered with the refusal sentence. The threshold is therefore not the
+main cause and was not retuned; the strict refusal instruction makes this small model over-cautious.
+Softening the prompt is a candidate improvement, which would need a new evaluation run.
+
 <!-- results:answers -->
+| Metric | Value |
+|---|---|
+| Faithful to the passages (answered questions) | 94.5% |
+| Correct (answerable questions, n = 63) | 82.5% |
+| Correct refusals (unanswerable, n = 15) | 100.0% |
+| Refused although answerable | 12.7% |
+| Judge agreement with hand labels | not yet validated (needs 30 human labels) |
+| Time to full answer, p50 / p95 | 20.7 s / 29.8 s |
+
+Answer model `qwen3.5:4b-q4_K_M`, judge `qwen3.5:4b-q8_0` (same model family as the answer model, so its verdicts may be generous).
 <!-- /results:answers -->
 
 ### Judge validation
@@ -134,14 +161,28 @@ is measured in the client while streaming; GPU memory and the GPU/CPU split come
 also drives the display, so less than the full 6 GB is free; builds that do not fit spill
 layers to the CPU, which the "On GPU" column shows.
 
+Measured with the GPU lock held (no other GPU job running), on the RTX 3060 Laptop GPU with
+6 GB, of which the desktop itself uses part. Quality columns use the same judge, with the same
+family caveat as above: it may favour the Qwen builds.
+
 <!-- results:benchmark -->
+| Model | Tokens/s | First token p50 / p95 | GPU memory | On GPU | Faithful | Correct |
+|---|---|---|---|---|---|---|
+| `qwen3.5:4b-q4_K_M` | 12.2 | 257 / 2253 ms | 3.4 GB | 100.0% | 92.6% | 80.0% |
+| `qwen3.5:4b-q8_0` | 10.0 | 2229 / 2654 ms | 3.7 GB | 63.4% | 96.2% | 83.3% |
+| `ministral-3:3b-instruct-2512-q4_K_M` | 17.1 | 165 / 1240 ms | 3.4 GB | 100.0% | 90.9% | 66.7% |
+| `ministral-3:3b-instruct-2512-q8_0` | 13.7 | 218 / 1647 ms | 3.6 GB | 67.3% | 96.0% | 73.3% |
+| `llama3.2:3b-instruct-q4_K_M` | 21.8 | 140 / 1099 ms | 3.1 GB | 100.0% | 85.2% | 73.3% |
+| `llama3.2:3b-instruct-q8_0` | 13.5 | 202 / 1339 ms | 4.2 GB | 84.9% | 80.8% | 70.0% |
+
+NVIDIA GeForce RTX 3060 Laptop GPU (6144 MiB); 30 prompts x 3 runs after one warm-up, up to 256 new tokens each.
 <!-- /results:benchmark -->
 
 ## Limitations
 
 - 63 answerable questions is small: one question moves hit@5 by about 1.6 points. Differences
   of a point or two between setups are within noise.
-- One person wrote the questions and the hand labels.
+- One person wrote the questions (and will write the judge labels).
 - The refusal threshold is tuned on the test set; use the cross-validated rates as the honest
   estimate.
 - Latencies were measured on a shared laptop and vary with background load.

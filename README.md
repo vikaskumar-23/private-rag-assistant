@@ -46,12 +46,38 @@ Method and caveats: [docs/evaluation.md](docs/evaluation.md).
 
 ### Answer quality: all 78 questions through the full app pipeline
 
+Answers and verdicts ran on the laptop CPU (`PRAG_NUM_GPU=0`), so the times are CPU times. The
+judge is the same model family as the answer model and is not yet validated against human labels,
+so read faithfulness and correctness as upper estimates.
+
 <!-- results:answers -->
+| Metric | Value |
+|---|---|
+| Faithful to the passages (answered questions) | 94.5% |
+| Correct (answerable questions, n = 63) | 82.5% |
+| Correct refusals (unanswerable, n = 15) | 100.0% |
+| Refused although answerable | 12.7% |
+| Judge agreement with hand labels | not yet validated (needs 30 human labels) |
+| Time to full answer, p50 / p95 | 20.7 s / 29.8 s |
+
+Answer model `qwen3.5:4b-q4_K_M`, judge `qwen3.5:4b-q8_0` (same model family as the answer model, so its verdicts may be generous).
 <!-- /results:answers -->
 
 ### Local models on an RTX 3060 Laptop GPU (6 GB)
 
+`qwen3.5:4b-q4_K_M` is the default: the most correct 4-bit build that fits fully on the GPU.
+
 <!-- results:benchmark -->
+| Model | Tokens/s | First token p50 / p95 | GPU memory | On GPU | Faithful | Correct |
+|---|---|---|---|---|---|---|
+| `qwen3.5:4b-q4_K_M` | 12.2 | 257 / 2253 ms | 3.4 GB | 100.0% | 92.6% | 80.0% |
+| `qwen3.5:4b-q8_0` | 10.0 | 2229 / 2654 ms | 3.7 GB | 63.4% | 96.2% | 83.3% |
+| `ministral-3:3b-instruct-2512-q4_K_M` | 17.1 | 165 / 1240 ms | 3.4 GB | 100.0% | 90.9% | 66.7% |
+| `ministral-3:3b-instruct-2512-q8_0` | 13.7 | 218 / 1647 ms | 3.6 GB | 67.3% | 96.0% | 73.3% |
+| `llama3.2:3b-instruct-q4_K_M` | 21.8 | 140 / 1099 ms | 3.1 GB | 100.0% | 85.2% | 73.3% |
+| `llama3.2:3b-instruct-q8_0` | 13.5 | 202 / 1339 ms | 4.2 GB | 84.9% | 80.8% | 70.0% |
+
+NVIDIA GeForce RTX 3060 Laptop GPU (6144 MiB); 30 prompts x 3 runs after one warm-up, up to 256 new tokens each.
 <!-- /results:benchmark -->
 
 ## Architecture
@@ -118,6 +144,10 @@ Each choice, the alternatives and the evidence are in [docs/decisions.md](docs/d
 - Follow-up questions are retrieved on their own text, so "and during probation?" retrieves
   worse than a self-contained question.
 - Image questions go to the vision model without searching documents.
+- The judge model is from the same family as the answer model and has not yet been checked against
+  human labels, so the answer-quality numbers are upper estimates.
+- The model sometimes refuses even when the right passage was retrieved (5 of the 8 false refusals);
+  the strict refusal instruction makes a 4B model over-cautious.
 - Latencies were measured on a shared laptop with other jobs running and vary with load.
 
 ## Demo video

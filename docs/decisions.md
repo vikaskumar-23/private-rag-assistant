@@ -50,9 +50,15 @@ comparable across questions, unlike RRF scores).
 **Context.** Three small model families fit a 6 GB GPU: Qwen 3.5 (4B), Ministral 3 (3B) and
 Llama 3.2 (3B), each at 4-bit (Q4_K_M) and 8-bit (Q8_0).
 
-**Choice.** <!-- decision:model -->
+**Choice.** `qwen3.5:4b-q4_K_M` (also the vision model).
 
-**Evidence.** <!-- evidence:model -->
+**Evidence.** From `reports/benchmark.json` (30 prompts x 3 runs, RTX 3060 Laptop GPU): among the 4-bit
+builds it answered the most questions correctly (80.0%, against 73.3% for Llama 3.2 3B and 66.7%
+for Ministral 3 3B), fits entirely on the GPU (3.4 GB) and generates 12.2 tokens/s. Llama 3.2 3B is
+about 1.8x faster (21.8 tokens/s), so it is the choice when speed matters more than accuracy. The
+8-bit Qwen build was slightly more correct (83.3%) but did not fit in the free VRAM (63% of it on the
+GPU), which raised its median time to first token from 0.26 s to 2.2 s. Caveat: the judge is also a
+Qwen 3.5 model and may favour Qwen answers; human labels are needed to confirm the ranking.
 
 Model tags pulled from the Ollama library (December 2026): `qwen3.5:4b-q4_K_M`,
 `qwen3.5:4b-q8_0`, `ministral-3:3b-instruct-2512-q4_K_M`, `ministral-3:3b-instruct-2512-q8_0`,
@@ -70,10 +76,9 @@ not delay the first visible token.
 **Choice.** `qwen3.5:4b-q8_0` with temperature 0, a fixed rubric and JSON-schema output
 (`faithful`, `correct`, `reason`).
 
-**Evidence.** The judge is validated against 30 hand-labelled answers rather than trusted; see
-the agreement figure in [evaluation.md](evaluation.md). It is the 8-bit build of the same family
-as the default answer model, which can favour that family's style; the hand labels are the
-check on that.
+**Evidence.** Not trusted blindly: its verdicts are to be checked against 30 answers labelled by a
+person (`evals/label_answers.py`); until then the agreement is reported as not validated. It is the
+8-bit build of the same family as the default answer model, which can favour that family's style.
 
 ## Why SSE rather than WebSockets
 

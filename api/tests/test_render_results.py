@@ -40,3 +40,23 @@ def test_replace_block_fills_an_empty_block() -> None:
     assert replace_block(text, "retrieval", "table") == (
         "<!-- results:retrieval -->\ntable\n<!-- /results:retrieval -->"
     )
+
+
+def test_answers_table_says_when_the_judge_is_not_validated() -> None:
+    from evals.render_results import answers_table
+
+    report = {
+        "faithfulness": 0.9,
+        "correctness": 0.8,
+        "correct_refusal": 1.0,
+        "false_refusal": 0.1,
+        "answerable": 63,
+        "unanswerable": 15,
+        "judge_agreement": None,
+        "latency_ms": {"p50": 20000, "p95": 30000},
+        "model": "qwen3.5:4b-q4_K_M",
+        "judge_model": "qwen3.5:4b-q8_0",
+    }
+    table = answers_table(report)
+    assert "not yet validated" in table
+    assert "same model family" in table
