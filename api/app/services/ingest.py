@@ -4,12 +4,15 @@ Each document goes pages -> chunks -> SQLite + ChromaDB + BM25. Progress is kept
 page can show the steps; running it again only picks up documents that are new or failed.
 """
 
+import base64
 import logging
 from contextlib import closing
 from dataclasses import dataclass
+from pathlib import Path
 
 from app import repo
 from app.rag.ingest import extract_pages, make_chunks
+from app.rag.prompt import DESCRIBE_IMAGE
 from app.state import AppState
 
 log = logging.getLogger(__name__)
@@ -18,7 +21,7 @@ log = logging.getLogger(__name__)
 @dataclass
 class Progress:
     running: bool = False
-    step: str = "idle"  # idle | read | split | embed | ready
+    step: str = "idle"  # idle | read | describe | split | embed | ready
     current: str | None = None
     done: int = 0
     total: int = 0
@@ -57,8 +60,15 @@ def ingest_document(state: AppState, document_id: str, progress: Progress | None
     with closing(state.connect()) as conn:
         _forget_chunks(state, conn, document_id)  # a failed earlier attempt may have left some
         try:
-            progress.step = "read"
-            pages = extract_pages(state.uploads_dir / f"{document_id}.pdf")
+            path = document_file(state, document_id)
+            if path is None:
+                raise FileNotFoundError(document_id)
+            if path.suffix == ".pdf":
+                progress.step = "read"
+                pages = extract_pages(path)
+            else:
+                progress.step = "describe"
+                pages = [describe_image(state, path)]
             progress.step = "split"
             chunks = make_chunks(
                 document_id,
@@ -85,6 +95,17 @@ def ingest_document(state: AppState, document_id: str, progress: Progress | None
             _forget_chunks(state, conn, document_id)
             repo.finish_document(conn, document_id, pages=0, status="failed")
             return False
+
+
+def describe_image(state: AppState, path: Path) -> str:
+    """The local vision model writes what the image shows plus its visible text; that is indexed."""
+    image = base64.b64encode(path.read_bytes()).decode()
+    messages = [{"role": "user", "content": DESCRIBE_IMAGE, "images": [image]}]
+    return state.ollama.chat(state.settings.ollama.vision_model, messages).strip()
+
+
+def document_file(state: AppState, document_id: str) -> Path | None:
+    return next(state.uploads_dir.glob(f"{document_id}.*"), None)
 
 
 def _forget_chunks(state: AppState, conn, document_id: str) -> None:

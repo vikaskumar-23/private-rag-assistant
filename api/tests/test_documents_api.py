@@ -116,3 +116,33 @@ def test_scope_rejects_unknown_documents(client: TestClient) -> None:
     session_id = client.post("/api/sessions", json={}).json()["id"]
     response = client.put(f"/api/sessions/{session_id}/scope", json={"document_ids": ["nope"]})
     assert response.status_code == 422
+
+
+PNG = b"\x89PNG\r\n\x1a\n" + b"\x00" * 64
+
+
+def test_images_become_searchable_documents(client: TestClient, fake_ollama) -> None:
+    fake_ollama.reply = "A bar chart of hit rate at 5. Visible text: Fixed + hybrid + rerank 0.952"
+    response = client.post("/api/documents", files=[("files", ("chart.png", PNG, "image/png"))])
+    assert response.status_code == 201
+    (doc,) = response.json()
+    assert (doc["kind"], doc["status"]) == ("image", "added")
+
+    _process(client)
+
+    (doc,) = client.get("/api/documents").json()
+    assert (doc["status"], doc["pages"], doc["chunks"]) == ("ready", 1, 1)
+    vision_call = fake_ollama.chat_calls[-1]
+    assert vision_call["model"] == client.state.settings.ollama.vision_model
+    assert vision_call["messages"][-1]["images"]
+    page = client.get(f"/api/documents/{doc['id']}/pages/1").json()
+    assert page["kind"] == "image" and "0.952" in page["text"]
+    image = client.get(f"/api/documents/{doc['id']}/file")
+    assert image.status_code == 200 and image.headers["content-type"] == "image/png"
+    passages = client.state.retriever.retrieve("hit rate chart", document_ids=None)
+    assert passages[0].document_id == doc["id"]
+
+
+def test_unknown_file_types_are_rejected(client: TestClient) -> None:
+    response = client.post("/api/documents", files=[("files", ("x.txt", b"hello", "text/plain"))])
+    assert response.status_code == 400

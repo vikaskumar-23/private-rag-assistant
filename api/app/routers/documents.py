@@ -6,25 +6,30 @@ from pathlib import Path
 from typing import Annotated
 
 from fastapi import APIRouter, BackgroundTasks, File, HTTPException, Response, UploadFile
+from fastapi.responses import FileResponse
 
 from app import repo
 from app.deps import ConnDep, StateDep
 from app.rag.ingest import PdfError, extract_page
 from app.schemas import Document, PageText
-from app.services.ingest import process_documents, start_processing
+from app.services.ingest import document_file, process_documents, start_processing
+from app.uploads import IMAGE_TYPES, image_extension
 
 router = APIRouter(prefix="/api/documents")
 log = logging.getLogger(__name__)
 
 
-def _check_pdf(upload: UploadFile, max_bytes: int) -> None:
+def _file_type(upload: UploadFile, max_bytes: int) -> str:
+    """'pdf' or an image extension, from the file's bytes rather than its name."""
     name = upload.filename or "upload"
     head = upload.file.read(1024)
     upload.file.seek(0)
-    if not name.lower().endswith(".pdf") or b"%PDF-" not in head:
-        raise HTTPException(400, f"{name} is not a PDF file")
+    kind = "pdf" if name.lower().endswith(".pdf") and b"%PDF-" in head else image_extension(head)
+    if kind is None:
+        raise HTTPException(400, f"{name} is not a PDF or an image (PNG, JPEG, WebP)")
     if upload.size is not None and upload.size > max_bytes:
         raise HTTPException(413, f"{name} is larger than {max_bytes // 2**20} MB")
+    return kind
 
 
 @router.get("", response_model=list[Document])
@@ -39,15 +44,15 @@ def upload_documents(
     files: Annotated[list[UploadFile], File()],
 ) -> list[dict]:
     max_bytes = state.settings.limits.max_upload_mb * 2**20
-    for upload in files:
-        _check_pdf(upload, max_bytes)
+    types = [_file_type(upload, max_bytes) for upload in files]
     created = []
-    for upload in files:
+    for upload, ext in zip(files, types, strict=True):
         document_id = uuid.uuid4().hex
-        destination = state.uploads_dir / f"{document_id}.pdf"
+        destination = state.uploads_dir / f"{document_id}.{ext}"
         with destination.open("wb") as out:
             shutil.copyfileobj(upload.file, out)
-        repo.create_document(conn, document_id, Path(upload.filename or "upload.pdf").name[:200])
+        name = Path(upload.filename or f"upload.{ext}").name[:200]
+        repo.create_document(conn, document_id, name, kind="pdf" if ext == "pdf" else "image")
         created.append(repo.get_document(conn, document_id))
     return created
 
@@ -72,7 +77,8 @@ def delete_document(document_id: str, state: StateDep, conn: ConnDep) -> Respons
         raise HTTPException(404, "Document not found")
     state.store.delete_document(document_id)
     try:
-        (state.uploads_dir / f"{document_id}.pdf").unlink(missing_ok=True)
+        if (path := document_file(state, document_id)) is not None:
+            path.unlink(missing_ok=True)
     except OSError:  # e.g. still open on Windows; the document itself is already gone
         log.warning("Could not remove the file of deleted document %s", document_id)
     state.reload_index()
@@ -84,6 +90,18 @@ def page_text(document_id: str, page: int, state: StateDep, conn: ConnDep) -> Pa
     document = repo.get_document(conn, document_id)
     if document is None:
         raise HTTPException(404, "Document not found")
+    if document["kind"] == "image":
+        if page != 1:
+            raise HTTPException(404, f"Page {page} not found")
+        text = " ".join(c.text for c in repo.document_chunks(conn, document_id))
+        return PageText(
+            document_id=document_id,
+            filename=document["filename"],
+            page=1,
+            pages=1,
+            text=text,
+            kind="image",
+        )
     try:
         text, pages = extract_page(state.uploads_dir / f"{document_id}.pdf", page)
     except (IndexError, PdfError, FileNotFoundError) as exc:
@@ -91,3 +109,13 @@ def page_text(document_id: str, page: int, state: StateDep, conn: ConnDep) -> Pa
     return PageText(
         document_id=document_id, filename=document["filename"], page=page, pages=pages, text=text
     )
+
+
+@router.get("/{document_id}/file")
+def document_file_response(document_id: str, state: StateDep, conn: ConnDep) -> FileResponse:
+    """The original file, so a cited image can be shown next to the answer."""
+    path = document_file(state, document_id) if repo.get_document(conn, document_id) else None
+    if path is None:
+        raise HTTPException(404, "Document not found")
+    ext = path.suffix.lstrip(".")
+    return FileResponse(path, media_type=IMAGE_TYPES.get(ext, "application/pdf"))

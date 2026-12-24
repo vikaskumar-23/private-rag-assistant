@@ -69,6 +69,7 @@ class PageText(BaseModel):
     page: int
     pages: int
     text: str
+    kind: Literal["pdf", "image"] = "pdf"  # for an image, text is its description
 
 
 class Transcript(BaseModel):
