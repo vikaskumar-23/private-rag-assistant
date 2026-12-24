@@ -9,7 +9,6 @@ data/eval/answers_full.jsonl with the passages each answer was based on.
 import argparse
 import json
 import time
-from pathlib import Path
 from typing import Any
 
 from app.config import load_settings
@@ -20,14 +19,18 @@ from evals.common import (
     EVALS_DIR,
     REPORTS_DIR,
     app_retriever,
+    append_jsonl,
     chat_options,
     eval_embedder,
     generate,
+    guard_checkpoint,
     judge_options,
     load_testset,
     ollama_client,
     passage_texts,
+    read_jsonl,
     run_metadata,
+    testset_sha,
     write_report,
 )
 from evals.judge import (
@@ -76,17 +79,6 @@ def answer_one(
     )
 
 
-def _read_jsonl(path: Path) -> list[dict[str, Any]]:
-    if not path.exists():
-        return []
-    return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line]
-
-
-def _append_jsonl(path: Path, record: dict[str, Any]) -> None:
-    with path.open("a", encoding="utf-8", newline="\n") as fh:
-        fh.write(json.dumps(record, ensure_ascii=False) + "\n")
-
-
 def load_labels() -> list[dict[str, Any]]:
     path = EVALS_DIR / "judge_labels.jsonl"
     if not path.exists():
@@ -109,8 +101,22 @@ def main() -> None:
     work = settings.data_dir / "eval"
     work.mkdir(parents=True, exist_ok=True)
     answered_path, judged_path = work / "answers_partial.jsonl", work / "verdicts_partial.jsonl"
-    done = {r["id"]: r for r in _read_jsonl(answered_path)} if args.resume else {}
-    verdicts = {r["id"]: r["verdict"] for r in _read_jsonl(judged_path)} if args.resume else {}
+    started = guard_checkpoint(
+        work,
+        "answers",
+        {
+            "answer_model": cfg.answer_model,
+            "judge_model": cfg.judge_model,
+            "chunking": settings.chunking.model_dump(),
+            "retrieval": settings.retrieval.model_dump(),
+            "options": options,
+            "limit": args.limit,
+            "testset_sha": testset_sha(),
+        },
+        args.resume,
+    )
+    done = {r["id"]: r for r in read_jsonl(answered_path)} if args.resume else {}
+    verdicts = {r["id"]: r["verdict"] for r in read_jsonl(judged_path)} if args.resume else {}
     if not args.resume:
         answered_path.unlink(missing_ok=True)
         judged_path.unlink(missing_ok=True)
@@ -121,7 +127,7 @@ def main() -> None:
         for q in todo:
             item, passages = answer_one(retriever, client, cfg.answer_model, q, options)
             done[q["id"]] = {**item, "passages": passage_texts(passages)}
-            _append_jsonl(answered_path, done[q["id"]])
+            append_jsonl(answered_path, done[q["id"]])
             print(f"{q['id']} refused={item['refused']} {item['latency_ms']:.0f} ms", flush=True)
         client.unload(cfg.answer_model)
 
@@ -145,7 +151,7 @@ def main() -> None:
                 format=VERDICT_SCHEMA,
             )
             verdicts[q["id"]] = parse_verdict(raw)
-            _append_jsonl(judged_path, {"id": q["id"], "verdict": verdicts[q["id"]]})
+            append_jsonl(judged_path, {"id": q["id"], "verdict": verdicts[q["id"]]})
             print(f"{q['id']} judged {verdicts[q['id']]}", flush=True)
         item["verdict"] = dict(verdicts[q["id"]])
         if q["type"] == "unanswerable":
@@ -168,6 +174,8 @@ def main() -> None:
         "answers",
         {
             **run_metadata(),
+            "started_commit": started["started_commit"],
+            "device": "cpu" if settings.ollama.num_gpu == 0 else "gpu if available",
             "model": cfg.answer_model,
             "judge_model": cfg.judge_model,
             "pipeline": {

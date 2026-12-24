@@ -102,9 +102,10 @@ Metrics: faithfulness over answered questions; correctness over answerable quest
 counts as wrong); correct refusals over unanswerable questions; false refusals over answerable
 ones.
 
-**Hardware for these numbers.** The answer evaluation ran with `PRAG_NUM_GPU=0`, so the answer
-and judge models ran on the laptop CPU (Intel Core i7-12700H) while the GPU was busy with another
-job. The "time to full answer" figures are therefore CPU latencies; on the GPU, generation is far
+**Hardware for these numbers.** The answer evaluation was launched with `PRAG_NUM_GPU=0` while the
+GPU was busy with another job, so the answer and judge models ran on the laptop CPU (the report's
+`machine` field records an Intel64 Family 6 Model 154, a 12th-generation Core i7). This report
+predates the `device` field that `run_answers.py` now writes. The "time to full answer" figures are therefore CPU latencies; on the GPU, generation is far
 faster (see the benchmark below for GPU speeds).
 
 **The judge is generous by construction.** The judge (`qwen3.5:4b-q8_0`) belongs to the same model

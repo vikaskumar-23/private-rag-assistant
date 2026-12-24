@@ -11,7 +11,6 @@ GPU memory comes from /api/ps. Quality is the judge's verdict on the first pass'
 """
 
 import argparse
-import json
 import statistics
 import subprocess
 from typing import Any
@@ -20,14 +19,18 @@ from app.config import load_settings
 from app.rag.prompt import build_messages, is_refusal
 from evals.common import (
     app_retriever,
+    append_jsonl,
     chat_options,
     eval_embedder,
     generate,
+    guard_checkpoint,
     judge_options,
     load_testset,
     ollama_client,
     passage_texts,
+    read_jsonl,
     run_metadata,
+    testset_sha,
     write_report,
 )
 from evals.judge import VERDICT_SCHEMA, build_judge_messages, parse_verdict
@@ -51,17 +54,6 @@ def summarise_runs(runs: list[dict[str, Any]]) -> dict[str, float]:
 
 def gpu_share(ps_entry: dict[str, Any]) -> float:
     return ps_entry["size_vram"] / ps_entry["size"] if ps_entry.get("size") else 0.0
-
-
-def _read_jsonl(path) -> list[dict[str, Any]]:
-    if not path.exists():
-        return []
-    return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line]
-
-
-def _append_jsonl(path, record: dict[str, Any]) -> None:
-    with path.open("a", encoding="utf-8", newline="\n") as fh:
-        fh.write(json.dumps(record, ensure_ascii=False) + "\n")
 
 
 def gpu_name() -> str:
@@ -93,8 +85,23 @@ def main() -> None:
     if not args.resume:
         models_path.unlink(missing_ok=True)
         verdicts_path.unlink(missing_ok=True)
-    finished = {r["row"]["tag"]: r for r in _read_jsonl(models_path)}
-    verdicts = {(r["tag"], r["index"]): r["verdict"] for r in _read_jsonl(verdicts_path)}
+    started = guard_checkpoint(
+        work,
+        "benchmark",
+        {
+            "models": args.models,
+            "prompts": args.prompts,
+            "runs": args.runs,
+            "max_tokens": cfg.benchmark_max_tokens,
+            "judge_model": cfg.judge_model,
+            "chunking": settings.chunking.model_dump(),
+            "retrieval": settings.retrieval.model_dump(),
+            "testset_sha": testset_sha(),
+        },
+        args.resume,
+    )
+    finished = {r["row"]["tag"]: r for r in read_jsonl(models_path)}
+    verdicts = {(r["tag"], r["index"]): r["verdict"] for r in read_jsonl(verdicts_path)}
 
     client = ollama_client(settings)
     retriever = app_retriever(settings, eval_embedder(settings))
@@ -139,7 +146,7 @@ def main() -> None:
             **summarise_runs(runs),
         }
         results.append(row)
-        _append_jsonl(models_path, {"row": row, "answers": answers[tag]})
+        append_jsonl(models_path, {"row": row, "answers": answers[tag]})
 
     print(f"judging with {cfg.judge_model}", flush=True)
     for row in results:
@@ -160,7 +167,7 @@ def main() -> None:
                     format=VERDICT_SCHEMA,
                 )
                 verdicts[key] = parse_verdict(raw)
-                _append_jsonl(
+                append_jsonl(
                     verdicts_path, {"tag": key[0], "index": index, "verdict": verdicts[key]}
                 )
             verdict = verdicts[key]
@@ -175,6 +182,7 @@ def main() -> None:
         "benchmark",
         {
             **run_metadata(),
+            "started_commit": started["started_commit"],
             "gpu": gpu_name(),
             "prompts": len(prompts),
             "runs": args.runs,

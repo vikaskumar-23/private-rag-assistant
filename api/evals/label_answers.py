@@ -18,7 +18,7 @@ import sys
 from pathlib import Path
 
 from app.config import load_settings
-from evals.common import EVALS_DIR
+from evals.common import EVALS_DIR, read_jsonl
 from evals.judge import answer_sha
 
 
@@ -37,9 +37,13 @@ def _ask(prompt: str) -> bool:
 
 def interactive(items: dict[str, dict], labels_path: Path, target: int = 30) -> int:
     """Shows unlabelled answered questions in test-set order and records y/n answers."""
-    labelled = set()
-    if labels_path.exists():
-        labelled = {json.loads(line)["id"] for line in labels_path.read_text().splitlines() if line}
+    # Only labels written for the current answer text count (answers may have been regenerated).
+    current = {i["id"]: answer_sha(i["answer"]) for i in items.values()}
+    labelled = {
+        label["id"]
+        for label in read_jsonl(labels_path)
+        if current.get(label["id"]) == label["answer_sha"]
+    }
     done = 0
     for item in items.values():
         if done + len(labelled) >= target:
@@ -85,7 +89,7 @@ def main() -> None:
     labels_path = EVALS_DIR / "judge_labels.jsonl"
     labelled = set()
     if labels_path.exists():
-        labelled = {json.loads(line)["id"] for line in labels_path.read_text().splitlines() if line}
+        labelled = {label["id"] for label in read_jsonl(labels_path)}
 
     if not (args.list or args.show or args.label):
         interactive(items, labels_path)

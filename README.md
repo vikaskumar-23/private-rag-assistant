@@ -46,7 +46,8 @@ Method and caveats: [docs/evaluation.md](docs/evaluation.md).
 
 ### Answer quality: all 78 questions through the full app pipeline
 
-Answers and verdicts ran on the laptop CPU (`PRAG_NUM_GPU=0`), so the times are CPU times. The
+This run was launched with `PRAG_NUM_GPU=0`, so answers and verdicts ran on the laptop CPU and the
+times are CPU times (the report predates its `device` field; newer runs record it). The
 judge is the same model family as the answer model and is not yet validated against human labels,
 so read faithfulness and correctness as upper estimates.
 
