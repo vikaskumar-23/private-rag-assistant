@@ -42,9 +42,11 @@ class VisitorStates:
         max_live: int = 20,
         idle_s: float = 3600,
         clock: Callable[[], float] = time.monotonic,
+        delete_on_evict: bool = True,
     ) -> None:
         self.root, self.factory, self.sample = root, factory, sample
         self.max_live, self.idle_s, self.clock = max_live, idle_s, clock
+        self.delete_on_evict = delete_on_evict  # False for accounts: their data is kept
         self._states: dict[str, tuple[Any, float]] = {}
         self._lock = threading.Lock()
         root.mkdir(parents=True, exist_ok=True)
@@ -76,10 +78,19 @@ class VisitorStates:
     def live(self) -> int:
         return len(self._states)
 
+    def drop(self, visitor: str) -> None:
+        """Close and delete one visitor's data now (account deletion)."""
+        with self._lock:
+            if visitor in self._states:
+                state, _ = self._states.pop(visitor)
+                state.close()
+            shutil.rmtree(self.root / visitor, ignore_errors=True)
+
     def _remove(self, visitor: str) -> None:
         state, _ = self._states.pop(visitor)
         state.close()  # release SQLite and ChromaDB files before deleting them
-        shutil.rmtree(self.root / visitor, ignore_errors=True)
+        if self.delete_on_evict:
+            shutil.rmtree(self.root / visitor, ignore_errors=True)
 
 
 class QuestionLimits:

@@ -74,6 +74,60 @@ realistic end-to-end figures. End-to-end timing is in the Answers section.
 *Refusal threshold picked on held-out folds (5-fold).
 <!-- /results:rerankers -->
 
+### More comparisons (run on a college GPU server)
+
+`evals/run_extra.py` adds keyword-only search, vector search with re-ranking but no keywords,
+recursive chunking (paragraphs, then lines, then sentences) and a second embedding model
+(`mxbai-embed-large`), on the same 63 questions. The app's own setup is re-run on the same machine,
+and it reproduces the laptop's numbers (60, 55 and 53 of 63 for the app, hybrid and vector).
+
+<!-- results:extra -->
+| Setup | Right page in top 5 | MRR |
+|---|---|---|
+| **Fixed chunks + hybrid + re-rank (the app)** (used) | 60 of 63 | 0.771 |
+| Fixed chunks + vector | 53 of 63 | 0.714 |
+| Fixed chunks + hybrid | 55 of 63 | 0.745 |
+| Keywords only (BM25) | 59 of 63 | 0.787 |
+| Vector + re-rank, no keywords | 54 of 63 | 0.743 |
+| Recursive chunks + vector | 56 of 63 | 0.698 |
+| Recursive chunks + hybrid + re-rank | 57 of 63 | 0.731 |
+| mxbai-embed-large + vector | 52 of 63 | 0.731 |
+| mxbai-embed-large + hybrid + re-rank | 60 of 63 | 0.771 |
+
+Run on an NVIDIA DGX A100 at my college (one A100 GPU), quality only (no timings from that machine). The app's own setup is re-run there so the rows compare fairly.
+<!-- /results:extra -->
+
+What changed because of it: nothing. No option beat the app's setup by more than two questions.
+The surprise is keyword search on its own: 59 of 63, within noise of the app's 60 and far ahead of
+meaning search alone (53). These documents are full of exact terms, codes and numbers, which is
+what BM25 matches. Re-ranking pays off on top of hybrid candidates (55 to 60) but adds only one
+question on meaning-search candidates alone (53 to 54), so the keyword half of hybrid search matters.
+All choices are still made on the same questions, so treat these as optimistic too.
+
+### Images as searchable documents
+
+`evals/run_images.py` renders the 11 pages that hold the 12 table questions as images,
+has the local vision model (`qwen3.5:4b-q4_K_M`) describe each one as the app does on Process
+documents, and searches the descriptions only. The right image was in the top 5 for
+12 of 12 questions (MRR 1.000), run on an NVIDIA DGX A100 at my college (one A100 GPU). With only 11
+images to choose from this is an easy test: it shows the descriptions carry the tables' text, not
+that image search matches text search. It is reported on its own and is not part of the
+63-question results.
+
+### Reworded questions (rule fixed before the run)
+
+Keyword search alone nearly tied the app (59 against 60 of 63). One possible reason is that the test
+questions reuse the documents' own words; that is not established. To test it,
+[`api/evals/testset_reworded.jsonl`](../api/evals/testset_reworded.jsonl) asks the same 63 questions
+the way someone who has not read the document might, avoiding its distinctive terms where the meaning
+allows, with the same answers and gold pages. It was written and committed before any run, and was
+drafted with AI assistance; it has not yet been reviewed by a person.
+
+Reading rule, written before the run: if the app's setup finds the right page for more than 2 of the
+63 reworded questions beyond keyword search alone, hybrid search with re-ranking is justified by the
+reworded questions. If not, keywords alone are as good here, and the choice between the simpler,
+faster setup and the current one goes to a person; the app is not switched automatically.
+
 ### Chunk size (fixed-size chunks, vector search)
 
 <!-- results:sweep -->

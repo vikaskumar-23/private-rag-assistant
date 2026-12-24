@@ -13,12 +13,15 @@ test('the overall answers come first, with counts', () => {
   expect(within(overall).getByText('8 of 63')).toBeInTheDocument()
 })
 
-test('a two-question gap is called noise, and only re-ranking is a clear gain', () => {
+test('a two-question gap is called noise, and re-ranking is compared with hybrid only', () => {
   render(<ExperimentsView results={results} />)
   expect(
     screen.getByText(/Semantic chunking did not help \(51 against 53 of 63\)/),
   ).toBeInTheDocument()
-  expect(screen.getByText(/The one clear gain/)).toBeInTheDocument()
+  expect(
+    screen.getByText(/Re-ranking the hybrid results raised it from 55 to 60/),
+  ).toBeInTheDocument()
+  expect(screen.queryByText(/clear gain|clear winner/)).not.toBeInTheDocument()
 })
 
 test('it says which layer refused the unanswerable questions', () => {
@@ -75,5 +78,6 @@ test('extra comparisons appear, labelled with where they ran', () => {
     />,
   )
   expect(screen.getByText('Keywords only (BM25)')).toBeInTheDocument()
+  expect(screen.getAllByText(/too close to call/).length).toBeGreaterThan(0)
   expect(screen.getByText(/DGX A100 at my college/)).toBeInTheDocument()
 })

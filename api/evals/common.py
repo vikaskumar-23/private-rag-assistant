@@ -25,8 +25,8 @@ CORPUS_DIR = EVALS_DIR / "corpus"
 REPORTS_DIR = API_DIR / "reports"
 
 
-def load_testset() -> list[dict[str, Any]]:
-    lines = (EVALS_DIR / "testset.jsonl").read_text(encoding="utf-8").splitlines()
+def load_testset(path: Path | None = None) -> list[dict[str, Any]]:
+    lines = (path or EVALS_DIR / "testset.jsonl").read_text(encoding="utf-8").splitlines()
     return [json.loads(line) for line in lines if line.strip()]
 
 

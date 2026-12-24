@@ -1,0 +1,124 @@
+"""Accounts mode (the hosted copy): signup, login, isolation between accounts, limits."""
+
+import uuid
+
+import pytest
+from fastapi.testclient import TestClient
+
+from tests.pdfs import make_pdf
+
+PASSWORD = "correct horse battery"
+
+
+@pytest.fixture
+def accounts_client(settings, fake_ollama, monkeypatch, tmp_path):
+    from app.main import create_app
+    from app.state import AppState
+    from tests.fakes import FakeReranker, FakeTranscriber
+
+    monkeypatch.setenv("PRAG_TOKEN_SECRET", "test-token-secret-" + "x" * 32)
+    monkeypatch.setenv("PRAG_ADDRESS_SECRET", "test-address-secret")
+    settings.accounts.enabled = True
+    settings.accounts.questions_per_day = 2
+    state = AppState.create(
+        settings, ollama=fake_ollama, reranker=FakeReranker(), transcriber=FakeTranscriber()
+    )
+    with TestClient(create_app(state), headers={"X-PrivateRAG": "1"}) as client:
+        client.state = state  # type: ignore[attr-defined]
+        yield client
+
+
+def _signup(client: TestClient, email: str) -> dict[str, str]:
+    response = client.post("/api/auth/signup", json={"email": email, "password": PASSWORD})
+    assert response.status_code == 201, response.text
+    return {"Authorization": f"Bearer {response.json()['access_token']}"}
+
+
+def _upload(client: TestClient, headers, tmp_path, name="policy.pdf"):
+    pdf = make_pdf(tmp_path / name, ["The notice period is 30 days."])
+    with pdf.open("rb") as fh:
+        return client.post(
+            "/api/documents", headers=headers, files=[("files", (name, fh, "application/pdf"))]
+        )
+
+
+def test_signup_sets_a_refresh_cookie_and_login_checks_the_password(accounts_client):
+    c = accounts_client
+    response = c.post("/api/auth/signup", json={"email": "Ann@Example.com", "password": PASSWORD})
+    assert response.status_code == 201
+    cookie = response.headers["set-cookie"].lower()
+    assert "httponly" in cookie and "privaterag_refresh" in cookie
+    again = c.post("/api/auth/signup", json={"email": "ann@example.com", "password": PASSWORD})
+    assert again.status_code == 409
+    short = c.post("/api/auth/signup", json={"email": "bo@example.com", "password": "short"})
+    assert short.status_code == 422
+    wrong = c.post("/api/auth/login", json={"email": "ann@example.com", "password": "nope nope"})
+    unknown = c.post("/api/auth/login", json={"email": "zed@example.com", "password": PASSWORD})
+    assert wrong.status_code == unknown.status_code == 401
+    assert wrong.json() == unknown.json()  # no hint whether the email exists
+    ok = c.post("/api/auth/login", json={"email": "ann@example.com", "password": PASSWORD})
+    token = ok.json()["access_token"]
+    me = c.get("/api/auth/me", headers={"Authorization": f"Bearer {token}"})
+    assert me.json()["email"] == "ann@example.com"
+
+
+def test_refresh_uses_the_cookie_and_logout_ends_it(accounts_client):
+    c = accounts_client
+    _signup(c, "ann@example.com")
+    refreshed = c.post("/api/auth/refresh")
+    assert refreshed.status_code == 200 and refreshed.json()["access_token"]
+    c.post("/api/auth/logout")
+    assert c.post("/api/auth/refresh").status_code == 401
+
+
+def test_accounts_cannot_see_or_touch_each_others_documents(accounts_client, tmp_path):
+    c = accounts_client
+    ann = _signup(c, "ann@example.com")
+    c.cookies.clear()
+    bob = _signup(c, "bob@example.com")
+    (doc,) = _upload(c, ann, tmp_path).json()
+
+    assert [d["id"] for d in c.get("/api/documents", headers=ann).json()] == [doc["id"]]
+    assert c.get("/api/documents", headers=bob).json() == []
+    assert c.get(f"/api/documents/{doc['id']}/pages/1", headers=bob).status_code == 404
+    assert c.delete(f"/api/documents/{doc['id']}", headers=bob).status_code == 404
+    assert c.get(f"/api/documents/{doc['id']}/file", headers=bob).status_code == 404
+    assert len(c.get("/api/documents", headers=ann).json()) == 1
+
+
+def test_signed_out_visitors_cannot_upload(accounts_client, tmp_path):
+    c = accounts_client
+    response = _upload(c, {"X-Visitor": str(uuid.uuid4())}, tmp_path)
+    assert response.status_code == 401
+    assert "Sign in" in response.json()["detail"]
+
+
+def test_questions_per_account_per_day_are_limited(accounts_client):
+    c = accounts_client
+    ann = _signup(c, "ann@example.com")
+    session = c.post("/api/sessions", headers=ann, json={}).json()["id"]
+    ask = {"session_id": session, "content": "hi"}
+    for _ in range(2):
+        assert c.post("/api/chat", headers=ann, data=ask).status_code == 200
+    blocked = c.post("/api/chat", headers=ann, data=ask)
+    assert blocked.status_code == 429
+
+
+def test_deleting_an_account_removes_its_data_and_tokens(accounts_client, tmp_path):
+    c = accounts_client
+    ann = _signup(c, "ann@example.com")
+    _upload(c, ann, tmp_path)
+    folder = c.state.settings.data_dir / "users"
+    assert any(folder.iterdir())
+    gone = c.request("DELETE", "/api/auth/account", headers=ann, json={"password": PASSWORD})
+    assert gone.status_code == 204
+    assert c.get("/api/documents", headers=ann).status_code == 401
+    assert not any(folder.iterdir())
+    assert c.post("/api/auth/refresh").status_code == 401
+
+
+def test_the_local_app_has_no_accounts(client):
+    assert (
+        client.post("/api/auth/login", json={"email": "a@b.c", "password": PASSWORD}).status_code
+        == 404
+    )

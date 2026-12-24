@@ -16,6 +16,7 @@ from app.config import ChunkingSettings, RetrievalSettings, Settings, load_setti
 from app.rag.embed import Embedder, EmbeddingCache
 from app.rag.retrieve import Reranker
 from evals.common import (
+    EVALS_DIR,
     append_jsonl,
     build_index,
     load_corpus,
@@ -78,15 +79,21 @@ def main() -> None:
     parser.add_argument("--where", required=True, help="the machine, for the report")
     parser.add_argument("--only", nargs="*", help="variant ids to run (default: all)")
     parser.add_argument("--resume", action="store_true", help="keep variants already measured")
+    parser.add_argument(
+        "--questions",
+        default="testset.jsonl",
+        help="question file in evals/ (testset_reworded.jsonl)",
+    )
     args = parser.parse_args()
     settings = load_settings()
-    answerable = [q for q in load_testset() if q["gold"]]
+    answerable = [q for q in load_testset(EVALS_DIR / args.questions) if q["gold"]]
+    report_name = "extra_comparisons" if args.questions == "testset.jsonl" else "extra_reworded"
     corpus = load_corpus()
     cache = EmbeddingCache(settings.data_dir / "cache" / "eval_embeddings.sqlite")
     client = ollama_client(settings)
     reranker = Reranker(settings.retrieval.reranker_model, args.device)
     indexes: dict[tuple[str, str], Any] = {}
-    partial = settings.data_dir / "eval" / "extra_partial.jsonl"
+    partial = settings.data_dir / "eval" / f"{report_name}_partial.jsonl"
     partial.parent.mkdir(parents=True, exist_ok=True)
     if not args.resume:
         partial.unlink(missing_ok=True)
@@ -128,12 +135,13 @@ def main() -> None:
         rows.append(row)
         append_jsonl(partial, row)  # a stopped run resumes from here with --resume
     write_report(
-        "extra_comparisons",
+        report_name,
         {
             **run_metadata(),
             "where": args.where,
             "note": "Quality only. Timings are not reported because this ran on another machine.",
             "questions": len(answerable),
+            "question_file": args.questions,
             "chunk_size": {"size": settings.chunking.size, "overlap": settings.chunking.overlap},
             "variants": rows,
         },

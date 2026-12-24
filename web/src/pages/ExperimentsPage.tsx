@@ -139,6 +139,7 @@ export function ExperimentsView({ results }: { results: Results }) {
   const agreement = a.judge_agreement
   const cool = new Map(burst?.models.map((m) => [m.tag, m.tokens_per_s]))
   const extra = results.extra_comparisons
+  const keywordOnly = extra?.variants.find((v) => v.id === 'keyword')
   const images = results.images
 
   const overall = [
@@ -280,7 +281,7 @@ export function ExperimentsView({ results }: { results: Results }) {
         <Stage
           n={3}
           title="Re-rank the passages"
-          verdict={`The one clear gain: the larger re-ranker found the right page for ${hits(app)} of ${n} instead of ${hits(hybrid)}.${lat ? ` It costs about ${seconds(lat.rerank_ms.p50)} per answer on a laptop CPU.` : ''}`}
+          verdict={`Re-ranking the hybrid results raised it from ${hits(hybrid)} to ${hits(app)} of ${n}, the biggest step among these three.${lat ? ` It costs about ${seconds(lat.rerank_ms.p50)} per answer on a laptop CPU.` : ''}${keywordOnly ? ` Keywords alone found ${keywordOnly.hits_at_5} of ${n} in the extra run below, too close to call against the app's ${hits(app)}.` : ''}`}
         >
           <Bars
             options={[
@@ -376,7 +377,7 @@ export function ExperimentsView({ results }: { results: Results }) {
           <Stage
             n={6}
             title="More comparisons"
-            verdict={`Run again on ${extra.where}, quality only. The app's own pipeline is included so the rows compare fairly; the setup changes only for a clear gain.`}
+            verdict={`Run again on ${extra.where}, quality only; the app's own setup is included so the rows compare fairly. Nothing beat it by more than two questions, so it stays. Keywords alone came within one question of it${keywordOnly ? ` (${keywordOnly.hits_at_5} against ${extra.variants.find((v) => v.id === 'app')?.hits_at_5} of ${extra.questions})` : ''}: too close to call. A second test with reworded questions checks whether that is because the test questions reuse the documents' own words.`}
           >
             <Bars
               options={extra.variants.map((v) => ({
@@ -393,7 +394,7 @@ export function ExperimentsView({ results }: { results: Results }) {
           <Stage
             n={extra ? 7 : 6}
             title="Images as documents"
-            verdict={`${images.images} pages with tables were turned into images and described by the local vision model. Questions found the right image for ${images.hits_at_5} of ${images.questions}. Run on ${images.where}; not part of the 63-question results.`}
+            verdict={`${images.images} pages with tables were turned into images and described by the local vision model. Questions found the right image in the top 5 for ${images.hits_at_5} of ${images.questions}. With only ${images.images} images to choose from this is an easy test: it shows the descriptions carry the tables' text, not that image search matches text search. Run on ${images.where}; not part of the 63-question results.`}
           >
             <Bars
               options={[

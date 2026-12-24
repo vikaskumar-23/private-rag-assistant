@@ -68,6 +68,22 @@ class LimitSettings(_Section):
     max_audio_mb: int
 
 
+class AccountSettings(_Section):
+    """Accounts are for the hosted copy; the app on your own computer runs without them."""
+
+    enabled: bool = False
+    access_minutes: int = 15
+    refresh_days: int = 7
+    questions_per_day: int = 30
+    signed_out_questions_per_day: int = 10
+    signups_per_address_per_day: int = 3
+    server_questions_per_day: int = 300
+    max_documents: int = 20
+    max_file_mb: int = 20
+    max_account_mb: int = 50
+    sample_dir: str | None = None  # prepared sample documents for signed-out visitors
+
+
 class SetupSettings(_Section):
     id: int
     name: str
@@ -101,6 +117,7 @@ class Settings(_Section):
     cors_origins: list[str]
     limits: LimitSettings
     eval: EvalSettings
+    accounts: AccountSettings = AccountSettings()
 
     @property
     def data_dir(self) -> Path:
