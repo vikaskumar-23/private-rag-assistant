@@ -140,6 +140,19 @@ def test_scoped_chat_answers_from_passages_with_page_citations(client, fake_olla
     assert [c["n"] for c in saved["citations"]] == [1, 2]
 
 
+def test_chat_without_a_scope_searches_every_document(client, fake_ollama, tmp_path):
+    from tests.test_documents_api import _ready_doc
+
+    _ready_doc(client, tmp_path)
+    session_id = _new_session(client)
+    fake_ollama.reply = "Probation is 15 days [1]."
+
+    _, events = _chat(client, session_id, "What is the notice period during probation?")
+
+    done = events[-1][1]
+    assert done["mode"] == "rag" and done["citations"][0]["filename"] == "policy.pdf"
+
+
 def test_weak_retrieval_refuses_without_calling_the_model(client, fake_ollama, tmp_path):
     session_id = _scoped_session(client, tmp_path)
     client.state.settings.retrieval.refusal_threshold = 100.0

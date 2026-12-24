@@ -63,7 +63,12 @@ def stream_answer(
             repo.rename_session(conn, session_id, textwrap.shorten(content, 60, placeholder="…"))
         yield sse("meta", {"user_message_id": user_message["id"], "model": model})
 
-        scope = [] if attachment else repo.get_scope(conn, session_id)
+        # No scope chosen means every document; a chat with no documents at all is a plain chat.
+        scope = (
+            []
+            if attachment
+            else repo.get_scope(conn, session_id) or [d["id"] for d in repo.list_documents(conn)]
+        )
         passages, filenames = None, {}
         if scope:
             documents = [repo.get_document(conn, d) for d in scope]
