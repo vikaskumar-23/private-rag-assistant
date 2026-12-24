@@ -62,7 +62,7 @@ export function SourceDrawer({ citation, onClose }: Props) {
           </p>
         </div>
         <button type="button" onClick={onClose} className="rounded p-1.5 hover:bg-mist">
-          <X aria-hidden className="size-5" />
+          <X aria-hidden className="size-4.5" />
           <span className="sr-only">Close source</span>
         </button>
       </div>
@@ -71,7 +71,7 @@ export function SourceDrawer({ citation, onClose }: Props) {
         <article className="mx-auto max-w-prose rounded-sm bg-paper px-6 py-7 shadow-[0_1px_2px_rgba(24,33,47,0.12),0_0_0_1px_rgba(24,33,47,0.06)]">
           {!page && !error && (
             <p role="status" className="flex items-center gap-2 text-ink-soft">
-              <LoaderCircle aria-hidden className="size-4 animate-spin" />
+              <LoaderCircle aria-hidden className="size-4.5 animate-spin" />
               Opening page {citation.page}…
             </p>
           )}
@@ -83,7 +83,7 @@ export function SourceDrawer({ citation, onClose }: Props) {
             </div>
           )}
           {page && (
-            <div className="whitespace-pre-wrap text-[0.95rem] leading-7">
+            <div className="whitespace-pre-wrap text-base leading-7">
               {match ? (
                 <>
                   {page.text.slice(0, match.start)}

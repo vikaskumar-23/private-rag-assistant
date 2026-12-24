@@ -35,9 +35,9 @@ export function AppShell() {
             className="rounded p-2 hover:bg-mist"
           >
             {menuOpen ? (
-              <X aria-hidden className="size-5" />
+              <X aria-hidden className="size-4.5" />
             ) : (
-              <Menu aria-hidden className="size-5" />
+              <Menu aria-hidden className="size-4.5" />
             )}
             <span className="sr-only">{menuOpen ? 'Close menu' : 'Open menu'}</span>
           </button>

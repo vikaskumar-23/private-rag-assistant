@@ -85,11 +85,11 @@ export function DocumentsPage() {
             type="button"
             disabled={isShowcase}
             onClick={() => inputRef.current?.click()}
-            className="rounded-md bg-ink px-4 py-2 font-semibold text-paper hover:bg-ink/90 disabled:bg-rule disabled:text-ink-soft"
+            className="rounded-lg bg-ink px-4 py-2 font-semibold text-paper hover:bg-ink/90 disabled:bg-rule disabled:text-ink-soft"
           >
             Choose PDFs
           </button>
-          <p className="text-sm text-ink-soft">{isShowcase ? DEMO_ONLY : 'Up to 50 MB each.'}</p>
+          <p className="text-sm text-ink-soft">{isShowcase ? DEMO_ONLY : 'Up to 50 MB each'}</p>
         </div>
 
         <p
@@ -141,7 +141,7 @@ export function DocumentsPage() {
                   <tr key={d.id} className="border-b border-rule last:border-0">
                     <td className="px-4 py-3">
                       <span className="flex items-center gap-2">
-                        <FileText aria-hidden className="size-4 shrink-0 text-ink-soft" />
+                        <FileText aria-hidden className="size-4.5 shrink-0 text-ink-soft" />
                         <span className="break-all">{d.filename}</span>
                       </span>
                     </td>
@@ -160,7 +160,7 @@ export function DocumentsPage() {
                           onClick={() => remove(d)}
                           className="rounded p-1.5 text-ink-soft hover:bg-mist hover:text-danger"
                         >
-                          <Trash2 aria-hidden className="size-4" />
+                          <Trash2 aria-hidden className="size-4.5" />
                           <span className="sr-only">Delete {d.filename}</span>
                         </button>
                       )}
@@ -180,18 +180,18 @@ function Status({ doc }: { doc: DocumentInfo }) {
   if (doc.status === 'processing')
     return (
       <span className="flex items-center gap-1.5">
-        <LoaderCircle aria-hidden className="size-4 animate-spin" /> Indexing
+        <LoaderCircle aria-hidden className="size-4.5 animate-spin" /> Indexing
       </span>
     )
   if (doc.status === 'failed')
     return (
       <span className="flex items-center gap-1.5 text-danger">
-        <TriangleAlert aria-hidden className="size-4" /> Failed
+        <TriangleAlert aria-hidden className="size-4.5" /> Failed
       </span>
     )
   return (
     <span className="flex items-center gap-1.5">
-      <CheckCircle2 aria-hidden className="size-4" />
+      <CheckCircle2 aria-hidden className="size-4.5" />
       {doc.chunks === 0 ? 'Ready, no text found (scanned PDF?)' : 'Ready'}
     </span>
   )

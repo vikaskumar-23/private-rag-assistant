@@ -23,7 +23,7 @@ export function Question({ content, kind, imageUrl }: QuestionProps) {
       <p className="whitespace-pre-wrap text-lg font-semibold leading-snug">{content}</p>
       {kind === 'voice' && (
         <p className="flex items-center gap-1.5 text-sm text-ink-soft">
-          <AudioLines aria-hidden className="size-4" />
+          <AudioLines aria-hidden className="size-4.5" />
           Asked by voice
         </p>
       )}

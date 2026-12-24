@@ -144,21 +144,21 @@ export function ChatBar({
           <div className="mb-2 flex flex-wrap gap-2 text-sm">
             {image && (
               <span className="inline-flex items-center gap-1.5 rounded-md bg-mist py-1 pl-2 pr-1">
-                <ImageIcon aria-hidden className="size-4" />
+                <ImageIcon aria-hidden className="size-4.5" />
                 {image.name}
                 <button
                   type="button"
                   onClick={() => setImage(null)}
                   className="grid size-6 place-items-center rounded hover:bg-rule"
                 >
-                  <X aria-hidden className="size-4" />
+                  <X aria-hidden className="size-4.5" />
                   <span className="sr-only">Remove image {image.name}</span>
                 </button>
               </span>
             )}
             {kind === 'voice' && (
               <span className="inline-flex items-center gap-1.5 rounded-md bg-mist px-2 py-1">
-                <AudioLines aria-hidden className="size-4" />
+                <AudioLines aria-hidden className="size-4.5" />
                 Transcribed from voice. Edit it before sending if needed.
               </span>
             )}
@@ -184,7 +184,7 @@ export function ChatBar({
             className="rounded-lg p-2 text-ink-soft hover:bg-mist hover:text-ink disabled:opacity-40"
             title="Attach a PDF, image or audio file"
           >
-            <Paperclip aria-hidden className="size-5" />
+            <Paperclip aria-hidden className="size-4.5" />
             <span className="sr-only">Attach a PDF, image or audio file</span>
           </button>
 
@@ -213,7 +213,7 @@ export function ChatBar({
                   : 'text-ink-soft hover:bg-mist hover:text-ink'
               }`}
             >
-              <Mic aria-hidden className="size-5" />
+              <Mic aria-hidden className="size-4.5" />
               {recorder.recording && (
                 <span className="tabular-nums text-sm font-semibold" aria-hidden>
                   {clock(recorder.seconds)}
@@ -233,7 +233,7 @@ export function ChatBar({
               onClick={onStop}
               className="rounded-lg bg-ink p-2 text-paper hover:bg-ink/90"
             >
-              <Square aria-hidden className="size-5" />
+              <Square aria-hidden className="size-4.5" />
               <span className="sr-only">Stop answer</span>
             </button>
           ) : (
@@ -242,7 +242,7 @@ export function ChatBar({
               disabled={!canSend}
               className="rounded-lg bg-ink p-2 text-paper hover:bg-ink/90 disabled:bg-rule disabled:text-ink-soft"
             >
-              <SendHorizontal aria-hidden className="size-5" />
+              <SendHorizontal aria-hidden className="size-4.5" />
               <span className="sr-only">Send</span>
             </button>
           )}
@@ -255,7 +255,7 @@ export function ChatBar({
         >
           {busy ? (
             <>
-              <LoaderCircle aria-hidden className="size-4 animate-spin" />
+              <LoaderCircle aria-hidden className="size-4.5 animate-spin" />
               {busy}
             </>
           ) : status ? (
@@ -263,7 +263,7 @@ export function ChatBar({
           ) : disabledReason ? (
             disabledReason
           ) : (
-            'Enter to send, Shift+Enter for a new line.'
+            'Enter to send, Shift+Enter for a new line'
           )}
         </p>
       </div>
