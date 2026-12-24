@@ -137,7 +137,7 @@ export function ModelsCard({
         </figcaption>
       </figure>
 
-      <div className="mt-6 overflow-x-auto">
+      <div className="relative mt-6 overflow-x-auto">
         <table className="w-full text-left text-sm tabular-nums">
           <caption className="sr-only">Model benchmark</caption>
           <thead className="text-ink-soft">
