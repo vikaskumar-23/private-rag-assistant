@@ -1,5 +1,6 @@
 """Shared helpers for the evaluation scripts: test set, corpus, index building, reports."""
 
+import hashlib
 import json
 import platform
 import subprocess
@@ -26,6 +27,10 @@ REPORTS_DIR = API_DIR / "reports"
 def load_testset() -> list[dict[str, Any]]:
     lines = (EVALS_DIR / "testset.jsonl").read_text(encoding="utf-8").splitlines()
     return [json.loads(line) for line in lines if line.strip()]
+
+
+def testset_sha() -> str:
+    return hashlib.sha256((EVALS_DIR / "testset.jsonl").read_bytes()).hexdigest()[:16]
 
 
 def load_corpus(documents: Iterable[str] | None = None) -> dict[str, list[str]]:
@@ -149,3 +154,46 @@ def app_retriever(settings: Settings, embedder: Embedder) -> Retriever:
 
 def passage_texts(passages: list[Passage]) -> list[str]:
     return [f"[{n}] ({p.document_id}, page {p.page})\n{p.text}" for n, p in enumerate(passages, 1)]
+
+
+def read_jsonl(path: Path) -> list[dict[str, Any]]:
+    """Checkpoint records; a half-written last line (process killed mid-write) is ignored."""
+    if not path.exists():
+        return []
+    lines = [line for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
+    records = []
+    for i, line in enumerate(lines):
+        try:
+            records.append(json.loads(line))
+        except json.JSONDecodeError:
+            if i != len(lines) - 1:
+                raise
+    return records
+
+
+def append_jsonl(path: Path, record: dict[str, Any]) -> None:
+    with path.open("a", encoding="utf-8", newline="\n") as fh:
+        fh.write(json.dumps(record, ensure_ascii=False) + "\n")
+
+
+def guard_checkpoint(work: Path, name: str, meta: dict[str, Any], resume: bool) -> dict[str, Any]:
+    """A fresh run records its settings; --resume refuses checkpoints made with other settings,
+    so a report can never mix runs. Returns the saved settings (with the commit it started at)."""
+    path = work / f"{name}_meta.json"
+    if resume and path.exists():
+        saved = json.loads(path.read_text(encoding="utf-8"))
+        changed = sorted(
+            k
+            for k in meta.keys() | saved.keys() - {"started_commit"}
+            if saved.get(k) != meta.get(k)
+        )
+        if changed:
+            raise SystemExit(
+                f"The checkpoint in {work} used different settings ({', '.join(changed)}). "
+                "Run again without --resume to start over."
+            )
+        return saved
+    saved = {**meta, "started_commit": run_metadata()["git_commit"]}
+    work.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(saved, indent=2), encoding="utf-8")
+    return saved

@@ -34,3 +34,36 @@ def test_interactive_session_labels_answers_in_order(tmp_path, monkeypatch) -> N
         "note": "",
     }
     assert written[1]["faithful"] is True and written[1]["correct"] is False
+
+
+def test_stale_labels_do_not_count_towards_the_target(tmp_path, monkeypatch) -> None:
+    items = {
+        "q1": {
+            "id": "q1",
+            "type": "fact",
+            "refused": False,
+            "question": "Q",
+            "reference": "R",
+            "passages": [],
+            "answer": "new answer é",
+        }
+    }
+    labels = tmp_path / "labels.jsonl"
+    labels.write_text(
+        json.dumps(
+            {
+                "id": "q1",
+                "answer_sha": answer_sha("old answer"),
+                "faithful": True,
+                "correct": True,
+                "note": "café",
+            },
+            ensure_ascii=False,
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+    replies = iter(["n", "n"])
+    monkeypatch.setattr("builtins.input", lambda _prompt: next(replies))
+
+    assert label_answers.interactive(items, labels, target=1) == 1  # q1 asked again
