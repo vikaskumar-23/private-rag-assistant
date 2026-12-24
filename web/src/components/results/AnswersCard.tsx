@@ -24,10 +24,15 @@ export function AnswersCard({ report }: { report: AnswersReport | null }) {
     )
   }
   const agreement = report.judge_agreement
+  const sameFamily = report.model.split(':')[0] === report.judge_model.split(':')[0]
   return (
     <Card
       title="Answers"
-      summary={`Every test question answered end to end by ${report.model}, then marked by a local judge model (${report.judge_model}) whose verdicts were checked against hand labels.`}
+      summary={`Every test question answered end to end by ${report.model}, then marked by a local judge model (${report.judge_model}${sameFamily ? ', the same model family, so its marks may be generous' : ''}). ${
+        agreement && agreement.n
+          ? `Its verdicts were checked against ${agreement.n} answers labelled by a person.`
+          : 'Its verdicts have not been checked against human labels yet.'
+      }`}
     >
       <dl className="grid gap-x-8 gap-y-6 sm:grid-cols-2 lg:grid-cols-3">
         <Figure
