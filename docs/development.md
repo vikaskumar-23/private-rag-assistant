@@ -60,6 +60,7 @@ Every tunable value is in [`api/config.yaml`](../api/config.yaml). Environment o
 | `PRAG_CONFIG` | Path to an alternative `config.yaml` |
 | `VITE_API_BASE_URL` | API address baked into the web build |
 | `VITE_SHOWCASE` | `1` builds the static recorded demo (no backend) |
+| `VITE_REPO_URL` | Public repository link in the showcase; empty hides the link and the clone instruction |
 
 ## Tests and checks
 
