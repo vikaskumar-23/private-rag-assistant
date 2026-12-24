@@ -13,6 +13,12 @@ _NOMIC_PREFIXES = {
     "query": "search_query: ",
     "sentence": "clustering: ",
 }
+# mxbai-embed-large expects an instruction on queries only (model card).
+_MXBAI_PREFIXES = {
+    "document": "",
+    "query": "Represent this sentence for searching relevant passages: ",
+    "sentence": "",
+}
 
 
 class EmbeddingCache:
@@ -30,6 +36,9 @@ class EmbeddingCache:
             rows = self._conn.execute(f"SELECT key, v FROM vectors WHERE key IN ({marks})", batch)
             found.update({k: np.frombuffer(v, dtype=np.float32).tolist() for k, v in rows})
         return found
+
+    def close(self) -> None:
+        self._conn.close()
 
     def put_many(self, items: dict[str, list[float]]) -> None:
         self._conn.executemany(
@@ -63,7 +72,14 @@ class Embedder:
         return self._embed(texts, "sentence")
 
     def _embed(self, texts: list[str], task: str) -> list[list[float]]:
-        prefix = _NOMIC_PREFIXES[task] if "nomic" in self.model else ""
+        prefixes = (
+            _NOMIC_PREFIXES
+            if "nomic" in self.model
+            else _MXBAI_PREFIXES
+            if "mxbai" in self.model
+            else {}
+        )
+        prefix = prefixes.get(task, "")
         inputs = [prefix + t for t in texts]
         key_of = {t: hashlib.sha256(f"{self.model}\n{t}".encode()).hexdigest() for t in inputs}
         keys = [key_of[t] for t in inputs]

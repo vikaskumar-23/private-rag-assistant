@@ -48,7 +48,7 @@ def test_list_documents_reports_chunk_counts(conn: sqlite3.Connection) -> None:
     assert docs["d1"]["chunks"] == 3
     assert docs["d1"]["status"] == "ready"
     assert docs["d2"]["chunks"] == 0
-    assert docs["d2"]["status"] == "processing"
+    assert docs["d2"]["status"] == "added"
 
 
 def test_citations_round_trip_as_json(conn: sqlite3.Connection) -> None:
@@ -85,3 +85,32 @@ def test_set_scope_replaces_previous_scope(conn: sqlite3.Connection) -> None:
     repo.set_scope(conn, session["id"], ["d1", "d2"])
     repo.set_scope(conn, session["id"], ["d2"])
     assert repo.get_scope(conn, session["id"]) == ["d2"]
+
+
+def test_old_databases_are_migrated_without_losing_rows(tmp_path) -> None:
+    from app import db
+
+    conn = db.connect(tmp_path / "old.sqlite")
+    conn.executescript(
+        """
+        CREATE TABLE documents (id TEXT PRIMARY KEY, filename TEXT NOT NULL, pages INTEGER,
+          status TEXT NOT NULL CHECK (status IN ('processing', 'ready', 'failed')),
+          created_at TEXT NOT NULL);
+        CREATE TABLE chunks (id TEXT PRIMARY KEY,
+          document_id TEXT NOT NULL REFERENCES documents(id) ON DELETE CASCADE,
+          page INTEGER NOT NULL, idx INTEGER NOT NULL, text TEXT NOT NULL);
+        INSERT INTO documents VALUES ('d1', 'a.pdf', 2, 'ready', '2026-12-01');
+        INSERT INTO chunks VALUES ('d1:1:0', 'd1', 1, 0, 'hello');
+        """
+    )
+    db.init_schema(conn)
+    db.init_schema(conn)  # running it again is harmless
+    row = conn.execute("SELECT status, kind FROM documents WHERE id = 'd1'").fetchone()
+    assert tuple(row) == ("ready", "pdf")
+    conn.execute(
+        "INSERT INTO documents (id, filename, status, created_at)"
+        " VALUES ('d2', 'b.png', 'added', 'x')"
+    )
+    assert conn.execute("SELECT COUNT(*) FROM chunks").fetchone()[0] == 1
+    conn.execute("DELETE FROM documents WHERE id = 'd1'")  # cascade still works after the rebuild
+    assert conn.execute("SELECT COUNT(*) FROM chunks").fetchone()[0] == 0

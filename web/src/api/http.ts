@@ -99,6 +99,9 @@ export function createHttpClient(baseUrl: string): ApiClient {
       return request('/api/documents', { method: 'POST', body: form })
     },
     deleteDocument: (id) => request(`/api/documents/${id}`, { method: 'DELETE' }),
+    processDocuments: () => request('/api/documents/process', { method: 'POST' }),
+    processProgress: () => request('/api/documents/process'),
+    documentFileUrl: (id) => url(`/api/documents/${id}/file`),
     getPage: (id, page) => request(`/api/documents/${id}/pages/${page}`),
     attachmentUrl: (path) => url(`/api/attachments/${path.split('/').pop()}`),
     getResults: () => request('/api/results'),

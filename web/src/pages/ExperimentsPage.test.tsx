@@ -1,0 +1,79 @@
+import { render, screen, within } from '@testing-library/react'
+import type { Results } from '../api'
+import fixture from './experiments.fixture.json'
+import { ExperimentsView } from './ExperimentsPage'
+
+const results = { ...(fixture as unknown as Results), extra_comparisons: null, images: null }
+
+test('the overall answers come first, with counts', () => {
+  render(<ExperimentsView results={results} />)
+  const overall = screen.getByRole('region', { name: 'Overall' })
+  expect(within(overall).getByText('52 of 63 answerable questions')).toBeInTheDocument()
+  expect(within(overall).getByText('15 of 15')).toBeInTheDocument()
+  expect(within(overall).getByText('8 of 63')).toBeInTheDocument()
+})
+
+test('a two-question gap is called noise, and only re-ranking is a clear gain', () => {
+  render(<ExperimentsView results={results} />)
+  expect(
+    screen.getByText(/Semantic chunking did not help \(51 against 53 of 63\)/),
+  ).toBeInTheDocument()
+  expect(screen.getByText(/The one clear gain/)).toBeInTheDocument()
+})
+
+test('it says which layer refused the unanswerable questions', () => {
+  render(<ExperimentsView results={results} />)
+  expect(
+    screen.getByText(
+      /the threshold stopped 11 of the 15 unanswerable questions.*the model refused the other 4/,
+    ),
+  ).toBeInTheDocument()
+})
+
+test('the judge is not called validated, and latency is labelled by device', () => {
+  render(<ExperimentsView results={results} />)
+  expect(screen.getAllByText(/not been checked against a person/).length).toBeGreaterThan(0)
+  expect(screen.getByText(/7\.3 s/)).toBeInTheDocument()
+  expect(screen.getByText(/CPU only: 20\.7 s/)).toBeInTheDocument()
+})
+
+test('comparisons that are not measured are not shown', () => {
+  render(<ExperimentsView results={results} />)
+  expect(screen.queryByText(/not measured/i)).not.toBeInTheDocument()
+  expect(screen.queryByText(/Keywords only/)).not.toBeInTheDocument()
+})
+
+test('extra comparisons appear, labelled with where they ran', () => {
+  render(
+    <ExperimentsView
+      results={{
+        ...results,
+        extra_comparisons: {
+          generated_at: '2026-12-25T00:00:00Z',
+          where: 'an NVIDIA DGX A100 at my college',
+          questions: 63,
+          variants: [
+            {
+              id: 'app',
+              name: 'Fixed chunks + hybrid + re-rank (the app)',
+              hits_at_5: 60,
+              hit_at_5: 0.952,
+              mrr: 0.77,
+              chunks: 2589,
+            },
+            {
+              id: 'keyword',
+              name: 'Keywords only (BM25)',
+              hits_at_5: 50,
+              hit_at_5: 0.794,
+              mrr: 0.6,
+              chunks: 2589,
+            },
+          ],
+        },
+      }}
+    />,
+  )
+  expect(screen.getByText('Keywords only (BM25)')).toBeInTheDocument()
+  expect(screen.getByText(/DGX A100 at my college/)).toBeInTheDocument()
+})

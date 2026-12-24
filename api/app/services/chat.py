@@ -63,17 +63,24 @@ def stream_answer(
             repo.rename_session(conn, session_id, textwrap.shorten(content, 60, placeholder="…"))
         yield sse("meta", {"user_message_id": user_message["id"], "model": model})
 
-        scope = [] if attachment else repo.get_scope(conn, session_id)
+        # No scope chosen means every document; a chat with no documents at all is a plain chat.
+        scope = (
+            []
+            if attachment
+            else repo.get_scope(conn, session_id) or [d["id"] for d in repo.list_documents(conn)]
+        )
         passages, filenames = None, {}
         if scope:
             documents = [repo.get_document(conn, d) for d in scope]
             busy = [d["filename"] for d in documents if d and d["status"] == "processing"]
-            if busy:
-                names = ", ".join(busy)
-                yield sse(
-                    "error",
-                    {"detail": f"{names} is still being indexed. Ask again when it shows Ready."},
+            new = [d["filename"] for d in documents if d and d["status"] == "added"]
+            if busy or new:
+                detail = (
+                    f"{', '.join(busy)} is still being indexed. Ask again when it shows Ready."
+                    if busy
+                    else f"{', '.join(new)} is not processed yet. Click Process documents first."
                 )
+                yield sse("error", {"detail": detail})
                 return
             passages = state.retriever.retrieve(content, scope)
             if should_refuse(passages, settings.retrieval.refusal_threshold):

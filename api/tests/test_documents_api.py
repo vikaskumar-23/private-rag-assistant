@@ -17,11 +17,37 @@ def _upload(client: TestClient, path: Path, name: str | None = None):
         )
 
 
+def _process(client: TestClient) -> dict:
+    response = client.post("/api/documents/process")
+    assert response.status_code == 202
+    return client.get("/api/documents/process").json()
+
+
 def _ready_doc(client: TestClient, tmp_path: Path, pages=POLICY, name="policy.pdf") -> dict:
     response = _upload(client, make_pdf(tmp_path / name, pages))
     assert response.status_code == 201
     (doc,) = response.json()
+    _process(client)
     return next(d for d in client.get("/api/documents").json() if d["id"] == doc["id"])
+
+
+def test_upload_only_stores_the_file_until_processing(client: TestClient, tmp_path: Path) -> None:
+    (doc,) = _upload(client, make_pdf(tmp_path / "policy.pdf", POLICY)).json()
+    assert (doc["status"], doc["chunks"], doc["kind"]) == ("added", 0, "pdf")
+    assert client.state.store.count() == 0
+
+
+def test_processing_reports_its_steps_and_is_safe_to_repeat(client: TestClient, tmp_path: Path):
+    _upload(client, make_pdf(tmp_path / "policy.pdf", POLICY))
+    progress = _process(client)
+    assert progress["running"] is False
+    assert (progress["done"], progress["total"]) == (1, 1)
+    assert (progress["pages"], progress["chunks"]) == (2, 2)
+    assert progress["step"] == "ready"
+    _process(client)  # nothing left to do: no duplicate chunks
+    (doc,) = client.get("/api/documents").json()
+    assert (doc["status"], doc["chunks"]) == ("ready", 2)
+    assert client.state.store.count() == 2
 
 
 def test_upload_indexes_pdf_page_by_page(client: TestClient, tmp_path: Path) -> None:
@@ -45,6 +71,7 @@ def test_corrupt_pdf_is_marked_failed(client: TestClient, tmp_path: Path) -> Non
     bad = tmp_path / "broken.pdf"
     bad.write_bytes(b"%PDF-1.7\n" + b"\x00garbage" * 50)
     _upload(client, bad)
+    _process(client)
     (doc,) = client.get("/api/documents").json()
     assert doc["status"] == "failed"
 
@@ -89,3 +116,33 @@ def test_scope_rejects_unknown_documents(client: TestClient) -> None:
     session_id = client.post("/api/sessions", json={}).json()["id"]
     response = client.put(f"/api/sessions/{session_id}/scope", json={"document_ids": ["nope"]})
     assert response.status_code == 422
+
+
+PNG = b"\x89PNG\r\n\x1a\n" + b"\x00" * 64
+
+
+def test_images_become_searchable_documents(client: TestClient, fake_ollama) -> None:
+    fake_ollama.reply = "A bar chart of hit rate at 5. Visible text: Fixed + hybrid + rerank 0.952"
+    response = client.post("/api/documents", files=[("files", ("chart.png", PNG, "image/png"))])
+    assert response.status_code == 201
+    (doc,) = response.json()
+    assert (doc["kind"], doc["status"]) == ("image", "added")
+
+    _process(client)
+
+    (doc,) = client.get("/api/documents").json()
+    assert (doc["status"], doc["pages"], doc["chunks"]) == ("ready", 1, 1)
+    vision_call = fake_ollama.chat_calls[-1]
+    assert vision_call["model"] == client.state.settings.ollama.vision_model
+    assert vision_call["messages"][-1]["images"]
+    page = client.get(f"/api/documents/{doc['id']}/pages/1").json()
+    assert page["kind"] == "image" and "0.952" in page["text"]
+    image = client.get(f"/api/documents/{doc['id']}/file")
+    assert image.status_code == 200 and image.headers["content-type"] == "image/png"
+    passages = client.state.retriever.retrieve("hit rate chart", document_ids=None)
+    assert passages[0].document_id == doc["id"]
+
+
+def test_unknown_file_types_are_rejected(client: TestClient) -> None:
+    response = client.post("/api/documents", files=[("files", ("x.txt", b"hello", "text/plain"))])
+    assert response.status_code == 400

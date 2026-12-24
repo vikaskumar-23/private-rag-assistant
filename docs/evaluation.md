@@ -41,7 +41,7 @@ from a gold page; the question's rank is the position of the first hit.
 
 The four setups (all with `nomic-embed-text` embeddings, 20 vector + 20 BM25 candidates):
 
-1. Fixed-size chunks (800 characters, 150 overlap) + vector search
+1. Fixed-size chunks (the best size from the sweep below; the exact size is printed under the table) + vector search
 2. Semantic chunks (split where neighbouring sentences' embeddings diverge, 90th percentile) + vector search
 3. The better of 1 and 2 + hybrid search (BM25 and vector, fused with Reciprocal Rank Fusion, k = 60)
 4. Setup 3 + cross-encoder reranking
@@ -49,10 +49,12 @@ The four setups (all with `nomic-embed-text` embeddings, 20 vector + 20 BM25 can
 <!-- results:retrieval -->
 | Setup | Hit@1 | Hit@5 | MRR | Median latency |
 |---|---|---|---|---|
-| 1. Fixed chunks + vector | 61.9% | 84.1% | 0.714 | 1 ms |
-| 2. Semantic chunks + vector | 55.6% | 81.0% | 0.671 | 2 ms |
-| 3. Best chunks + hybrid (BM25 + vector, RRF) | 63.5% | 87.3% | 0.745 | 9 ms |
-| **4. Setup 3 + cross-encoder rerank** (app default) | 65.1% | 95.2% | 0.771 | 3994 ms |
+| 1. Fixed chunks + vector | 61.9% | 84.1% (53 of 63) | 0.714 | 1 ms |
+| 2. Semantic chunks + vector | 55.6% | 81.0% (51 of 63) | 0.671 | 2 ms |
+| 3. Best chunks + hybrid (BM25 + vector, RRF) | 63.5% | 87.3% (55 of 63) | 0.745 | 9 ms |
+| **4. Setup 3 + cross-encoder rerank** (app default) | 65.1% | 95.2% (60 of 63) | 0.771 | 3994 ms |
+
+Fixed chunks: 400 characters with 75 overlap, the best size in the sweep. A gap of one or two questions out of 63 is within noise.
 <!-- /results:retrieval -->
 
 ### Reranker comparison
@@ -89,6 +91,13 @@ threshold is the one that maximises balanced accuracy (the mean of the correct-r
 the 15 unanswerable questions and the answer rate on the 63 answerable ones). Because it is
 tuned on the same test set, `reports/threshold.json` also reports 5-fold cross-validated rates:
 the threshold is chosen on four folds and measured on the fifth.
+
+The threshold is only the first of two refusal layers. In the answer run below, it stopped 11 of
+the 15 unanswerable questions before the model was called, and the model refused the other 4
+itself because the prompt tells it to say so when the passages do not answer the question; that
+is how all 15 were refused. The cross-validated threshold rate (10 of 15) is lower than 11 of 15
+because each fold's threshold is chosen without seeing the questions it is tested on. The exact
+split is generated from `reports/answers.json` under the answers table.
 
 ## Answers
 
@@ -132,7 +141,7 @@ Softening the prompt is a candidate improvement, which would need a new evaluati
 | Judge agreement with hand labels | not yet validated (needs 30 human labels) |
 | Time to full answer, p50 / p95 (CPU only) | 20.7 s / 29.8 s |
 
-Answer model `qwen3.5:4b-q4_K_M`, judge `qwen3.5:4b-q8_0` (same model family as the answer model, so its verdicts may be generous).
+Answer model `qwen3.5:4b-q4_K_M`, judge `qwen3.5:4b-q8_0` (same model family as the answer model, so its verdicts may be generous). Of the 15 unanswerable questions, the score threshold stopped 11 before the model and the model refused 4 itself. Of the 8 answerable questions refused by mistake, 1 by the threshold and 7 by the model.
 <!-- /results:answers -->
 
 ### End-to-end latency on the GPU

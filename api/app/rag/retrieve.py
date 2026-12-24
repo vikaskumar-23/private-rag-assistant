@@ -52,10 +52,14 @@ def rrf_fuse(rankings: list[list[str]], k: int) -> list[tuple[str, float]]:
 
 
 class Reranker:
-    """Cross-encoder that scores (query, passage) pairs; loaded on first use, runs on CPU."""
+    """Cross-encoder that scores (query, passage) pairs; loaded on first use.
 
-    def __init__(self, model_name: str) -> None:
+    The app keeps it on the CPU so the chat model has the GPU to itself; evaluations on a
+    server may pass device="cuda"."""
+
+    def __init__(self, model_name: str, device: str = "cpu") -> None:
         self.model_name = model_name
+        self.device = device
         self._model: Any = None
         self._lock = threading.Lock()
 
@@ -64,7 +68,7 @@ class Reranker:
             if self._model is None:
                 from sentence_transformers import CrossEncoder
 
-                self._model = CrossEncoder(self.model_name, device="cpu")
+                self._model = CrossEncoder(self.model_name, device=self.device)
         return [float(s) for s in self._model.predict([(query, t) for t in texts])]
 
 
@@ -89,16 +93,20 @@ class Retriever:
 
     def retrieve(self, query: str, document_ids: list[str] | None) -> list[Passage]:
         chunks, bm25 = self._chunks, self._bm25
-        vector_hits = self.store.query(
-            self.embedder.embed_query(query), self.cfg.k_vector, document_ids
-        )
-        if self.cfg.mode == "vector":
-            ranked = [(cid, 1.0 - distance) for cid, distance in vector_hits]
+        if self.cfg.mode == "keyword":  # a baseline in the evaluation; the app uses hybrid
+            ranked = bm25.search(query, self.cfg.k_bm25, document_ids)
         else:
-            keyword_hits = bm25.search(query, self.cfg.k_bm25, document_ids)
-            ranked = rrf_fuse(
-                [[cid for cid, _ in vector_hits], [cid for cid, _ in keyword_hits]], self.cfg.rrf_k
+            vector_hits = self.store.query(
+                self.embedder.embed_query(query), self.cfg.k_vector, document_ids
             )
+            if self.cfg.mode == "vector":
+                ranked = [(cid, 1.0 - distance) for cid, distance in vector_hits]
+            else:
+                keyword_hits = bm25.search(query, self.cfg.k_bm25, document_ids)
+                ranked = rrf_fuse(
+                    [[cid for cid, _ in vector_hits], [cid for cid, _ in keyword_hits]],
+                    self.cfg.rrf_k,
+                )
         # Vectors whose chunk row is gone (deleted document) are skipped.
         passages = [
             Passage(cid, c.document_id, c.page, c.text, score)

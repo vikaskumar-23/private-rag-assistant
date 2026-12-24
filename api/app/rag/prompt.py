@@ -14,6 +14,12 @@ VISION_SYSTEM = (
     "Describe only what you can see; say so if the image does not show the answer."
 )
 
+DESCRIBE_IMAGE = (
+    "Describe this image so it can be found by search. First say what it shows in two or three "
+    "sentences. Then copy every piece of visible text exactly, including numbers, labels and "
+    "headings. Do not guess at text you cannot read."
+)
+
 RAG_SYSTEM = (
     "You are PrivateRAG. Answer the user's question using only the numbered passages from "
     "their documents. Cite every fact with the number of the passage it came from in square "

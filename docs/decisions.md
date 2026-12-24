@@ -14,7 +14,7 @@ semantic chunks (split where neighbouring sentences' embeddings diverge, 200 to 
 
 **Choice.** Fixed-size chunks of 400 characters with 75 characters of overlap.
 
-**Evidence.** With vector search only (`reports/retrieval.json`, commit `5b0710f`), 400-character chunks reached hit@5 84.1% and MRR 0.714, against 81.0% / 0.619 for 800 and 84.1% / 0.681 for 1200. Semantic chunks reached 81.0% / 0.671, so fixed 400 won on both metrics. Many answers here are short facts and table values; small chunks keep the embedding focused on them.
+**Evidence.** With vector search only (`reports/retrieval.json`, commit `5b0710f`), 400-character chunks found the right page in the top five for 53 of 63 questions (84.1%, MRR 0.714), 800 for 51 (81.0%, MRR 0.619) and 1200 for 53 (84.1%, MRR 0.681). Semantic chunks found 51 of 63 (81.0%, MRR 0.671). Gaps of one or two questions out of 63 are within noise, so semantic chunking did not help and we kept the simpler fixed chunks; 400 was chosen for its higher MRR. Many answers here are short facts and table values, which small chunks keep in focus.
 
 ## Hybrid search, and which reranker
 

@@ -3,7 +3,8 @@
 export type Role = 'user' | 'assistant'
 export type MessageKind = 'text' | 'image' | 'voice'
 export type ChatMode = 'chat' | 'rag' | 'vision'
-export type DocumentStatus = 'processing' | 'ready' | 'failed'
+export type DocumentStatus = 'added' | 'processing' | 'ready' | 'failed'
+export type DocumentKind = 'pdf' | 'image'
 
 export interface Health {
   status: 'ok'
@@ -52,7 +53,20 @@ export interface DocumentInfo {
   pages: number | null
   chunks: number
   status: DocumentStatus
+  kind: DocumentKind
   created_at: string
+}
+
+/** Progress of the last "Process documents" run (GET /api/documents/process). */
+export interface ProcessProgress {
+  running: boolean
+  step: 'idle' | 'read' | 'describe' | 'split' | 'embed' | 'ready'
+  current: string | null
+  done: number
+  total: number
+  pages: number
+  chunks: number
+  failed: number
 }
 
 export interface PageText {
@@ -61,6 +75,7 @@ export interface PageText {
   page: number
   pages: number
   text: string
+  kind?: DocumentKind
 }
 
 export interface Transcript {
@@ -114,6 +129,7 @@ export interface RetrievalReport {
   questions: number
   depth: number
   best_chunking: string
+  best_fixed_size: { size: number; overlap: number }
   default_setup: number
   setups: RetrievalSetup[]
   reranker_ablation: {
@@ -144,6 +160,13 @@ export interface ThresholdReport {
     balanced_accuracy: number
   }
   cross_validated: { folds: number; correct_refusal: number; false_refusal: number }
+  by_reranker?: Record<
+    string,
+    {
+      chosen: { threshold: number; correct_refusal: number; false_refusal: number }
+      cross_validated: { correct_refusal: number; false_refusal: number }
+    }
+  >
 }
 
 export interface AnswersReport {
@@ -168,6 +191,33 @@ export interface AnswersReport {
   latency_ms: { p50: number; p95: number }
   device?: string
   judge_agreement: { n: number; faithful: number; correct: number; overall: number } | null
+  items?: { type: string; refused: boolean; refused_before_model: boolean }[]
+}
+
+/** Extra retrieval comparisons, run on another machine: quality only, no timings. */
+export interface ExtraComparisonsReport {
+  generated_at: string
+  where: string
+  questions: number
+  variants: {
+    id: string
+    name: string
+    hits_at_5: number
+    hit_at_5: number
+    mrr: number
+    chunks: number
+  }[]
+}
+
+export interface ImagesReport {
+  generated_at: string
+  where: string
+  vision_model: string
+  images: number
+  questions: number
+  hits_at_5: number
+  hit_at_5: number
+  mrr: number
 }
 
 export interface BenchmarkModel {
@@ -233,4 +283,6 @@ export interface Results {
   benchmark: BenchmarkReport | null
   latency: LatencyReport | null
   burst: BurstReport | null
+  extra_comparisons?: ExtraComparisonsReport | null
+  images?: ImagesReport | null
 }

@@ -4,7 +4,7 @@ import pytest
 
 from app.config import RetrievalSettings
 from app.rag.embed import Embedder
-from app.rag.retrieve import BM25Index, Retriever, rrf_fuse, should_refuse, tokenize
+from app.rag.retrieve import BM25Index, Reranker, Retriever, rrf_fuse, should_refuse, tokenize
 from app.rag.types import ChunkRecord, Passage
 from app.rag.vectors import VectorStore
 from tests.fakes import FakeOllama, FakeReranker, bag_of_words_vector
@@ -104,3 +104,21 @@ def test_should_refuse() -> None:
     assert should_refuse([_passage(-2.0)], threshold=-1.0) is True
     assert should_refuse([_passage(-1.0)], threshold=-1.0) is False
     assert should_refuse([_passage(None)], threshold=-1.0) is False
+
+
+def test_keyword_mode_uses_bm25_only(tmp_path: Path) -> None:
+    class NoEmbed(FakeOllama):
+        def embed(self, *args, **kwargs):
+            raise AssertionError("keyword mode must not embed the query")
+
+    store = VectorStore(tmp_path / "chroma", "chunks")
+    store.add(CHUNKS, [bag_of_words_vector(c.text) for c in CHUNKS])
+    retriever = Retriever(store, Embedder(NoEmbed(), "fake"), _cfg(mode="keyword"))
+    retriever.reload(CHUNKS)
+    passages = retriever.retrieve("LAB-7 furnace", None)
+    assert passages[0].chunk_id == "lab:2:0"
+
+
+def test_reranker_runs_on_the_cpu_unless_told_otherwise() -> None:
+    assert Reranker("m").device == "cpu"
+    assert Reranker("m", device="cuda").device == "cuda"

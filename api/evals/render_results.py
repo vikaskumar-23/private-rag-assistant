@@ -29,11 +29,18 @@ def retrieval_table(report: dict[str, Any]) -> str:
         name = f"{s['id']}. {s['name']}"
         if s["id"] == report["default_setup"]:
             name = f"**{name}** (app default)"
+        n = report["questions"]
+        hits = round(s["hit_at_5"] * n)
         rows.append(
-            f"| {name} | {pct(s['hit_at_1'])} | {pct(s['hit_at_5'])} | {s['mrr']:.3f} "
-            f"| {s['latency_ms_p50']:.0f} ms |"
+            f"| {name} | {pct(s['hit_at_1'])} | {pct(s['hit_at_5'])} ({hits} of {n}) "
+            f"| {s['mrr']:.3f} | {s['latency_ms_p50']:.0f} ms |"
         )
-    return "\n".join(rows)
+    fixed = report["best_fixed_size"]
+    return "\n".join(rows) + (
+        f"\n\nFixed chunks: {fixed['size']} characters with {fixed['overlap']} overlap, "
+        "the best size in the sweep. A gap of one or two questions out of "
+        f"{report['questions']} is within noise."
+    )
 
 
 def reranker_table(report: dict[str, Any], threshold: dict[str, Any] | None) -> str:
@@ -93,6 +100,27 @@ def answers_table(report: dict[str, Any]) -> str:
     )
     return "\n".join(rows) + (
         f"\n\nAnswer model `{report['model']}`, judge `{report['judge_model']}`{caveat}."
+        + who_refused(report.get("items", []))
+    )
+
+
+def who_refused(items: list[dict[str, Any]]) -> str:
+    """Split refusals between the score threshold (before the model) and the model itself."""
+    if not items:
+        return ""
+
+    def split(group: list[dict[str, Any]]) -> tuple[int, int]:
+        refused = [i for i in group if i["refused"]]
+        before = sum(i["refused_before_model"] for i in refused)
+        return before, len(refused) - before
+
+    un = [i for i in items if i["type"] == "unanswerable"]
+    ans = [i for i in items if i["type"] != "unanswerable"]
+    (u_thr, u_model), (a_thr, a_model) = split(un), split(ans)
+    return (
+        f" Of the {len(un)} unanswerable questions, the score threshold stopped {u_thr} before "
+        f"the model and the model refused {u_model} itself. Of the {a_thr + a_model} answerable "
+        f"questions refused by mistake, {a_thr} by the threshold and {a_model} by the model."
     )
 
 

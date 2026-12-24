@@ -14,3 +14,14 @@ test('returns null when the passage is not on the page', () => {
   expect(findPassage(PAGE, 'Probation is 15 days.')).toBeNull()
   expect(findPassage(PAGE, '   ')).toBeNull()
 })
+
+test('the sentence that shares most words with the answer is the strongest', async () => {
+  const { strongestSentence } = await import('./highlight')
+  const passage =
+    'A rationale is given. Passwords must be at least 15 characters long. Other rules apply.'
+  const span = strongestSentence(passage, 'Passwords must be a minimum of 15 characters [1].')
+  expect(span && passage.slice(span.start, span.end)).toBe(
+    'Passwords must be at least 15 characters long.',
+  )
+  expect(strongestSentence(passage, 'nothing in common')).toBeNull()
+})
