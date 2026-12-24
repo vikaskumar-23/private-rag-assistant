@@ -1,10 +1,259 @@
 {
-  "recorded_at": "",
-  "models": [],
-  "sessions": [],
-  "messages": {},
-  "scopes": {},
-  "documents": [],
-  "pages": {},
-  "attachments": {}
+  "recorded_at": "2026-12-24T01:33:31+00:00",
+  "models": [
+    {
+      "name": "ministral-3:3b-instruct-2512-q8_0",
+      "parameter_size": "3.8B",
+      "quantization": "Q8_0",
+      "size_bytes": 4468902054,
+      "vision": true,
+      "default": false
+    },
+    {
+      "name": "llama3.2:3b-instruct-q8_0",
+      "parameter_size": "3.2B",
+      "quantization": "Q8_0",
+      "size_bytes": 3421914787,
+      "vision": false,
+      "default": false
+    },
+    {
+      "name": "qwen3.5:4b-q8_0",
+      "parameter_size": "4.2B",
+      "quantization": "Q8_0",
+      "size_bytes": 5157983852,
+      "vision": true,
+      "default": false
+    },
+    {
+      "name": "ministral-3:3b-instruct-2512-q4_K_M",
+      "parameter_size": "3.8B",
+      "quantization": "Q4_K_M",
+      "size_bytes": 2953840808,
+      "vision": true,
+      "default": false
+    },
+    {
+      "name": "llama3.2:3b-instruct-q4_K_M",
+      "parameter_size": "3.2B",
+      "quantization": "Q4_K_M",
+      "size_bytes": 2019393189,
+      "vision": false,
+      "default": false
+    },
+    {
+      "name": "qwen3.5:4b-q4_K_M",
+      "parameter_size": "4.2B",
+      "quantization": "Q4_K_M",
+      "size_bytes": 3324173934,
+      "vision": true,
+      "default": true
+    }
+  ],
+  "sessions": [
+    {
+      "id": "f2254be4f52c43faa79be66a73742625",
+      "title": "What does this chart compare?",
+      "created_at": "2026-12-24T01:33:04+00:00"
+    },
+    {
+      "id": "c877d283c18b44249d5380e1bc05562c",
+      "title": "For 2026, what is the monthly exclusion for qualified…",
+      "created_at": "2026-12-24T01:32:53+00:00"
+    },
+    {
+      "id": "6763eb3ce5484badb32a71ee36e0e93a",
+      "title": "What is the minimum password length for single-factor…",
+      "created_at": "2026-12-24T01:31:53+00:00"
+    }
+  ],
+  "messages": {
+    "f2254be4f52c43faa79be66a73742625": [
+      {
+        "id": 9,
+        "session_id": "f2254be4f52c43faa79be66a73742625",
+        "role": "user",
+        "kind": "image",
+        "content": "What does this chart compare?",
+        "attachment_path": "images/9e2f1ed703dd4d8a86422c516537d090.png",
+        "citations": null,
+        "created_at": "2026-12-24T01:33:04+00:00"
+      },
+      {
+        "id": 10,
+        "session_id": "f2254be4f52c43faa79be66a73742625",
+        "role": "assistant",
+        "kind": "text",
+        "content": "This chart compares the **hit rate at 5** (i.e., the percentage of queries for which the correct answer appears in the top 5 results) across four different retrieval strategies:\n\n1. **Fixed + vector** – Uses a fixed set of embeddings with vector search. Hit rate: **0.841**\n2. **Semantic + vector** – Uses semantic similarity (likely from text embedding models) combined with vector search. Hit rate: **0.809**\n3. **Fixed + hybrid** – Combines fixed embeddings with hybrid retrieval (possibly combining BM25 and vector). Hit rate: **0.873**\n4. **Fixed + hybrid + rerank** – Adds a re-ranking step to the hybrid approach. Hit rate: **0.952**\n\nThe chart shows that adding a re-ranking stage significantly improves performance — especially when combined with hybrid retrieval. The best-performing method is “Fixed + hybrid + rerank” with a hit rate of 0.952, while “Semantic + vector” performs slightly worse than the baseline “Fixed + vector”.\n\n*(Note: As PrivateRAG, I can only describe what’s visible — no external knowledge or assumptions beyond the chart itself.)*",
+        "attachment_path": null,
+        "citations": null,
+        "created_at": "2026-12-24T01:33:12+00:00"
+      }
+    ],
+    "c877d283c18b44249d5380e1bc05562c": [
+      {
+        "id": 5,
+        "session_id": "c877d283c18b44249d5380e1bc05562c",
+        "role": "user",
+        "kind": "text",
+        "content": "For 2026, what is the monthly exclusion for qualified parking?",
+        "attachment_path": null,
+        "citations": null,
+        "created_at": "2026-12-24T01:32:53+00:00"
+      },
+      {
+        "id": 6,
+        "session_id": "c877d283c18b44249d5380e1bc05562c",
+        "role": "assistant",
+        "kind": "text",
+        "content": "For 2026, the monthly exclusion for qualified parking is $340 [1].",
+        "attachment_path": null,
+        "citations": [
+          {
+            "n": 1,
+            "document_id": "92651e55930b4287ba0e9eb08d5bed93",
+            "filename": "irs-pub-15b.pdf",
+            "page": 2,
+            "chunk_id": "92651e55930b4287ba0e9eb08d5bed93:2:1",
+            "text": "to an employee. See Cents-per-Mile Rule in section 3. Qualified parking exclusion and commuter transpor-tation benefit. For 2026, the monthly exclusion for quali-fied parking is $340 and the monthly exclusion for com-muter highway vehicle transportation and transit passes is $340. See Qualified Transportation Benefits in section 2. Contribution limit on a health flexible spending ar-rangement"
+          }
+        ],
+        "created_at": "2026-12-24T01:32:57+00:00"
+      },
+      {
+        "id": 7,
+        "session_id": "c877d283c18b44249d5380e1bc05562c",
+        "role": "user",
+        "kind": "text",
+        "content": "How many weeks of paid parental leave must employers offer?",
+        "attachment_path": null,
+        "citations": null,
+        "created_at": "2026-12-24T01:32:57+00:00"
+      },
+      {
+        "id": 8,
+        "session_id": "c877d283c18b44249d5380e1bc05562c",
+        "role": "assistant",
+        "kind": "text",
+        "content": "I couldn't find this in your documents.",
+        "attachment_path": null,
+        "citations": [],
+        "created_at": "2026-12-24T01:33:04+00:00"
+      }
+    ],
+    "6763eb3ce5484badb32a71ee36e0e93a": [
+      {
+        "id": 1,
+        "session_id": "6763eb3ce5484badb32a71ee36e0e93a",
+        "role": "user",
+        "kind": "voice",
+        "content": "What is the minimum password length for single-factor authentication?",
+        "attachment_path": null,
+        "citations": null,
+        "created_at": "2026-12-24T01:31:53+00:00"
+      },
+      {
+        "id": 2,
+        "session_id": "6763eb3ce5484badb32a71ee36e0e93a",
+        "role": "assistant",
+        "kind": "text",
+        "content": "Verifiers and CSPs SHALL require passwords that are used as a single-factor authentication mechanism to be a minimum of 15 characters in length [1].",
+        "attachment_path": null,
+        "citations": [
+          {
+            "n": 1,
+            "document_id": "fbf68508268047f8aa73de1dc1878243",
+            "filename": "nist-sp-800-63b-4.pdf",
+            "page": 25,
+            "chunk_id": "fbf68508268047f8aa73de1dc1878243:25:2",
+            "text": "be imposed. A rationale for this is presented in Appendix A, Strength of Passwords. 3.1.1.2. Password Verifiers The following requirements apply to passwords. 1. Verifiers and CSPs SHALL require passwords that are used as a single-factor authentication mechanism to be a minimum of 15 characters in length. Verifiers and CSPs MAY allow passwords that are only used as part of multi-factor"
+          }
+        ],
+        "created_at": "2026-12-24T01:32:39+00:00"
+      },
+      {
+        "id": 3,
+        "session_id": "6763eb3ce5484badb32a71ee36e0e93a",
+        "role": "user",
+        "kind": "text",
+        "content": "Can verifiers make people change their passwords every 90 days?",
+        "attachment_path": null,
+        "citations": null,
+        "created_at": "2026-12-24T01:32:39+00:00"
+      },
+      {
+        "id": 4,
+        "session_id": "6763eb3ce5484badb32a71ee36e0e93a",
+        "role": "assistant",
+        "kind": "text",
+        "content": "No, verifiers SHALL NOT require subscribers to change passwords periodically [1].",
+        "attachment_path": null,
+        "citations": [
+          {
+            "n": 1,
+            "document_id": "fbf68508268047f8aa73de1dc1878243",
+            "filename": "nist-sp-800-63b-4.pdf",
+            "page": 25,
+            "chunk_id": "fbf68508268047f8aa73de1dc1878243:25:5",
+            "text": "of different character types) for passwords. 6. Verifiers and CSPs SHALL NOT require subscribers to change passwords periodically. However, verifiers SHALL force a change if there is evidence that the authenticator has been compromised. 7. Verifiers and CSPs SHALL NOT permit the subscriber to store a hint (e.g., a reminder of how the password was created) that is accessible to an unauthenticated"
+          }
+        ],
+        "created_at": "2026-12-24T01:32:53+00:00"
+      }
+    ]
+  },
+  "scopes": {
+    "f2254be4f52c43faa79be66a73742625": [],
+    "c877d283c18b44249d5380e1bc05562c": [
+      "92651e55930b4287ba0e9eb08d5bed93"
+    ],
+    "6763eb3ce5484badb32a71ee36e0e93a": [
+      "fbf68508268047f8aa73de1dc1878243"
+    ]
+  },
+  "documents": [
+    {
+      "id": "cdd35d7a59b24561881a754b0d688096",
+      "filename": "postgresql-17-backup-and-restore.pdf",
+      "pages": 17,
+      "chunks": 182,
+      "status": "ready",
+      "created_at": "2026-12-24T01:25:47+00:00"
+    },
+    {
+      "id": "92651e55930b4287ba0e9eb08d5bed93",
+      "filename": "irs-pub-15b.pdf",
+      "pages": 36,
+      "chunks": 595,
+      "status": "ready",
+      "created_at": "2026-12-24T01:25:47+00:00"
+    },
+    {
+      "id": "fbf68508268047f8aa73de1dc1878243",
+      "filename": "nist-sp-800-63b-4.pdf",
+      "pages": 129,
+      "chunks": 914,
+      "status": "ready",
+      "created_at": "2026-12-24T01:25:47+00:00"
+    }
+  ],
+  "pages": {
+    "92651e55930b4287ba0e9eb08d5bed93:2": {
+      "document_id": "92651e55930b4287ba0e9eb08d5bed93",
+      "filename": "irs-pub-15b.pdf",
+      "page": 2,
+      "pages": 36,
+      "text": "Page 2 of 36 Fileid: … ation-15-b/2026/a/xml/cycle08/source 8:30 - 23-Dec-2025\nThe type and rule above prints on all proofs including departmental reproduction proofs. MUST be removed before printing.\ncertain conditions, you may use the rate under the\ncents-per-mile rule to value the personal use of a vehicle\nyou provide to an employee. See Cents-per-Mile Rule in\nsection 3.\nQualified parking exclusion and commuter transpor-tation benefit. For 2026, the monthly exclusion for quali-fied parking is $340 and the monthly exclusion for com-muter highway vehicle transportation and transit passes is\n$340. See Qualified Transportation Benefits in section 2.\nContribution limit on a health flexible spending ar-rangement (FSA). For plan years beginning in 2026, a\ncafeteria plan may not allow an employee to request sal-ary reduction contributions for a health FSA in excess of\n$3,400.\nMoving expense reimbursement. P.L. 119-21, com-monly known as the One Big Beautiful Bill Act, perma-nently eliminates the exclusion for qualified moving ex-pense reimbursements from your employee's income.\nHowever, the exclusion is available in the case of a mem-ber of the U.S. Armed Forces on active duty who moves\nbecause of a permanent change of station due to a mili-tary order. The exclusion applies only to reimbursement of\nmoving expenses that the member could deduct if they\nhad paid or incurred them without reimbursement. See\nMoving Expenses in Pub. 3, Armed Forces’ Tax Guide, for\nthe definition of what constitutes a permanent change of\nstation and to learn which moving expenses are deducti-ble.\nP.L. 119-21 also makes the exclusion available to an\nemployee or new appointee of the intelligence community\n(as defined in section 3 of the National Security Act of\n1947 (50 U.S.C. 3003)) (other than a member of the\nArmed Forces of the United States) who moves pursuant\nto a change in assignment which requires relocation. The\nexclusion applies only to reimbursement of moving expen-ses that an intelligence community employee or appointee\ncould deduct if they had paid or incurred them without re-imbursement.\nBicycle commuting reimbursements. P.L. 119-21 per-manently eliminates the exclusion of qualified bicycle\ncommuting reimbursements from your employee’s income\nfor tax years beginning after 2025. See Qualified bicycle\ncommuting reimbursement eliminated, later.\nWithholding on supplemental wages. The withholding\nrate on supplemental wages remains 22% (37% if supple-mental wages paid to an employee during the calendar\nyear exceed $1 million) because P.L. 119-21 permanently\nextended the individual tax rates enacted in P.L. 115-97,\nTax Cuts and Jobs Act. See section 7 in Pub. 15 for more\ninformation about supplemental wages.\nArtificial intelligence (AI) literacy and AI development\nprograms. Executive Order (EO) 14179, “Removing Bar-riers to American Leadership in Artificial Intelligence”\n(January 2025), and the subsequently published Winning\nthe Race: America’s AI Action Plan (July 2025), were is-sued to promote AI literacy and development. Em-ployer-provided AI literacy and skill development pro-grams may be tax-free as working condition fringe\nbenefits if they maintain or improve employee job skills at\ntheir current job. See Working Condition Benefits, later.\nDirect deposit of employment tax refunds now availa-ble. EO 14247, Modernizing Payments To and From\nAmerica’s Bank Account, issued on March 25, 2025, pro-motes operational efficiency by mandating the transition to\nelectronic payments for all federal disbursements. Accord-ingly, the IRS will now issue employment tax return re-funds by direct deposit. Direct deposit is a fast, simple,\nsafe, and secure way to have your refund deposited auto-matically to your checking or savings account. Instead of a\ndirect deposit refund, you can still choose to have your\noverpayment applied to your next return by checking the\nappropriate box on your employment tax return. For more\ninformation, see the instructions for your employment tax\nreturn.\nMake balance due payments electronically. EO 14247\nalso promotes operational efficiency by mandating the\ntransition to electronic payments for all payments made to\nthe federal government. Therefore, pay your balance due\non your employment tax return electronically. There are\nseveral easy, safe, and secure ways to pay your balance\ndue electronically. For more information, see the instruc-tions for your employment tax return.\nEmployment tax return transcripts are now available\nelectronically. You can now access Form 940, Form 941,\nForm 943, Form 944, and Form 945 return transcripts for\ntax years 2023 and later using your IRS business tax ac-count. For more information, go to IRS.gov/\nBusinessesTranscript. To access your IRS business tax\naccount, go to IRS.gov/BusinessAccount.\nDependent care assistance exclusion from wages.\nFor the 2026 tax year, the annual dependent care FSA\nlimit was raised from $5,000 to $7,500 ($2,500 to $3,750\nfor married filing separately). See Exclusion from wages,\nlater.\nEmployer’s meal deduction. For amounts incurred or\npaid after 2025, the employer can no longer deduct ex-penses associated with providing food and beverages to\nemployees through an eating facility that meets the re-quirements for de minimis fringe benefits or for the con-venience of the employer. The 50% deduction that applied\nthrough 2025 has been eliminated as part of a scheduled\nchange in the 2017 Tax Cuts and Jobs Act. See De Mini-mis Meals, later.\nEmployer payments of student loans. P.L. 119-21 per-manently extends the $5,250 exclusion from income for\nemployer-provided educational assistance for payments\nmade after 2025. See Exclusion for employer payments of\nstudent loans, later.\nReminders\nForm 1099-NEC, Nonemployee Compensation. Use\nForm 1099-NEC to report nonemployee compensation\npaid in 2025. The 2025 Form 1099-NEC is due February\n2, 2026.\nAdditional permitted election changes for health cov-erage under a cafeteria plan. Notice 2014-55, 2014-41\nI.R.B. 672, available at IRS.gov/irb/\n2014-41_IRB#NOT-2014-55, expands the application of\n2 Publication 15-B (2026)"
+    },
+    "fbf68508268047f8aa73de1dc1878243:25": {
+      "document_id": "fbf68508268047f8aa73de1dc1878243",
+      "filename": "nist-sp-800-63b-4.pdf",
+      "page": 25,
+      "pages": 129,
+      "text": "NIST SP 800-63B-4\nJuly 2025\nDigital Identity Guidelines\nAuthentication and Authenticator Management\nunlock passwords or PINs on many devices) are not sent to the verifier and instead used\nlocally to gain access to the authentication secret.\nPasswords are not phishing-resistant.\n3.1.1.1. Password Authenticators\nPasswords SHALL either be chosen by the subscriber or assigned randomly by the CSP.\nIf the CSP disallows a chosen password because it is on a blocklist of commonly used,\nexpected, or compromised values (see Sec. 3.1.1.2), the subscriber SHALL be required to\nchoose a different password. Other composition requirements for passwords SHALL NOT\nbe imposed. A rationale for this is presented in Appendix A, Strength of Passwords.\n3.1.1.2. Password Verifiers\nThe following requirements apply to passwords.\n1. Verifiers and CSPs SHALL require passwords that are used as a single-factor\nauthentication mechanism to be a minimum of 15 characters in length. Verifiers\nand CSPs MAY allow passwords that are only used as part of multi-factor\nauthentication processes to be shorter but SHALL require them to be a minimum\nof eight characters in length.\n2. Verifiers and CSPs SHOULD permit a maximum password length of at least 64\ncharacters.\n3. Verifiers and CSPs SHOULD accept all printing ASCII [RFC20] characters and the\nspace character in passwords.\n4. Verifiers and CSPs SHOULD accept Unicode [ISO/ISC 10646] characters in\npasswords. Each Unicode code point SHALL be counted as a single character when\nevaluating password length.\n5. Verifiers and CSPs SHALL NOT impose other composition rules (e.g., requiring\nmixtures of different character types) for passwords.\n6. Verifiers and CSPs SHALL NOT require subscribers to change passwords periodically.\nHowever, verifiers SHALL force a change if there is evidence that the authenticator\nhas been compromised.\n7. Verifiers and CSPs SHALL NOT permit the subscriber to store a hint (e.g., a reminder\nof how the password was created) that is accessible to an unauthenticated\nclaimant.\n8. Verifiers and CSPs SHALL NOT prompt subscribers to use knowledge-based\nauthentication (KBA) (e.g., “What was the name of your first pet?”) or security\nquestions when choosing passwords.\n14"
+    }
+  },
+  "attachments": {
+    "images/9e2f1ed703dd4d8a86422c516537d090.png": "/showcase/9e2f1ed703dd4d8a86422c516537d090.png"
+  }
 }
