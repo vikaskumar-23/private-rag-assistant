@@ -12,8 +12,10 @@ figures describe this machine, not the model.
 
 import argparse
 import statistics
+import time
 
 from app.config import load_settings
+from app.rag.llm import OllamaError
 from evals.benchmark_models import benchmark_prompts, gpu_name
 from evals.common import (
     append_jsonl,
@@ -57,7 +59,13 @@ def main() -> None:
         for loaded in client.ps():
             client.unload(loaded["name"])
         cooled = wait_for_cool_gpu(max_c=COOL_C, timeout_s=180)
-        generate(client, tag, [{"role": "user", "content": "Hi"}], load_options)  # load only
+        try:
+            generate(client, tag, [{"role": "user", "content": "Hi"}], load_options)  # load only
+        except OllamaError as exc:
+            # Seen once: the CUDA runner failed to start and loaded fine a minute later.
+            print(f"{tag}: load failed ({exc}); retrying once", flush=True)
+            time.sleep(20)
+            generate(client, tag, [{"role": "user", "content": "Hi"}], load_options)
         gpu_before = gpu_state()
         runs = [generate(client, tag, messages, options) for _, _, messages in prompts]
         gpu_after = gpu_state()
