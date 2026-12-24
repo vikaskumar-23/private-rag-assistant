@@ -5,7 +5,7 @@ from pathlib import Path
 import pytest
 from fastapi import HTTPException
 
-from hosted.visitors import (
+from app.auth.visitors import (
     ModelLock,
     QuestionLimits,
     VisitorStates,

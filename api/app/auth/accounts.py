@@ -1,0 +1,110 @@
+"""Accounts mode: every request is served from the signed-in user's own data folder.
+
+Signed-out visitors get a throwaway copy of the sample documents and cannot upload. The local app
+does not use any of this (accounts.enabled is false there).
+"""
+
+import os
+import re
+from datetime import timedelta
+from pathlib import Path
+
+from fastapi import HTTPException, Request
+
+from app.auth.store import AccountStore, address_key
+from app.auth.tokens import InvalidToken, TokenUser, issue_token, read_token
+from app.auth.visitors import ModelLock, VisitorStates, parse_visitor_id
+from app.state import AppState
+
+# Requests that add or remove files need an account.
+_NEEDS_ACCOUNT = re.compile(r"^/api/(documents(/|$)|transcribe)")
+
+
+def _secret(name: str) -> str:
+    value = os.environ.get(name, "")
+    if len(value) < 16:
+        raise RuntimeError(f"Set {name} (at least 16 characters) to turn accounts on")
+    return value
+
+
+class Accounts:
+    def __init__(self, template: AppState) -> None:
+        self.settings = template.settings
+        cfg = self.settings.accounts
+        self.token_secret = _secret("PRAG_TOKEN_SECRET")
+        self.address_secret = _secret("PRAG_ADDRESS_SECRET")
+        self.store = AccountStore(self.settings.data_dir / "accounts.sqlite")
+        ollama = ModelLock(template.ollama)  # one model call at a time across all users
+
+        def state_in(folder: Path) -> AppState:
+            paths = self.settings.paths.model_copy(update={"data_dir": str(folder)})
+            return AppState.create(
+                self.settings.model_copy(update={"paths": paths}),
+                ollama=ollama,
+                reranker=template.retriever.reranker,
+                transcriber=template.transcriber,
+            )
+
+        root = self.settings.data_dir
+        self.users = VisitorStates(root / "users", state_in, delete_on_evict=False)
+        sample = Path(cfg.sample_dir) if cfg.sample_dir else None
+        self.visitors = VisitorStates(root / "visitors", state_in, sample=sample)
+
+    # Tokens ---------------------------------------------------------------------------------
+
+    def access_token(self, user: dict) -> str:
+        minutes = self.settings.accounts.access_minutes
+        return issue_token(self._who(user), "access", self.token_secret, timedelta(minutes=minutes))
+
+    def refresh_token(self, user: dict) -> str:
+        days = self.settings.accounts.refresh_days
+        return issue_token(self._who(user), "refresh", self.token_secret, timedelta(days=days))
+
+    def user_from(self, token: str, kind: str) -> dict:
+        try:
+            claims = read_token(token, kind, self.token_secret)  # type: ignore[arg-type]
+        except InvalidToken:
+            raise HTTPException(401, "Please sign in again") from None
+        user = self.store.get(claims.id)
+        if user is None or user["token_version"] != claims.version:
+            raise HTTPException(401, "Please sign in again")
+        return user
+
+    @staticmethod
+    def _who(user: dict) -> TokenUser:
+        return TokenUser(id=user["id"], version=user["token_version"])
+
+    # Per-request state ----------------------------------------------------------------------
+
+    def signed_in_user(self, request: Request) -> dict | None:
+        header = request.headers.get("authorization", "")
+        if not header.lower().startswith("bearer "):
+            return None
+        return self.user_from(header[7:], "access")
+
+    def address(self, request: Request) -> str:
+        return address_key(
+            request.client.host if request.client else "unknown", self.address_secret
+        )
+
+    def state_for(self, request: Request) -> AppState:
+        """Replaces the app's get_state: the signed-in user's folder, or a sample copy."""
+        user = self.signed_in_user(request)
+        if request.method == "POST" and request.url.path == "/api/chat":
+            self._count_question(user["id"] if user else self.address(request), bool(user))
+        if user:
+            return self.users.get(user["id"])[0]
+        if request.method != "GET" and _NEEDS_ACCOUNT.match(request.url.path):
+            raise HTTPException(401, "Sign in to add your own files. The samples work without it.")
+        visitor = parse_visitor_id(request.headers.get("x-visitor"))
+        return self.visitors.get(visitor)[0]
+
+    def _count_question(self, who: str, signed_in: bool) -> None:
+        cfg = self.settings.accounts
+        if self.store.count("server") >= cfg.server_questions_per_day:
+            raise HTTPException(429, "The hosted copy has answered all it can today. Try tomorrow.")
+        limit = cfg.questions_per_day if signed_in else cfg.signed_out_questions_per_day
+        if self.store.count(who) >= limit:
+            raise HTTPException(429, f"You have asked {limit} questions today. Try tomorrow.")
+        self.store.add(who)
+        self.store.add("server")

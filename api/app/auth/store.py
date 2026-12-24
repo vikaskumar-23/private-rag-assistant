@@ -1,0 +1,97 @@
+"""accounts.sqlite: users and daily question counts. Each user's own data lives in their folder."""
+
+import hashlib
+import hmac
+import sqlite3
+import uuid
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+from typing import Any
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS users (
+  id             TEXT PRIMARY KEY,
+  email          TEXT NOT NULL UNIQUE COLLATE NOCASE,
+  password_hash  TEXT NOT NULL,
+  token_version  INTEGER NOT NULL DEFAULT 0,
+  created_at     TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS usage (
+  who        TEXT NOT NULL,   -- user id, 'addr:<hmac>' or 'server'
+  day        TEXT NOT NULL,
+  questions  INTEGER NOT NULL DEFAULT 0,
+  signups    INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (who, day)
+);
+"""
+
+
+def today() -> str:
+    return datetime.now(UTC).strftime("%Y-%m-%d")
+
+
+def address_key(address: str, secret: str) -> str:
+    """Addresses are only kept as an HMAC with a server secret, and only for two days."""
+    return "addr:" + hmac.new(secret.encode(), address.encode(), hashlib.sha256).hexdigest()[:24]
+
+
+class AccountStore:
+    def __init__(self, path: Path) -> None:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        self.conn = sqlite3.connect(path, check_same_thread=False, isolation_level=None)
+        self.conn.row_factory = sqlite3.Row
+        self.conn.execute("PRAGMA journal_mode = WAL")
+        self.conn.executescript(SCHEMA)
+
+    def close(self) -> None:
+        self.conn.close()
+
+    def create_user(self, email: str, password_hash: str) -> dict[str, Any] | None:
+        user_id = str(uuid.uuid4())
+        try:
+            self.conn.execute(
+                "INSERT INTO users (id, email, password_hash, created_at) VALUES (?, ?, ?, ?)",
+                (user_id, email.strip().lower(), password_hash, datetime.now(UTC).isoformat()),
+            )
+        except sqlite3.IntegrityError:
+            return None
+        return self.get(user_id)
+
+    def get(self, user_id: str) -> dict[str, Any] | None:
+        row = self.conn.execute("SELECT * FROM users WHERE id = ?", (user_id,)).fetchone()
+        return dict(row) if row else None
+
+    def by_email(self, email: str) -> dict[str, Any] | None:
+        row = self.conn.execute(
+            "SELECT * FROM users WHERE email = ?", (email.strip().lower(),)
+        ).fetchone()
+        return dict(row) if row else None
+
+    def bump_version(self, user_id: str) -> None:
+        self.conn.execute(
+            "UPDATE users SET token_version = token_version + 1 WHERE id = ?", (user_id,)
+        )
+
+    def delete(self, user_id: str) -> None:
+        with self.conn:
+            self.conn.execute("BEGIN")
+            self.conn.execute("DELETE FROM users WHERE id = ?", (user_id,))
+            self.conn.execute("DELETE FROM usage WHERE who = ?", (user_id,))
+
+    def count(self, who: str, column: str = "questions") -> int:
+        row = self.conn.execute(
+            f"SELECT {column} FROM usage WHERE who = ? AND day = ?", (who, today())
+        ).fetchone()
+        return row[0] if row else 0
+
+    def add(self, who: str, column: str = "questions") -> None:
+        assert column in ("questions", "signups")
+        self.conn.execute(
+            f"INSERT INTO usage (who, day, {column}) VALUES (?, ?, 1)"
+            f" ON CONFLICT (who, day) DO UPDATE SET {column} = {column} + 1",
+            (who, today()),
+        )
+
+    def forget_old_addresses(self) -> None:
+        cutoff = (datetime.now(UTC) - timedelta(days=2)).strftime("%Y-%m-%d")
+        self.conn.execute("DELETE FROM usage WHERE who LIKE 'addr:%' AND day < ?", (cutoff,))

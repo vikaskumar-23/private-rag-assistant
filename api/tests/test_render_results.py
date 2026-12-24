@@ -195,3 +195,20 @@ def test_answers_table_says_who_refused() -> None:
     table = answers_table(report)
     assert "the score threshold stopped 2 before the model and the model refused 1" in table
     assert "1 by the threshold and 1 by the model" in table
+
+
+def test_extra_comparisons_table_says_where_and_has_counts() -> None:
+    from evals.render_results import extra_table
+
+    report = {
+        "where": "a college server",
+        "questions": 63,
+        "variants": [
+            {"id": "app", "name": "The app", "hits_at_5": 60, "mrr": 0.771},
+            {"id": "keyword", "name": "Keywords only", "hits_at_5": 59, "mrr": 0.787},
+        ],
+    }
+    table = extra_table(report)
+    assert "| **The app** (used) | 60 of 63 | 0.771 |" in table
+    assert "| Keywords only | 59 of 63 | 0.787 |" in table
+    assert "a college server" in table and "quality only" in table

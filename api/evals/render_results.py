@@ -204,6 +204,17 @@ def latency_table(report: dict[str, Any]) -> str:
     )
 
 
+def extra_table(report: dict[str, Any]) -> str:
+    rows = ["| Setup | Right page in top 5 | MRR |", "|---|---|---|"]
+    for v in report["variants"]:
+        name = f"**{v['name']}** (used)" if v["id"] == "app" else v["name"]
+        rows.append(f"| {name} | {v['hits_at_5']} of {report['questions']} | {v['mrr']:.3f} |")
+    return "\n".join(rows) + (
+        f"\n\nRun on {report['where']}, quality only (no timings from that machine). The app's "
+        "own setup is re-run there so the rows compare fairly."
+    )
+
+
 def _load(name: str) -> dict[str, Any] | None:
     path = REPORTS_DIR / f"{name}.json"
     return json.loads(path.read_text(encoding="utf-8")) if path.exists() else None
@@ -225,6 +236,8 @@ def main() -> None:
         blocks["benchmark"] = benchmark_table(benchmark, _load("burst"))
     if latency:
         blocks["latency"] = latency_table(latency)
+    if extra := _load("extra_comparisons"):
+        blocks["extra"] = extra_table(extra)
     for target in TARGETS:
         if not target.exists():
             continue
