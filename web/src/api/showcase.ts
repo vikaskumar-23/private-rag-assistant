@@ -141,6 +141,8 @@ export function createShowcaseClient(
       if (!recorded) demoOnly()
       const found = recorded as Recording
       const list = (messages[input.sessionId] ??= [])
+      const session = sessions.find((s) => s.id === input.sessionId)
+      if (session && list.length === 0) session.title = found.content // as the app names chats
       const now = new Date().toISOString()
       const question: Message = {
         id: nextId++,

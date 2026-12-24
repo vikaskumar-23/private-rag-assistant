@@ -1,4 +1,5 @@
 import type { ModelInfo } from '../api'
+import { plainModel } from '../lib/format'
 
 interface Props {
   /** null while the list is loading */
@@ -22,8 +23,7 @@ export function ModelPicker({ models, value, onChange, disabled }: Props) {
         {models?.length === 0 && <option value="">No models installed</option>}
         {models?.map((m) => (
           <option key={m.name} value={m.name}>
-            {m.name}
-            {m.parameter_size ? ` (${m.parameter_size})` : ''}
+            {plainModel(m.name)}
           </option>
         ))}
       </select>

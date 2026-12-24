@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { api, type Results } from '../api'
 import { StatePanel } from '../components/StatePanel'
-import { percent } from '../lib/format'
+import { percent, plainModel } from '../lib/format'
 
 export function ExperimentsPage() {
   const [results, setResults] = useState<Results | null>(null)
@@ -41,7 +41,7 @@ function Bars({ options }: { options: Option[] }) {
       {options.map((o) => (
         <li
           key={o.name}
-          className="grid grid-cols-1 items-center gap-x-3 gap-y-1 sm:grid-cols-[minmax(12rem,18rem)_1fr_auto]"
+          className="grid grid-cols-1 items-center gap-x-3 gap-y-1 sm:grid-cols-[minmax(12rem,18rem)_1fr_8.5rem]"
         >
           <span className={o.used ? 'font-semibold' : ''}>
             {o.name}
@@ -57,7 +57,7 @@ function Bars({ options }: { options: Option[] }) {
               style={{ width: `${(o.hits / o.of) * 100}%` }}
             />
           </span>
-          <span className={`tabular-nums ${o.used ? 'font-semibold' : ''}`}>
+          <span className={`tabular-nums sm:text-right ${o.used ? 'font-semibold' : ''}`}>
             {o.hits} of {o.of} <span className="text-ink-soft">({percent(o.hits / o.of)})</span>
           </span>
         </li>
@@ -112,15 +112,6 @@ function Stage({
 
 /** Two options within this many questions of each other are called noise, not a difference. */
 const NOISE = 2
-
-function plainModel(tag: string): string {
-  const family = tag.startsWith('qwen')
-    ? 'Qwen 3.5'
-    : tag.startsWith('ministral')
-      ? 'Ministral 3'
-      : 'Llama 3.2'
-  return `${family}, ${tag.includes('4b') ? '4B' : '3B'}, ${tag.includes('q8') ? '8-bit' : '4-bit'}`
-}
 
 export function ExperimentsView({ results }: { results: Results }) {
   const { retrieval: r, threshold: t, answers: a, benchmark: b, burst, latency: lat } = results

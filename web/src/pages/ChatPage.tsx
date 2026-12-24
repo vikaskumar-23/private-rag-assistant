@@ -86,7 +86,7 @@ function ChatPage() {
 
   useEffect(() => {
     endRef.current?.scrollIntoView({ block: 'end' })
-  }, [conversation.messages, conversation.draft?.answer])
+  }, [conversation.messages, conversation.draft?.answer, suggestions.length])
 
   async function addPdfs(files: File[]) {
     await api.uploadDocuments(files)

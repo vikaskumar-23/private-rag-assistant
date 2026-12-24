@@ -16,7 +16,5 @@ test('says it is loading until the list arrives, not that nothing is installed',
   rerender(<ModelPicker models={[]} value="" onChange={() => {}} />)
   expect(screen.getByRole('combobox', { name: 'Model' })).toHaveDisplayValue('No models installed')
   rerender(<ModelPicker models={[model]} value={model.name} onChange={() => {}} />)
-  expect(screen.getByRole('combobox', { name: 'Model' })).toHaveDisplayValue(
-    'qwen3.5:4b-q4_K_M (4.7B)',
-  )
+  expect(screen.getByRole('combobox', { name: 'Model' })).toHaveDisplayValue('Qwen 3.5, 4B, 4-bit')
 })
