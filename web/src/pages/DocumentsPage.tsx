@@ -111,7 +111,12 @@ export function DocumentsPage() {
           </StatePanel>
         )}
         {documents.length > 0 && (
-          <div className="relative mt-2 overflow-x-auto rounded-lg border border-rule bg-paper">
+          <div
+            className="relative mt-2 overflow-x-auto rounded-lg border border-rule bg-paper"
+            tabIndex={0}
+            role="region"
+            aria-label="Documents table"
+          >
             <table className="w-full text-left">
               <caption className="sr-only">Uploaded documents</caption>
               <thead className="border-b border-rule bg-mist/60 text-sm text-ink-soft">

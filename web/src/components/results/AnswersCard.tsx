@@ -77,7 +77,7 @@ export function AnswersCard({
           <Figure
             value={seconds(latency.total_ms)}
             label="Time to full answer"
-            detail={`median and 95th percentile ${latency.device === 'gpu' ? 'on the GPU' : 'on the CPU'}, including retrieval and rerank (first word after ${(latency.first_token_ms.p50 / 1000).toFixed(1)} s)${report.device === 'cpu' ? `; CPU only: ${seconds(report.latency_ms)}` : ''}`}
+            detail={`median and 95th percentile ${latency.device === 'gpu' ? 'on the GPU' : 'on the CPU'}, questions back to back, including retrieval and the reranker on the CPU (${(latency.rerank_ms.p50 / 1000).toFixed(1)} s of it); first word after ${(latency.first_token_ms.p50 / 1000).toFixed(1)} s${report.device === 'cpu' ? `; CPU only: ${seconds(report.latency_ms)}` : ''}`}
           />
         ) : (
           <Figure

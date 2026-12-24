@@ -5,6 +5,7 @@ import { api, isShowcase } from '../api'
 import { useSessions } from '../hooks/useSessions'
 import { groupByDay } from '../lib/format'
 import { Logo } from './Logo'
+import { ThemeToggle } from './ThemeToggle'
 
 const navClass = ({ isActive }: { isActive: boolean }) =>
   `flex items-center gap-2.5 rounded-md px-3 py-2 ${
@@ -102,6 +103,9 @@ export function Sidebar({ open }: { open: boolean }) {
           <BarChart3 aria-hidden className="size-4.5" />
           Results
         </NavLink>
+        <div className="flex justify-end">
+          <ThemeToggle />
+        </div>
         {!isShowcase && ollamaUp !== null && (
           <p className="flex items-center gap-2 px-3 pt-2 text-sm text-ink-soft">
             <span

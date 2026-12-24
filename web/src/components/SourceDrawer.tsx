@@ -87,7 +87,7 @@ export function SourceDrawer({ citation, onClose }: Props) {
               {match ? (
                 <>
                   {page.text.slice(0, match.start)}
-                  <mark ref={markRef} className="highlight text-ink">
+                  <mark ref={markRef} className="highlight">
                     {page.text.slice(match.start, match.end)}
                   </mark>
                   {page.text.slice(match.end)}
