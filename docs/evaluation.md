@@ -13,7 +13,8 @@ and a technical manual with exact command names (PostgreSQL 17, Backup and Resto
 Sources, licences and checksums: [`api/evals/corpus/SOURCES.md`](../api/evals/corpus/SOURCES.md).
 
 **Questions.** [`api/evals/testset.jsonl`](../api/evals/testset.jsonl) holds 78 questions,
-written by reading the documents page by page:
+drafted with AI assistance from the documents; not yet reviewed by a person. Each question names
+the page that answers it, so a reviewer can check it against the PDF:
 
 | Type | Count | What it tests |
 |---|---|---|
@@ -185,7 +186,12 @@ NVIDIA GeForce RTX 3060 Laptop GPU (6144 MiB); 30 prompts x 3 runs after one war
 
 - 63 answerable questions is small: one question moves hit@5 by about 1.6 points. Differences
   of a point or two between setups are within noise.
-- One person wrote the questions (and will write the judge labels).
+- The questions were drafted with AI assistance from the documents and have not yet been reviewed
+  by a person. The judge labels must be written by a person.
+- The chunking, search mode, reranker and refusal threshold were all chosen on the same 63 answerable questions they are reported on, so the final numbers are optimistic. `reports/selection_cv.json` cross-validates only the pick among the four
+  setups (5 folds, 10 shuffles): held-out hit@5 is 0.952, the same as in-sample, because the
+  reranked setup wins every fold. Chunk size and reranker were not cross-validated, so a fresh
+  question set would likely score lower.
 - The refusal threshold is tuned on the test set; use the cross-validated rates as the honest
   estimate.
 - Latencies were measured on a shared laptop and vary with background load.

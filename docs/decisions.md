@@ -29,6 +29,11 @@ calibration needed, k = 60); the fused list reranked by a cross-encoder, either
 
 **Evidence.** On fixed 400-character chunks, hybrid search raised hit@5 from 84.1% to 87.3% and MRR from 0.714 to 0.745. Reranking with bge-reranker-base raised hit@5 to 95.2% (MRR 0.771); MiniLM reached 88.9% hit@5 with a slightly higher MRR (0.784). The model sees the top five passages, so hit@5 matters most, and bge's scores also give far fewer false refusals (next decision). The cost is latency: median retrieval took 4.1 s with bge versus 0.65 s with MiniLM, measured on a laptop CPU shared with other jobs.
 
+**Caveat.** The chunk size, search mode, reranker and refusal threshold were all chosen on the same
+63 questions they are measured on, so these numbers are optimistic. Cross-validating only the pick
+among the four setups (`reports/selection_cv.json`) still gives hit@5 95.2%, because the reranked
+setup wins on every fold; a fresh question set would likely score lower.
+
 The reranker runs on the CPU: a CUDA build of PyTorch would add about 2.5 GB to the install
 and compete with the chat model for the 6 GB of VRAM.
 

@@ -4,8 +4,8 @@ Ask questions about your own PDFs, images and voice notes. Every answer comes fr
 running on your machine, cites the page it came from, and says so when your documents don't
 contain the answer. Nothing is sent to the internet: the app only talks to Ollama on `localhost`.
 
-The system's accuracy is measured rather than assumed: a hand-written test set over 310 pages
-of public documents, four retrieval setups compared on it, local models benchmarked on the same
+The system's accuracy is measured rather than assumed: a 78-question test set over 310 pages
+of public documents (drafted with AI assistance from the documents; not yet reviewed by a person), four retrieval setups compared on it, local models benchmarked on the same
 6 GB laptop GPU, and a CI job that fails when retrieval quality drops.
 
 **Live showcase:** [privaterag-showcase.vercel.app](https://privaterag-showcase.vercel.app) (a recorded demo; the app itself runs offline on your machine)
@@ -138,9 +138,12 @@ Each choice, the alternatives and the evidence are in [docs/decisions.md](docs/d
 ## Limitations
 
 - The test set is small (63 answerable questions; one question is about 1.6 points of hit@5)
-  and was written by one person. Treat differences of a point or two as noise.
-- The refusal threshold is tuned on the same test set; the cross-validated rates in
-  [docs/evaluation.md](docs/evaluation.md) are the honest estimate.
+  and was drafted with AI assistance from the documents; it has not yet been reviewed by a person.
+  Treat differences of a point or two as noise.
+- The chunking, search mode, reranker and refusal threshold were all chosen on the same 63 answerable questions they are reported on, so the final numbers are optimistic.
+  Cross-validating the pick among the four setups gives the same hit@5 (0.952), because the
+  reranked setup wins on every fold; chunk size and reranker were not cross-validated. For the
+  threshold, the cross-validated rates in [docs/evaluation.md](docs/evaluation.md) are the honest estimate.
 - Scanned PDFs without a text layer are indexed with no text (no OCR), and the table shows it.
 - Follow-up questions are retrieved on their own text, so "and during probation?" retrieves
   worse than a self-contained question.
