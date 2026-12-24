@@ -140,6 +140,9 @@ export function ExperimentsView({ results }: { results: Results }) {
   const cool = new Map(burst?.models.map((m) => [m.tag, m.tokens_per_s]))
   const extra = results.extra_comparisons
   const keywordOnly = extra?.variants.find((v) => v.id === 'keyword')
+  const reworded = results.extra_reworded
+  const rewordedKeyword = reworded?.variants.find((v) => v.id === 'keyword')
+  const rewordedApp = reworded?.variants.find((v) => v.id === 'app')
   const images = results.images
 
   const overall = [
@@ -377,7 +380,7 @@ export function ExperimentsView({ results }: { results: Results }) {
           <Stage
             n={6}
             title="More comparisons"
-            verdict={`Run again on ${extra.where}, quality only; the app's own setup is included so the rows compare fairly. Nothing beat it by more than two questions, so it stays. Keywords alone came within one question of it${keywordOnly ? ` (${keywordOnly.hits_at_5} against ${extra.variants.find((v) => v.id === 'app')?.hits_at_5} of ${extra.questions})` : ''}: too close to call. A second test with reworded questions checks whether that is because the test questions reuse the documents' own words.`}
+            verdict={`Run again on ${extra.where}, quality only; the app's own setup is included so the rows compare fairly. Nothing beat it by more than two questions, so it stays.${keywordOnly ? ` Keywords alone came within one question of it (${keywordOnly.hits_at_5} against ${extra.variants.find((v) => v.id === 'app')?.hits_at_5} of ${extra.questions}), too close to call` : ''}${reworded && rewordedKeyword && rewordedApp ? `. With the same questions reworded the way a newcomer would ask, keywords alone fell to ${rewordedKeyword.hits_at_5} and the app found ${rewordedApp.hits_at_5}: the original questions had favoured keywords, and by the rule written before that run hybrid search with re-ranking stays.` : '.'}`}
           >
             <Bars
               options={extra.variants.map((v) => ({
@@ -387,6 +390,21 @@ export function ExperimentsView({ results }: { results: Results }) {
                 used: v.id === 'app',
               }))}
             />
+            {reworded && (
+              <>
+                <h3 className="mt-5 text-sm font-semibold">
+                  The same questions, reworded the way a newcomer would ask
+                </h3>
+                <Bars
+                  options={reworded.variants.map((v) => ({
+                    name: v.name,
+                    hits: v.hits_at_5,
+                    of: reworded.questions,
+                    used: v.id === 'app',
+                  }))}
+                />
+              </>
+            )}
           </Stage>
         )}
 

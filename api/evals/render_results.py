@@ -204,11 +204,26 @@ def latency_table(report: dict[str, Any]) -> str:
     )
 
 
-def extra_table(report: dict[str, Any]) -> str:
-    rows = ["| Setup | Right page in top 5 | MRR |", "|---|---|---|"]
+def extra_table(report: dict[str, Any], reworded: dict[str, Any] | None = None) -> str:
+    n = report["questions"]
+    other = {v["id"]: v for v in reworded["variants"]} if reworded else {}
+    if other:
+        rows = [
+            "| Setup | Right page, test set | Right page, reworded | MRR, test | MRR, reworded |",
+            "|---|---|---|---|---|",
+        ]
+    else:
+        rows = ["| Setup | Right page in top 5 | MRR |", "|---|---|---|"]
     for v in report["variants"]:
         name = f"**{v['name']}** (used)" if v["id"] == "app" else v["name"]
-        rows.append(f"| {name} | {v['hits_at_5']} of {report['questions']} | {v['mrr']:.3f} |")
+        if other and v["id"] in other:
+            w = other[v["id"]]
+            rows.append(
+                f"| {name} | {v['hits_at_5']} of {n} | {w['hits_at_5']} of {n} "
+                f"| {v['mrr']:.3f} | {w['mrr']:.3f} |"
+            )
+        else:
+            rows.append(f"| {name} | {v['hits_at_5']} of {n} | {v['mrr']:.3f} |")
     return "\n".join(rows) + (
         f"\n\nRun on {report['where']}, quality only (no timings from that machine). The app's "
         "own setup is re-run there so the rows compare fairly."
@@ -237,7 +252,7 @@ def main() -> None:
     if latency:
         blocks["latency"] = latency_table(latency)
     if extra := _load("extra_comparisons"):
-        blocks["extra"] = extra_table(extra)
+        blocks["extra"] = extra_table(extra, _load("extra_reworded"))
     for target in TARGETS:
         if not target.exists():
             continue

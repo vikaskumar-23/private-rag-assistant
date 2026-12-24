@@ -82,17 +82,17 @@ recursive chunking (paragraphs, then lines, then sentences) and a second embeddi
 and it reproduces the laptop's numbers (60, 55 and 53 of 63 for the app, hybrid and vector).
 
 <!-- results:extra -->
-| Setup | Right page in top 5 | MRR |
-|---|---|---|
-| **Fixed chunks + hybrid + re-rank (the app)** (used) | 60 of 63 | 0.771 |
-| Fixed chunks + vector | 53 of 63 | 0.714 |
-| Fixed chunks + hybrid | 55 of 63 | 0.745 |
-| Keywords only (BM25) | 59 of 63 | 0.787 |
-| Vector + re-rank, no keywords | 54 of 63 | 0.743 |
-| Recursive chunks + vector | 56 of 63 | 0.698 |
-| Recursive chunks + hybrid + re-rank | 57 of 63 | 0.731 |
-| mxbai-embed-large + vector | 52 of 63 | 0.731 |
-| mxbai-embed-large + hybrid + re-rank | 60 of 63 | 0.771 |
+| Setup | Right page, test set | Right page, reworded | MRR, test | MRR, reworded |
+|---|---|---|---|---|
+| **Fixed chunks + hybrid + re-rank (the app)** (used) | 60 of 63 | 47 of 63 | 0.771 | 0.467 |
+| Fixed chunks + vector | 53 of 63 | 45 of 63 | 0.714 | 0.540 |
+| Fixed chunks + hybrid | 55 of 63 | 41 of 63 | 0.745 | 0.472 |
+| Keywords only (BM25) | 59 of 63 | 27 of 63 | 0.787 | 0.260 |
+| Vector + re-rank, no keywords | 54 of 63 | 47 of 63 | 0.743 | 0.494 |
+| Recursive chunks + vector | 56 of 63 | 42 of 63 | 0.698 | 0.540 |
+| Recursive chunks + hybrid + re-rank | 57 of 63 | 47 of 63 | 0.731 | 0.493 |
+| mxbai-embed-large + vector | 52 of 63 | 44 of 63 | 0.731 | 0.521 |
+| mxbai-embed-large + hybrid + re-rank | 60 of 63 | 45 of 63 | 0.771 | 0.451 |
 
 Run on an NVIDIA DGX A100 at my college (one A100 GPU), quality only (no timings from that machine). The app's own setup is re-run there so the rows compare fairly.
 <!-- /results:extra -->
@@ -127,6 +127,12 @@ Reading rule, written before the run: if the app's setup finds the right page fo
 63 reworded questions beyond keyword search alone, hybrid search with re-ranking is justified by the
 reworded questions. If not, keywords alone are as good here, and the choice between the simpler,
 faster setup and the current one goes to a person; the app is not switched automatically.
+
+Result (second column of the table above): with reworded questions keyword search alone fell from
+59 to 27 of 63, while the app's setup found 47. That is 20 more, so by the rule hybrid search with
+re-ranking is justified; the original questions had favoured keywords. Two more things the table
+shows: meaning search with re-ranking but no keywords also found 47, and every setup scored lower on
+the reworded questions, so the original numbers are optimistic for people who ask in their own words.
 
 ### Chunk size (fixed-size chunks, vector search)
 

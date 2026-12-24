@@ -225,6 +225,7 @@ export async function loadBundledResults(): Promise<Results> {
     burst: null,
     extra_comparisons: null,
     images: null,
+    extra_reworded: null,
   }
   for (const [path, load] of Object.entries(reportFiles)) {
     const name = path.split('/').pop()!.replace('.json', '') as keyof Results

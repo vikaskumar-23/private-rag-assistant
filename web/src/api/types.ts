@@ -284,5 +284,6 @@ export interface Results {
   latency: LatencyReport | null
   burst: BurstReport | null
   extra_comparisons?: ExtraComparisonsReport | null
+  extra_reworded?: ExtraComparisonsReport | null
   images?: ImagesReport | null
 }

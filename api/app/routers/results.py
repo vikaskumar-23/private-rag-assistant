@@ -16,6 +16,7 @@ REPORTS = (
     "burst",
     "extra_comparisons",
     "images",
+    "extra_reworded",
 )
 
 
