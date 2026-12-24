@@ -33,7 +33,7 @@ export function Sidebar({ open }: { open: boolean }) {
     <aside
       id="sidebar"
       aria-label="Documents and chats"
-      className={`${open ? 'flex' : 'hidden'} absolute inset-0 z-30 flex-col overflow-y-auto bg-paper md:static md:flex md:w-80 md:shrink-0 md:border-r md:border-rule`}
+      className={`${open ? 'flex' : 'hidden'} absolute inset-0 z-30 flex-col overflow-y-auto bg-paper md:relative md:inset-auto md:flex md:w-80 md:shrink-0 md:border-r md:border-rule`}
     >
       <DocumentsPanel
         documents={docs.documents}

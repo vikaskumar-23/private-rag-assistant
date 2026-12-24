@@ -72,7 +72,7 @@ export function SourceDrawer({ citation, answer = '', onClose }: Props) {
       </div>
 
       <div
-        className="min-h-0 flex-1 overflow-y-auto p-5"
+        className="relative min-h-0 flex-1 overflow-y-auto p-5"
         tabIndex={0}
         role="region"
         aria-label="Page text"
