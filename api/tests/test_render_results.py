@@ -212,3 +212,13 @@ def test_extra_comparisons_table_says_where_and_has_counts() -> None:
     assert "| **The app** (used) | 60 of 63 | 0.771 |" in table
     assert "| Keywords only | 59 of 63 | 0.787 |" in table
     assert "a college server" in table and "quality only" in table
+    reworded = {
+        **report,
+        "variants": [
+            {"id": "app", "name": "The app", "hits_at_5": 47, "mrr": 0.467},
+            {"id": "keyword", "name": "Keywords only", "hits_at_5": 27, "mrr": 0.26},
+        ],
+    }
+    both = extra_table(report, reworded)
+    assert "| **The app** (used) | 60 of 63 | 47 of 63 | 0.771 | 0.467 |" in both
+    assert "| Keywords only | 59 of 63 | 27 of 63 | 0.787 | 0.260 |" in both

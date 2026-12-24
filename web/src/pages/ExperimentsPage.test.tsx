@@ -81,3 +81,30 @@ test('extra comparisons appear, labelled with where they ran', () => {
   expect(screen.getAllByText(/too close to call/).length).toBeGreaterThan(0)
   expect(screen.getByText(/DGX A100 at my college/)).toBeInTheDocument()
 })
+
+test('the reworded questions are shown next to the original ones', () => {
+  const variants = [
+    { id: 'app', name: 'The app', hits_at_5: 47, hit_at_5: 0.746, mrr: 0.47, chunks: 2589 },
+    {
+      id: 'keyword',
+      name: 'Keywords only (BM25)',
+      hits_at_5: 27,
+      hit_at_5: 0.43,
+      mrr: 0.26,
+      chunks: 2589,
+    },
+  ]
+  const report = { generated_at: '', where: 'a college server', questions: 63, variants }
+  const original = variants.map((v, i) => ({ ...v, hits_at_5: [60, 59][i]! }))
+  render(
+    <ExperimentsView
+      results={{
+        ...results,
+        extra_comparisons: { ...report, variants: original },
+        extra_reworded: report,
+      }}
+    />,
+  )
+  expect(screen.getByText(/keywords alone fell to 27 and the app found 47/)).toBeInTheDocument()
+  expect(screen.getByRole('heading', { name: /reworded the way a newcomer would ask/ })).toBeInTheDocument()
+})

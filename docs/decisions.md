@@ -29,13 +29,15 @@ calibration needed, k = 60); the fused list reranked by a cross-encoder, either
 
 **Evidence.** On fixed 400-character chunks, hybrid search raised hit@5 from 84.1% to 87.3% and MRR from 0.714 to 0.745. Reranking with bge-reranker-base raised hit@5 to 95.2% (MRR 0.771); MiniLM reached 88.9% hit@5 with a slightly higher MRR (0.784). The model sees the top five passages, so hit@5 matters most, and bge's scores also give far fewer false refusals (next decision). The cost is latency: in the app's own path on a quiet machine (`reports/latency.json`), the bge reranker takes 3.0 s of the 7.3 s median answer on the laptop CPU. (The 4.1 s versus 0.65 s for MiniLM in `reports/retrieval.json` were measured while other jobs loaded the CPU; compare them only with each other.)
 
-**Open question.** In the extra run on a college server (`reports/extra_comparisons.json`), keyword
+**Checked with reworded questions.** In the extra run on a college server (`reports/extra_comparisons.json`), keyword
 search alone found the right page for 59 of 63 questions against the app's 60: too close to call, with
 a higher MRR (0.787 against 0.771) and none of the re-ranker's cost. Re-ranking's gain (55 to 60) is
 over hybrid search without re-ranking, not over keywords alone. One possible reason is that the test
 questions reuse the documents' own words, which suits keyword search; that is not established. A
-second run with reworded questions tests it, and its reading rule is fixed beforehand (see
-docs/evaluation.md). The setup is not changed until then.
+second run with reworded questions tested it, with the reading rule fixed beforehand (see
+docs/evaluation.md): keywords alone fell to 27 of 63 while the app's setup found 47, so hybrid search
+with re-ranking stays. Meaning search with re-ranking but no keywords also found 47 there, so the
+keyword half earns its place on exact-term questions, not on reworded ones.
 
 **Caveat.** The chunk size, search mode, reranker and refusal threshold were all chosen on the same
 63 questions they are measured on, so these numbers are optimistic. Cross-validating only the pick
