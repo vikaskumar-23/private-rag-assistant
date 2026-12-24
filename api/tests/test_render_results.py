@@ -164,3 +164,34 @@ def test_latency_table_survives_a_run_where_nothing_reached_the_model() -> None:
         "total_ms": {},
     }
     assert "| Full answer | n/a | n/a |" in latency_table(report)
+
+
+def test_answers_table_says_who_refused() -> None:
+    from evals.render_results import answers_table
+
+    def item(kind: str, refused: bool, before: bool) -> dict:
+        return {"type": kind, "refused": refused, "refused_before_model": before}
+
+    report = {
+        "faithfulness": 0.9,
+        "correctness": 0.8,
+        "correct_refusal": 1.0,
+        "false_refusal": 0.1,
+        "answerable": 3,
+        "unanswerable": 3,
+        "judge_agreement": None,
+        "latency_ms": {"p50": 1000, "p95": 2000},
+        "model": "a:1",
+        "judge_model": "b:1",
+        "items": [
+            item("unanswerable", True, True),
+            item("unanswerable", True, True),
+            item("unanswerable", True, False),
+            item("fact", True, True),
+            item("fact", True, False),
+            item("fact", False, False),
+        ],
+    }
+    table = answers_table(report)
+    assert "the score threshold stopped 2 before the model and the model refused 1" in table
+    assert "1 by the threshold and 1 by the model" in table

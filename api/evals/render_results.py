@@ -100,6 +100,27 @@ def answers_table(report: dict[str, Any]) -> str:
     )
     return "\n".join(rows) + (
         f"\n\nAnswer model `{report['model']}`, judge `{report['judge_model']}`{caveat}."
+        + who_refused(report.get("items", []))
+    )
+
+
+def who_refused(items: list[dict[str, Any]]) -> str:
+    """Split refusals between the score threshold (before the model) and the model itself."""
+    if not items:
+        return ""
+
+    def split(group: list[dict[str, Any]]) -> tuple[int, int]:
+        refused = [i for i in group if i["refused"]]
+        before = sum(i["refused_before_model"] for i in refused)
+        return before, len(refused) - before
+
+    un = [i for i in items if i["type"] == "unanswerable"]
+    ans = [i for i in items if i["type"] != "unanswerable"]
+    (u_thr, u_model), (a_thr, a_model) = split(un), split(ans)
+    return (
+        f" Of the {len(un)} unanswerable questions, the score threshold stopped {u_thr} before "
+        f"the model and the model refused {u_model} itself. Of the {a_thr + a_model} answerable "
+        f"questions refused by mistake, {a_thr} by the threshold and {a_model} by the model."
     )
 
 

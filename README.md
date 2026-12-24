@@ -64,7 +64,7 @@ so read faithfulness and correctness as upper estimates.
 | Judge agreement with hand labels | not yet validated (needs 30 human labels) |
 | Time to full answer, p50 / p95 (CPU only) | 20.7 s / 29.8 s |
 
-Answer model `qwen3.5:4b-q4_K_M`, judge `qwen3.5:4b-q8_0` (same model family as the answer model, so its verdicts may be generous).
+Answer model `qwen3.5:4b-q4_K_M`, judge `qwen3.5:4b-q8_0` (same model family as the answer model, so its verdicts may be generous). Of the 15 unanswerable questions, the score threshold stopped 11 before the model and the model refused 4 itself. Of the 8 answerable questions refused by mistake, 1 by the threshold and 7 by the model.
 <!-- /results:answers -->
 
 ### End-to-end latency on the GPU
