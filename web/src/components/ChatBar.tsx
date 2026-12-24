@@ -173,6 +173,7 @@ export function ChatBar({
             multiple
             accept={ACCEPT}
             aria-label="Attach a file"
+            tabIndex={-1}
             className="sr-only"
             disabled={disabled || streaming}
             onChange={(e) => onFiles(e.target.files)}

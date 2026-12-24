@@ -1,5 +1,6 @@
 import { AudioLines, SearchX } from 'lucide-react'
-import Markdown from 'react-markdown'
+import { useMemo } from 'react'
+import Markdown, { type Components } from 'react-markdown'
 import type { Citation, MessageKind } from '../api'
 import { citationNumber, linkCitations } from '../lib/citations'
 
@@ -40,12 +41,24 @@ interface AnswerProps {
 }
 
 export function Answer({ content, citations, refused, streaming, onOpenCitation }: AnswerProps) {
-  const byNumber = new Map(citations.map((c) => [c.n, c]))
+  const byNumber = useMemo(() => new Map(citations.map((c) => [c.n, c])), [citations])
+  // Stable renderer: a new `components` object every render would make React remount the
+  // citation buttons, and focus could not return to the one that opened the source drawer.
+  const components = useMemo<Components>(
+    () => ({
+      a: ({ href, children }) => {
+        const citation = byNumber.get(citationNumber(href) ?? -1)
+        if (!citation) return <span>{children}</span>
+        return <CitationChip citation={citation} onOpen={() => onOpenCitation(citation)} />
+      },
+    }),
+    [byNumber, onOpenCitation],
+  )
 
   if (refused) {
     return (
       <div className="flex items-start gap-2.5 rounded-lg bg-mist px-4 py-3">
-        <SearchX aria-hidden className="mt-0.5 size-5 shrink-0 text-ink-soft" />
+        <SearchX aria-hidden className="mt-0.5 size-4.5 shrink-0 text-ink-soft" />
         <p>{content}</p>
       </div>
     )
@@ -55,15 +68,7 @@ export function Answer({ content, citations, refused, streaming, onOpenCitation 
     <div>
       <h2 className="sr-only">Answer</h2>
       <div className="prose-answer max-w-[68ch] leading-7" aria-busy={streaming}>
-        <Markdown
-          components={{
-            a: ({ href, children }) => {
-              const citation = byNumber.get(citationNumber(href) ?? -1)
-              if (!citation) return <span>{children}</span>
-              return <CitationChip citation={citation} onOpen={() => onOpenCitation(citation)} />
-            },
-          }}
-        >
+        <Markdown components={components}>
           {linkCitations(content, new Set(byNumber.keys()))}
         </Markdown>
         {streaming && (
