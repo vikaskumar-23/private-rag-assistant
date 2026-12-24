@@ -1,16 +1,18 @@
 import { LoaderCircle, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { api, type Citation, type PageText } from '../api'
-import { findPassage } from '../lib/highlight'
+import { findPassage, strongestSentence } from '../lib/highlight'
 
 interface Props {
   citation: Citation
+  /** The answer that cited it: its closest sentence in the passage is marked strongest. */
+  answer?: string
   onClose: () => void
 }
 
 /** The cited page, shown like a sheet of paper with the passage highlighted.
  * Rendered with a key per citation, so each citation starts from a clean state. */
-export function SourceDrawer({ citation, onClose }: Props) {
+export function SourceDrawer({ citation, answer = '', onClose }: Props) {
   const [page, setPage] = useState<PageText | null>(null)
   const [error, setError] = useState<string | null>(null)
   const headingRef = useRef<HTMLHeadingElement>(null)
@@ -45,6 +47,8 @@ export function SourceDrawer({ citation, onClose }: Props) {
   }, [onClose])
 
   const match = page ? findPassage(page.text, citation.text) : null
+  const cited = page && match ? page.text.slice(match.start, match.end) : ''
+  const strong = cited ? strongestSentence(cited, answer) : null
 
   return (
     <aside
@@ -82,13 +86,35 @@ export function SourceDrawer({ citation, onClose }: Props) {
               <p className="highlight">{citation.text}</p>
             </div>
           )}
+          {page?.kind === 'image' && (
+            <>
+              <img
+                src={api.documentFileUrl(page.document_id)}
+                alt={`The cited image, ${page.filename}`}
+                className="mb-4 w-full rounded border border-rule bg-white"
+              />
+              <p className="mb-2 text-sm text-ink-soft">
+                What the vision model wrote about it, which is what was searched:
+              </p>
+            </>
+          )}
           {page && (
             <div className="whitespace-pre-wrap text-base leading-7">
               {match ? (
                 <>
                   {page.text.slice(0, match.start)}
-                  <mark ref={markRef} className="highlight">
-                    {page.text.slice(match.start, match.end)}
+                  <mark ref={markRef} className="highlight-soft">
+                    {strong ? (
+                      <>
+                        {cited.slice(0, strong.start)}
+                        <strong className="highlight font-normal">
+                          {cited.slice(strong.start, strong.end)}
+                        </strong>
+                        {cited.slice(strong.end)}
+                      </>
+                    ) : (
+                      cited
+                    )}
                   </mark>
                   {page.text.slice(match.end)}
                 </>

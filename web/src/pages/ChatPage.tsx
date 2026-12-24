@@ -1,17 +1,20 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
-import { Navigate, useLocation, useNavigate, useParams } from 'react-router'
+import { useEffect, useRef, useState } from 'react'
+import { useLocation, useNavigate, useParams } from 'react-router'
 import { api, isShowcase, type Citation, type ModelInfo } from '../api'
-import { DEMO_ONLY } from '../api/showcase'
+import type { RecordedQuestion, ShowcaseFixtures } from '../api/showcase'
 import { ChatBar } from '../components/ChatBar'
 import { Answer, Question } from '../components/MessageItem'
 import { ModelPicker } from '../components/ModelPicker'
-import { ScopePicker } from '../components/ScopePicker'
 import { SourceDrawer } from '../components/SourceDrawer'
 import { StatePanel } from '../components/StatePanel'
 import { useConversation, type Outgoing } from '../hooks/useConversation'
 import { useDocuments } from '../hooks/useDocuments'
 import { useSessions } from '../hooks/useSessions'
+import { chatBlockReason } from '../lib/documents'
 import { isRefusal } from '../lib/refusal'
+
+const DEMO_COMPOSER =
+  'This is a recording, so typing and the microphone are off here. Click a recorded question above. In the app on your computer both work, and speech becomes text you can edit before sending.'
 
 const MODEL_KEY = 'privaterag.model'
 
@@ -25,15 +28,15 @@ function ChatPage() {
   const { sessionId } = useParams()
   const navigate = useNavigate()
   const location = useLocation()
-  const { sessions, refresh: refreshSessions } = useSessions()
+  const { refresh: refreshSessions } = useSessions()
   const { documents, refresh: refreshDocuments } = useDocuments()
   const conversation = useConversation(sessionId, refreshSessions)
   const [models, setModels] = useState<ModelInfo[] | null>(null)
   const [model, setModel] = useState(() => localStorage.getItem(MODEL_KEY) ?? '')
   const [modelError, setModelError] = useState<string | null>(null)
-  const [scope, setScope] = useState<string[]>([])
   const [citation, setCitation] = useState<Citation | null>(null)
-  const [scopeError, setScopeError] = useState<string | null>(null)
+  const [citedAnswer, setCitedAnswer] = useState('')
+  const [suggestions, setSuggestions] = useState<RecordedQuestion[]>([])
   const pendingSent = useRef(false)
   const endRef = useRef<HTMLDivElement>(null)
   const { send } = conversation
@@ -60,8 +63,12 @@ function ChatPage() {
   }, [model])
 
   useEffect(() => {
-    if (sessionId) api.getScope(sessionId).then(setScope, () => setScope([]))
-  }, [sessionId])
+    if (!isShowcase) return
+    void Promise.all([import('../api/showcase'), import('../showcase/fixtures.json')]).then(
+      ([showcase, fixtures]) =>
+        setSuggestions(showcase.recordedQuestions(fixtures.default as unknown as ShowcaseFixtures)),
+    )
+  }, [])
 
   // A first question typed on the new-chat screen arrives here after the session is created.
   // Sent from a timer so StrictMode's mount, unmount, mount cycle in development cannot
@@ -81,66 +88,30 @@ function ChatPage() {
     endRef.current?.scrollIntoView({ block: 'end' })
   }, [conversation.messages, conversation.draft?.answer])
 
-  const scopeRequest = useRef(0)
-  const changeScope = useCallback(
-    async (ids: string[]) => {
-      setScope(ids)
-      if (!sessionId) return
-      const request = ++scopeRequest.current
-      try {
-        const saved = await api.setScope(sessionId, ids)
-        if (request === scopeRequest.current) setScope(saved) // ignore out-of-order replies
-      } catch (e) {
-        setScopeError((e as Error).message)
-      }
-    },
-    [sessionId],
-  )
-
   async function addPdfs(files: File[]) {
-    const added = await api.uploadDocuments(files)
+    await api.uploadDocuments(files)
     refreshDocuments()
-    await changeScope([...scope, ...added.map((d) => d.id)])
   }
 
   async function handleSend(message: Omit<Outgoing, 'model'>) {
     const outgoing: Outgoing = { ...message, ...(model ? { model } : {}) }
     if (sessionId) return send(sessionId, outgoing)
     const session = await api.createSession()
-    try {
-      if (scope.length) await api.setScope(session.id, scope)
-    } catch (e) {
-      await api.deleteSession(session.id).catch(() => undefined)
-      throw e
-    }
     refreshSessions()
     navigate(`/chat/${session.id}`, { state: { pending: outgoing } })
   }
 
-  // The demo opens on the first chat that was recorded (the list shows newest first).
-  const firstRecorded = sessions.at(-1)
-  if (isShowcase && !sessionId && firstRecorded)
-    return <Navigate to={`/chat/${firstRecorded.id}`} replace />
-
   const { messages, draft, loading, loadError, sendError } = conversation
   const empty = !loading && !loadError && messages.length === 0 && !draft
+  const blocked = chatBlockReason(documents)
+  const asked = new Set(messages.filter((m) => m.role === 'user').map((m) => m.content))
+  const remaining = suggestions.filter((s) => !asked.has(s.content))
 
   return (
     <div className="flex min-h-0 flex-1">
       <div className="flex min-w-0 flex-1 flex-col">
         <div className="flex flex-wrap items-center gap-x-6 gap-y-2 border-b border-rule bg-paper px-4 py-3 md:px-8">
           <ModelPicker models={models} value={model} onChange={setModel} disabled={isShowcase} />
-          <ScopePicker
-            documents={documents}
-            selected={scope}
-            onChange={changeScope}
-            disabled={isShowcase}
-          />
-          {scopeError && (
-            <p role="alert" className="w-full text-sm text-danger">
-              The documents for this chat could not be saved: {scopeError}
-            </p>
-          )}
         </div>
 
         {/* Focusable so keyboard users can scroll a long conversation. */}
@@ -156,7 +127,7 @@ function ChatPage() {
               {loadError}
             </StatePanel>
           )}
-          {empty && <EmptyChat modelError={modelError} hasScope={scope.length > 0} />}
+          {empty && <EmptyChat modelError={modelError} blocked={blocked} />}
           {(messages.length > 0 || draft) && <h1 className="sr-only">Chat</h1>}
           {(messages.length > 0 || draft) && (
             <ol aria-label="Conversation" className="mx-auto max-w-3xl space-y-8 px-4 py-8 md:px-8">
@@ -173,7 +144,10 @@ function ChatPage() {
                       content={m.content}
                       citations={m.citations ?? []}
                       refused={isRefusal(m.content)}
-                      onOpenCitation={setCitation}
+                      onOpenCitation={(c) => {
+                        setCitedAnswer(m.content)
+                        setCitation(c)
+                      }}
                     />
                   )}
                 </li>
@@ -198,9 +172,9 @@ function ChatPage() {
                       />
                     ) : (
                       <p role="status" className="text-ink-soft">
-                        {scope.length && !draft.question.image
-                          ? 'Searching your documents…'
-                          : 'Thinking…'}
+                        {draft.question.image
+                          ? 'Looking at the image…'
+                          : 'Searching your documents…'}
                       </p>
                     )}
                   </li>
@@ -219,9 +193,32 @@ function ChatPage() {
           <div ref={endRef} />
         </div>
 
+        {!blocked && remaining.length > 0 && !draft && (
+          <div className="mx-auto w-full max-w-3xl px-4 pt-3 md:px-8">
+            <h2 className="mb-2 text-sm font-semibold text-ink-soft">Recorded questions</h2>
+            <ul className="flex flex-wrap gap-2">
+              {remaining.map((s) => (
+                <li key={s.content}>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      void handleSend({
+                        content: s.content,
+                        kind: s.kind === 'voice' ? 'voice' : 'text',
+                      })
+                    }
+                    className="rounded-full border border-rule bg-paper px-3 py-1.5 text-left text-sm hover:border-ink-soft"
+                  >
+                    {s.content}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
         <ChatBar
           streaming={Boolean(draft && !draft.done)}
-          disabledReason={isShowcase ? DEMO_ONLY : undefined}
+          disabledReason={blocked ?? (isShowcase ? DEMO_COMPOSER : undefined)}
           onSend={handleSend}
           onStop={conversation.stop}
           onAddPdfs={addPdfs}
@@ -232,6 +229,7 @@ function ChatPage() {
         <SourceDrawer
           key={`${citation.chunk_id}:${citation.n}`}
           citation={citation}
+          answer={citedAnswer}
           onClose={() => setCitation(null)}
         />
       )}
@@ -239,20 +237,21 @@ function ChatPage() {
   )
 }
 
-function EmptyChat({ modelError, hasScope }: { modelError: string | null; hasScope: boolean }) {
+function EmptyChat({ modelError, blocked }: { modelError: string | null; blocked: string | null }) {
   return (
     <div className="mx-auto max-w-xl px-6 py-16">
-      <h1 className="text-xl font-semibold">Ask about your documents</h1>
+      <h1 className="text-xl font-semibold">Chat with your documents</h1>
       <p className="mt-3 leading-7 text-ink-soft">
-        Answers come from models running on this computer. When documents are added to the chat,
-        every answer cites the page it came from, and says so when the documents do not contain the
-        answer.
+        Ask a question by typing or speaking. Every answer cites the page it came from; click a
+        citation to see the passage. If your documents don&apos;t say, it tells you instead of
+        guessing. Everything runs on this computer.
       </p>
-      <p className="mt-3 leading-7 text-ink-soft">
-        {hasScope
-          ? 'This chat will answer only from the documents above.'
-          : 'Add documents above or attach a PDF below. With no documents, it is a normal chat.'}
-      </p>
+      {blocked && (
+        <p className="mt-6 rounded-lg border border-rule bg-paper px-4 py-3">
+          <strong className="font-semibold">Not ready yet. </strong>
+          {blocked}
+        </p>
+      )}
       {modelError && (
         <p
           role="alert"

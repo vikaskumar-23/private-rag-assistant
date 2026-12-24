@@ -5,6 +5,7 @@ import type {
   Message,
   ModelInfo,
   PageText,
+  ProcessProgress,
   Results,
   SendMessageInput,
   Session,
@@ -26,6 +27,9 @@ export interface ApiClient {
   listDocuments(): Promise<DocumentInfo[]>
   uploadDocuments(files: File[]): Promise<DocumentInfo[]>
   deleteDocument(id: string): Promise<void>
+  processDocuments(): Promise<ProcessProgress>
+  processProgress(): Promise<ProcessProgress>
+  documentFileUrl(id: string): string
   getPage(documentId: string, page: number): Promise<PageText>
   attachmentUrl(attachmentPath: string): string
   getResults(): Promise<Results>

@@ -1,11 +1,16 @@
 import { Menu, X } from 'lucide-react'
 import { useState } from 'react'
-import { Outlet, useLocation } from 'react-router'
+import { NavLink, Outlet, useLocation } from 'react-router'
 import { isShowcase } from '../api'
+import { DocumentsProvider } from '../hooks/useDocuments'
 import { SessionsProvider } from '../hooks/useSessions'
 import { Logo } from './Logo'
 import { ShowcaseBanner } from './ShowcaseBanner'
 import { Sidebar } from './Sidebar'
+import { ThemeToggle } from './ThemeToggle'
+
+const tabClass = ({ isActive }: { isActive: boolean }) =>
+  `rounded-md px-3 py-2 ${isActive ? 'bg-mist font-semibold text-ink' : 'text-ink-soft hover:bg-mist hover:text-ink'}`
 
 export function AppShell() {
   const [menuOpen, setMenuOpen] = useState(false)
@@ -15,42 +20,60 @@ export function AppShell() {
     setLastPath(pathname)
     setMenuOpen(false)
   }
+  const onChat = !pathname.startsWith('/experiments')
 
   return (
     <SessionsProvider>
-      <div className="flex h-dvh flex-col">
-        <a
-          href="#main"
-          className="sr-only focus:not-sr-only focus:absolute focus:left-2 focus:top-2 focus:z-50 focus:rounded focus:bg-paper focus:px-3 focus:py-2"
-        >
-          Skip to content
-        </a>
-        {isShowcase && <ShowcaseBanner />}
-        <header className="flex items-center gap-3 border-b border-rule bg-paper px-4 py-2 md:hidden">
-          <button
-            type="button"
-            onClick={() => setMenuOpen((open) => !open)}
-            aria-expanded={menuOpen}
-            aria-controls="sidebar"
-            className="rounded p-2 hover:bg-mist"
+      <DocumentsProvider>
+        <div className="flex h-dvh flex-col">
+          <a
+            href="#main"
+            className="sr-only focus:not-sr-only focus:absolute focus:left-2 focus:top-2 focus:z-50 focus:rounded focus:bg-paper focus:px-3 focus:py-2"
           >
-            {menuOpen ? (
-              <X aria-hidden className="size-4.5" />
-            ) : (
-              <Menu aria-hidden className="size-4.5" />
+            Skip to content
+          </a>
+          {isShowcase && <ShowcaseBanner />}
+          <header className="flex items-center gap-2 border-b border-rule bg-paper px-3 py-1.5 md:gap-4 md:px-4">
+            {onChat && (
+              <button
+                type="button"
+                onClick={() => setMenuOpen((open) => !open)}
+                aria-expanded={menuOpen}
+                aria-controls="sidebar"
+                className="grid size-11 place-items-center rounded-lg hover:bg-mist md:hidden"
+              >
+                {menuOpen ? (
+                  <X aria-hidden className="size-4.5" />
+                ) : (
+                  <Menu aria-hidden className="size-4.5" />
+                )}
+                <span className="sr-only">
+                  {menuOpen ? 'Close documents' : 'Documents and chats'}
+                </span>
+              </button>
             )}
-            <span className="sr-only">{menuOpen ? 'Close menu' : 'Open menu'}</span>
-          </button>
-          <Logo className="size-6" />
-          <span className="font-semibold">PrivateRAG</span>
-        </header>
-        <div className="relative flex min-h-0 flex-1">
-          <Sidebar open={menuOpen} />
-          <main id="main" className="flex min-w-0 flex-1 flex-col">
-            <Outlet />
-          </main>
+            <span className="flex items-center gap-2 font-semibold">
+              <Logo className="size-6" />
+              <span className="hidden sm:inline">PrivateRAG</span>
+            </span>
+            <nav aria-label="Sections" className="flex gap-1 md:ml-4">
+              <NavLink to="/" className={() => tabClass({ isActive: onChat })}>
+                Chat
+              </NavLink>
+              <NavLink to="/experiments" className={tabClass}>
+                Experiments
+              </NavLink>
+            </nav>
+            <ThemeToggle className="ml-auto" />
+          </header>
+          <div className="relative flex min-h-0 flex-1">
+            {onChat && <Sidebar open={menuOpen} />}
+            <main id="main" className="flex min-w-0 flex-1 flex-col">
+              <Outlet />
+            </main>
+          </div>
         </div>
-      </div>
+      </DocumentsProvider>
     </SessionsProvider>
   )
 }

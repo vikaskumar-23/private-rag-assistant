@@ -73,6 +73,15 @@
     animation: draw-highlight 700ms cubic-bezier(0.3, 0.7, 0.2, 1) both;
   }
 
+  /* The rest of the cited passage: a lighter wash of the same highlighter. */
+  .highlight-soft {
+    background: var(--color-mark-soft);
+    color: var(--color-ink);
+    border-radius: 0.2em;
+    box-decoration-break: clone;
+    -webkit-box-decoration-break: clone;
+  }
+
   @keyframes draw-highlight {
     from {
       background-size: 0% 100%;

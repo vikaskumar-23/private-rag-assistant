@@ -1,21 +1,16 @@
-import { BarChart3, Files, MessageSquarePlus, Trash2 } from 'lucide-react'
+import { MessageSquarePlus, Trash2 } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { NavLink, useNavigate, useParams } from 'react-router'
 import { api, isShowcase } from '../api'
+import { useDocuments } from '../hooks/useDocuments'
 import { useSessions } from '../hooks/useSessions'
 import { groupByDay } from '../lib/format'
-import { Logo } from './Logo'
-import { ThemeToggle } from './ThemeToggle'
+import { DocumentsPanel } from './DocumentsPanel'
 
-const navClass = ({ isActive }: { isActive: boolean }) =>
-  `flex items-center gap-2.5 rounded-md px-3 py-2 ${
-    isActive
-      ? 'bg-paper font-semibold shadow-[inset_3px_0_0_var(--color-ink)]'
-      : 'hover:bg-paper/70'
-  }`
-
+/** Left panel: your documents first, then the earlier chats, kept quiet. */
 export function Sidebar({ open }: { open: boolean }) {
   const { sessions, error, remove } = useSessions()
+  const docs = useDocuments()
   const { sessionId } = useParams()
   const navigate = useNavigate()
   const [ollamaUp, setOllamaUp] = useState<boolean | null>(null)
@@ -35,43 +30,58 @@ export function Sidebar({ open }: { open: boolean }) {
   }
 
   return (
-    <nav
+    <aside
       id="sidebar"
-      aria-label="Chats and pages"
-      className={`${open ? 'flex' : 'hidden'} absolute inset-0 z-30 flex-col bg-mist md:static md:flex md:w-72 md:shrink-0 md:border-r md:border-rule`}
+      aria-label="Documents and chats"
+      className={`${open ? 'flex' : 'hidden'} absolute inset-0 z-30 flex-col overflow-y-auto bg-paper md:static md:flex md:w-80 md:shrink-0 md:border-r md:border-rule`}
     >
-      <div className="hidden items-center gap-2.5 px-5 pb-3 pt-5 md:flex">
-        <Logo />
-        <span className="text-lg font-semibold">PrivateRAG</span>
-      </div>
+      <DocumentsPanel
+        documents={docs.documents}
+        progress={docs.progress}
+        onProcess={docs.process}
+        onUpload={async (files) => {
+          await api.uploadDocuments(files)
+          docs.refresh()
+        }}
+        onRemove={async (d) => {
+          await api.deleteDocument(d.id)
+          docs.refresh()
+        }}
+        demoReason={isShowcase ? 'Sample documents are already added in this demo.' : undefined}
+      />
+      {docs.error && (
+        <p className="px-4 text-sm text-danger">Documents could not be loaded: {docs.error}</p>
+      )}
 
-      <div className="px-3 pt-3 md:pt-1">
-        <NavLink
-          to="/"
-          end
-          className="flex items-center justify-center gap-2 rounded-lg bg-ink px-3 py-2.5 font-semibold text-paper hover:bg-ink/90"
-        >
-          <MessageSquarePlus aria-hidden className="size-4.5" />
-          New chat
-        </NavLink>
-      </div>
-
-      <div className="mt-4 min-h-0 flex-1 overflow-y-auto px-3">
-        {error && <p className="px-3 text-sm text-danger">Chats could not be loaded: {error}</p>}
+      <section aria-labelledby="chats-heading" className="mt-2 border-t border-rule px-4 py-4">
+        <div className="flex items-center justify-between">
+          <h2 id="chats-heading" className="text-sm font-semibold text-ink-soft">
+            Chats
+          </h2>
+          <NavLink
+            to="/"
+            end
+            className="inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-sm hover:bg-mist"
+          >
+            <MessageSquarePlus aria-hidden className="size-4.5" />
+            New chat
+          </NavLink>
+        </div>
+        {error && <p className="mt-2 text-sm text-danger">Chats could not be loaded: {error}</p>}
         {!error && sessions.length === 0 && (
-          <p className="px-3 text-sm text-ink-soft">Your chats will appear here</p>
+          <p className="mt-2 text-sm text-ink-soft">Earlier chats will appear here</p>
         )}
         {groupByDay(sessions).map((group) => (
-          <section key={group.label} className="mb-4" aria-label={group.label}>
-            <h2 className="px-3 pb-1 text-sm text-ink-soft">{group.label}</h2>
+          <section key={group.label} className="mt-3" aria-label={group.label}>
+            <h3 className="pb-1 text-sm text-ink-soft">{group.label}</h3>
             <ul>
               {group.items.map((s) => (
                 <li key={s.id} className="group relative">
                   <NavLink
                     to={`/chat/${s.id}`}
                     className={({ isActive }) =>
-                      `block truncate rounded-md py-2 pl-3 pr-9 text-base ${
-                        isActive ? 'bg-paper font-semibold' : 'hover:bg-paper/70'
+                      `block truncate rounded-md py-1.5 pl-2 pr-9 text-sm ${
+                        isActive ? 'bg-mist font-semibold' : 'hover:bg-mist'
                       }`
                     }
                   >
@@ -81,7 +91,7 @@ export function Sidebar({ open }: { open: boolean }) {
                     <button
                       type="button"
                       onClick={() => handleDelete(s.id, s.title)}
-                      className="absolute right-1 top-1/2 -translate-y-1/2 rounded p-1.5 text-ink-soft hover:bg-mist hover:text-danger focus-visible:opacity-100 md:opacity-0 md:group-hover:opacity-100"
+                      className="absolute right-1 top-1/2 -translate-y-1/2 rounded p-1.5 text-ink-soft hover:text-danger focus-visible:opacity-100 md:opacity-0 md:group-hover:opacity-100"
                     >
                       <Trash2 aria-hidden className="size-4.5" />
                       <span className="sr-only">Delete chat {s.title}</span>
@@ -92,30 +102,17 @@ export function Sidebar({ open }: { open: boolean }) {
             </ul>
           </section>
         ))}
-      </div>
+      </section>
 
-      <div className="space-y-1 border-t border-rule px-3 py-3">
-        <NavLink to="/documents" className={navClass}>
-          <Files aria-hidden className="size-4.5" />
-          Documents
-        </NavLink>
-        <NavLink to="/results" className={navClass}>
-          <BarChart3 aria-hidden className="size-4.5" />
-          Results
-        </NavLink>
-        <div className="flex justify-end">
-          <ThemeToggle />
-        </div>
-        {!isShowcase && ollamaUp !== null && (
-          <p className="flex items-center gap-2 px-3 pt-2 text-sm text-ink-soft">
-            <span
-              aria-hidden
-              className={`size-2 rounded-full ${ollamaUp ? 'bg-ink' : 'bg-danger'}`}
-            />
-            {ollamaUp ? 'Models running on this machine' : 'Ollama is not running'}
-          </p>
-        )}
-      </div>
-    </nav>
+      {!isShowcase && ollamaUp !== null && (
+        <p className="mt-auto flex items-center gap-2 border-t border-rule px-4 py-3 text-sm text-ink-soft">
+          <span
+            aria-hidden
+            className={`size-2 rounded-full ${ollamaUp ? 'bg-ink' : 'bg-danger'}`}
+          />
+          {ollamaUp ? 'Models running on this computer' : 'Ollama is not running'}
+        </p>
+      )}
+    </aside>
   )
 }
