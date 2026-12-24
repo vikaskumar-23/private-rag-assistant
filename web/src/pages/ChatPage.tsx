@@ -117,8 +117,10 @@ function ChatPage() {
     navigate(`/chat/${session.id}`, { state: { pending: outgoing } })
   }
 
-  if (isShowcase && !sessionId && sessions[0])
-    return <Navigate to={`/chat/${sessions[0].id}`} replace />
+  // The demo opens on the first chat that was recorded (the list shows newest first).
+  const firstRecorded = sessions.at(-1)
+  if (isShowcase && !sessionId && firstRecorded)
+    return <Navigate to={`/chat/${firstRecorded.id}`} replace />
 
   const { messages, draft, loading, loadError, sendError } = conversation
   const empty = !loading && !loadError && messages.length === 0 && !draft
