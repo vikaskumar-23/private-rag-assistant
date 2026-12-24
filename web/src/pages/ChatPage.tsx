@@ -244,9 +244,17 @@ function EmptyChat({ modelError, blocked }: { modelError: string | null; blocked
       <p className="mt-3 leading-7 text-ink-soft">
         Ask a question by typing or speaking. Every answer cites the page it came from; click a
         citation to see the passage. If your documents don&apos;t say, it tells you instead of
-        guessing. Everything runs on this computer.
+        guessing.{isShowcase ? '' : ' Everything runs on this computer.'}
       </p>
-      {blocked && (
+      {isShowcase && (
+        <p className="mt-3 leading-7">
+          This is a recording with three sample documents. Press{' '}
+          <strong className="font-semibold">Process documents</strong> in the documents panel (on a
+          phone, behind the menu button), then pick one of the recorded questions. The real app runs
+          on your own computer.
+        </p>
+      )}
+      {blocked && !isShowcase && (
         <p className="mt-6 rounded-lg border border-rule bg-paper px-4 py-3">
           <strong className="font-semibold">Not ready yet. </strong>
           {blocked}
