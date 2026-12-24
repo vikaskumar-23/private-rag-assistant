@@ -25,9 +25,20 @@ def test_nomic_task_prefixes_are_applied() -> None:
     assert ollama.inputs == [["search_document: doc"], ["search_query: q"], ["clustering: s"]]
 
 
+def test_mxbai_prefixes_queries_only() -> None:
+    ollama = RecordingOllama()
+    embedder = Embedder(ollama, "mxbai-embed-large")
+    embedder.embed_documents(["doc"])
+    embedder.embed_query("q")
+    assert ollama.inputs == [
+        ["doc"],
+        ["Represent this sentence for searching relevant passages: q"],
+    ]
+
+
 def test_other_models_get_no_prefix() -> None:
     ollama = RecordingOllama()
-    Embedder(ollama, "mxbai-embed-large").embed_documents(["doc"])
+    Embedder(ollama, "all-minilm").embed_documents(["doc"])
     assert ollama.inputs == [["doc"]]
 
 
