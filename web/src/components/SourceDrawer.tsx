@@ -71,7 +71,12 @@ export function SourceDrawer({ citation, answer = '', onClose }: Props) {
         </button>
       </div>
 
-      <div className="min-h-0 flex-1 overflow-y-auto p-5">
+      <div
+        className="min-h-0 flex-1 overflow-y-auto p-5"
+        tabIndex={0}
+        role="region"
+        aria-label="Page text"
+      >
         <article className="mx-auto max-w-prose rounded-sm bg-paper px-6 py-7 shadow-[0_1px_2px_rgba(24,33,47,0.12),0_0_0_1px_rgba(24,33,47,0.06)]">
           {!page && !error && (
             <p role="status" className="flex items-center gap-2 text-ink-soft">
