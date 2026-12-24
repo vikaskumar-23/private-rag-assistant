@@ -70,7 +70,13 @@ const reportFiles = import.meta.glob<unknown>('../../../api/reports/*.json', { i
 
 /** The committed evaluation reports, bundled at build time. */
 export async function loadBundledResults(): Promise<Results> {
-  const results: Results = { retrieval: null, threshold: null, answers: null, benchmark: null }
+  const results: Results = {
+    retrieval: null,
+    threshold: null,
+    answers: null,
+    benchmark: null,
+    latency: null,
+  }
   for (const [path, load] of Object.entries(reportFiles)) {
     const name = path.split('/').pop()!.replace('.json', '') as keyof Results
     if (name in results) Object.assign(results, { [name]: await load() })

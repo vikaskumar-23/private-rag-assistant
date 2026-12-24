@@ -1,4 +1,4 @@
-import type { AnswersReport } from '../../api'
+import type { AnswersReport, LatencyReport, Percentiles } from '../../api'
 import { percent, shortDateTime } from '../../lib/format'
 import { Card, NotMeasured } from './Card'
 
@@ -12,7 +12,16 @@ function Figure({ value, label, detail }: { value: string; label: string; detail
   )
 }
 
-export function AnswersCard({ report }: { report: AnswersReport | null }) {
+const seconds = (p: Percentiles) =>
+  `${(p.p50 / 1000).toFixed(1)} s / ${(p.p95 / 1000).toFixed(1)} s`
+
+export function AnswersCard({
+  report,
+  latency = null,
+}: {
+  report: AnswersReport | null
+  latency?: LatencyReport | null
+}) {
   if (!report) {
     return (
       <Card
@@ -64,11 +73,19 @@ export function AnswersCard({ report }: { report: AnswersReport | null }) {
               : 'needs 30 answers labelled by a person'
           }
         />
-        <Figure
-          value={`${(report.latency_ms.p50 / 1000).toFixed(1)} s / ${(report.latency_ms.p95 / 1000).toFixed(1)} s`}
-          label="Time to full answer"
-          detail="median and 95th percentile, including retrieval"
-        />
+        {latency ? (
+          <Figure
+            value={seconds(latency.total_ms)}
+            label="Time to full answer"
+            detail={`median and 95th percentile ${latency.device === 'gpu' ? 'on the GPU' : 'on the CPU'}, including retrieval and rerank (first word after ${(latency.first_token_ms.p50 / 1000).toFixed(1)} s)${report.device === 'cpu' ? `; CPU only: ${seconds(report.latency_ms)}` : ''}`}
+          />
+        ) : (
+          <Figure
+            value={seconds(report.latency_ms)}
+            label="Time to full answer"
+            detail={`median and 95th percentile${report.device === 'cpu' ? ', CPU only' : ''}, including retrieval`}
+          />
+        )}
       </dl>
       <p className="mt-6 text-sm text-ink-soft">
         Last run {shortDateTime(report.generated_at)}

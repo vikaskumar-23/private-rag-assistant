@@ -13,3 +13,4 @@ def test_results_serves_available_reports_and_nulls_for_missing(client: TestClie
 
     assert body["retrieval"] == {"default_setup": 4}
     assert body["answers"] is None and body["benchmark"] is None and body["threshold"] is None
+    assert body["latency"] is None

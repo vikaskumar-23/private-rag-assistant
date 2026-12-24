@@ -147,8 +147,11 @@ def gpu_state() -> dict[str, float | None]:
         return dict.fromkeys(GPU_FIELDS)
 
 
-def wait_for_cool_gpu(max_c: float = 70.0, timeout_s: float = 900.0) -> float | None:
-    """Wait (models unloaded) until the GPU is below max_c, so each timed block starts equal."""
+def wait_for_cool_gpu(max_c: float = 80.0, timeout_s: float = 900.0) -> float | None:
+    """Wait (models unloaded) until the GPU is below max_c, so each timed block starts equal.
+
+    80 C is about where this laptop idles; under load it throttles at about 87 C.
+    """
     deadline = time.monotonic() + timeout_s
     while (temp := gpu_state()["gpu_temperature_c"]) is not None and temp > max_c:
         if time.monotonic() > deadline:

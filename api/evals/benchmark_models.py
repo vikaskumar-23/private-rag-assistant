@@ -6,7 +6,7 @@ Each finished model is checkpointed under data/eval/, so after an interruption `
 continues where it stopped. Judge verdicts are cached by content (judge, question, answer text and
 retrieval settings) and kept between runs: re-timing the models re-judges only answers that changed.
 
-Per model: wait until the GPU has cooled below 70 C (a hot laptop GPU throttles), one warm-up
+Per model: wait until the GPU has cooled below 80 C (a hot laptop GPU throttles), one warm-up
 request, then `runs` passes over the prompts. Tokens/s is Ollama's own
 eval_count / eval_duration; time to first token is measured in this client while streaming;
 GPU memory comes from /api/ps. Quality is the judge's verdict on the first pass's answers.
