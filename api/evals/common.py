@@ -95,7 +95,7 @@ def run_metadata() -> dict[str, Any]:
 
 def machine_load() -> dict[str, Any]:
     """CPU and GPU use right now, recorded next to every timing (call it before loading models)."""
-    load: dict[str, Any] = {"cpu_percent": None, "gpu_percent": None, "gpu_memory_used_mib": None}
+    load: dict[str, Any] = {"cpu_percent": None}
     try:
         if platform.system() == "Windows":
             out = subprocess.run(
@@ -116,11 +116,25 @@ def machine_load() -> dict[str, Any]:
             load["cpu_percent"] = round(os.getloadavg()[0] / (os.cpu_count() or 1) * 100, 1)
     except (OSError, subprocess.SubprocessError, ValueError):
         pass
+    load.update(gpu_state())
+    return load
+
+
+GPU_FIELDS = {
+    "gpu_percent": "utilization.gpu",
+    "gpu_memory_used_mib": "memory.used",
+    "gpu_temperature_c": "temperature.gpu",
+    "gpu_sm_clock_mhz": "clocks.sm",
+}
+
+
+def gpu_state() -> dict[str, float | None]:
+    """GPU use, temperature and clock: a hot laptop GPU throttles its clock and halves tokens/s."""
     try:
         out = subprocess.run(
             [
                 "nvidia-smi",
-                "--query-gpu=utilization.gpu,memory.used",
+                f"--query-gpu={','.join(GPU_FIELDS.values())}",
                 "--format=csv,noheader,nounits",
             ],
             capture_output=True,
@@ -128,11 +142,20 @@ def machine_load() -> dict[str, Any]:
             check=True,
             timeout=30,
         ).stdout.splitlines()[0]
-        gpu, memory = (float(v) for v in out.split(","))
-        load.update(gpu_percent=gpu, gpu_memory_used_mib=memory)
+        return dict(zip(GPU_FIELDS, (float(v) for v in out.split(",")), strict=True))
     except (OSError, subprocess.SubprocessError, ValueError, IndexError):
-        pass
-    return load
+        return dict.fromkeys(GPU_FIELDS)
+
+
+def wait_for_cool_gpu(max_c: float = 70.0, timeout_s: float = 900.0) -> float | None:
+    """Wait (models unloaded) until the GPU is below max_c, so each timed block starts equal."""
+    deadline = time.monotonic() + timeout_s
+    while (temp := gpu_state()["gpu_temperature_c"]) is not None and temp > max_c:
+        if time.monotonic() > deadline:
+            break
+        print(f"GPU at {temp:.0f} C, waiting to cool below {max_c:.0f} C", flush=True)
+        time.sleep(15)
+    return temp
 
 
 def write_report(name: str, data: dict[str, Any]) -> Path:

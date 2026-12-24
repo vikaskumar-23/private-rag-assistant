@@ -25,6 +25,7 @@ from evals.common import (
     machine_load,
     ollama_client,
     run_metadata,
+    wait_for_cool_gpu,
     write_report,
 )
 from evals.metrics import percentile
@@ -58,6 +59,7 @@ def main() -> None:
     parser.add_argument("--limit", type=int, help="only the first N questions")
     args = parser.parse_args()
 
+    wait_for_cool_gpu()
     load_before = machine_load()
     client = ollama_client(settings)
     model = settings.eval.answer_model

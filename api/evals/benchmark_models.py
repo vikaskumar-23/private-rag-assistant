@@ -6,7 +6,8 @@ Each finished model is checkpointed under data/eval/, so after an interruption `
 continues where it stopped. Judge verdicts are cached by content (judge, question, answer text and
 retrieval settings) and kept between runs: re-timing the models re-judges only answers that changed.
 
-Per model: one warm-up request, then `runs` passes over the prompts. Tokens/s is Ollama's own
+Per model: wait until the GPU has cooled below 70 C (a hot laptop GPU throttles), one warm-up
+request, then `runs` passes over the prompts. Tokens/s is Ollama's own
 eval_count / eval_duration; time to first token is measured in this client while streaming;
 GPU memory comes from /api/ps. Quality is the judge's verdict on the first pass's answers.
 """
@@ -26,6 +27,7 @@ from evals.common import (
     chat_options,
     eval_embedder,
     generate,
+    gpu_state,
     guard_checkpoint,
     judge_options,
     load_testset,
@@ -35,6 +37,7 @@ from evals.common import (
     read_jsonl,
     run_metadata,
     testset_sha,
+    wait_for_cool_gpu,
     write_report,
 )
 from evals.judge import VERDICT_SCHEMA, build_judge_messages, parse_verdict
@@ -140,6 +143,8 @@ def main() -> None:
             continue
         for loaded in client.ps():
             client.unload(loaded["name"])
+        wait_for_cool_gpu()
+        gpu_before = gpu_state()
         print(f"{tag}: warm-up", flush=True)
         generate(client, tag, prompts[0][2], options)
         ps_entry = next(m for m in client.ps() if m["name"] == tag)
@@ -151,6 +156,7 @@ def main() -> None:
                 if run == 0:
                     answers.setdefault(tag, []).append(result["answer"])
                 print(f"  run {run + 1} prompt {i + 1}: {result['ttft_ms']:.0f} ms", flush=True)
+        gpu_after = gpu_state()
         client.unload(tag)
         info = installed[tag]
         row = {
@@ -162,6 +168,8 @@ def main() -> None:
             "vram_gb": round(ps_entry["size_vram"] / 1e9, 2),
             "gpu_share": round(gpu_share(ps_entry), 3),
             **summarise_runs(runs),
+            "gpu_before": gpu_before,
+            "gpu_after": gpu_after,
         }
         results.append(row)
         append_jsonl(models_path, {"row": row, "answers": answers[tag]})
