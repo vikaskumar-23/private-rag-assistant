@@ -29,11 +29,18 @@ def retrieval_table(report: dict[str, Any]) -> str:
         name = f"{s['id']}. {s['name']}"
         if s["id"] == report["default_setup"]:
             name = f"**{name}** (app default)"
+        n = report["questions"]
+        hits = round(s["hit_at_5"] * n)
         rows.append(
-            f"| {name} | {pct(s['hit_at_1'])} | {pct(s['hit_at_5'])} | {s['mrr']:.3f} "
-            f"| {s['latency_ms_p50']:.0f} ms |"
+            f"| {name} | {pct(s['hit_at_1'])} | {pct(s['hit_at_5'])} ({hits} of {n}) "
+            f"| {s['mrr']:.3f} | {s['latency_ms_p50']:.0f} ms |"
         )
-    return "\n".join(rows)
+    fixed = report["best_fixed_size"]
+    return "\n".join(rows) + (
+        f"\n\nFixed chunks: {fixed['size']} characters with {fixed['overlap']} overlap, "
+        "the best size in the sweep. A gap of one or two questions out of "
+        f"{report['questions']} is within noise."
+    )
 
 
 def reranker_table(report: dict[str, Any], threshold: dict[str, Any] | None) -> str:

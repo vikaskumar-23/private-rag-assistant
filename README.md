@@ -38,10 +38,12 @@ Method and caveats: [docs/evaluation.md](docs/evaluation.md).
 <!-- results:retrieval -->
 | Setup | Hit@1 | Hit@5 | MRR | Median latency |
 |---|---|---|---|---|
-| 1. Fixed chunks + vector | 61.9% | 84.1% | 0.714 | 1 ms |
-| 2. Semantic chunks + vector | 55.6% | 81.0% | 0.671 | 2 ms |
-| 3. Best chunks + hybrid (BM25 + vector, RRF) | 63.5% | 87.3% | 0.745 | 9 ms |
-| **4. Setup 3 + cross-encoder rerank** (app default) | 65.1% | 95.2% | 0.771 | 3994 ms |
+| 1. Fixed chunks + vector | 61.9% | 84.1% (53 of 63) | 0.714 | 1 ms |
+| 2. Semantic chunks + vector | 55.6% | 81.0% (51 of 63) | 0.671 | 2 ms |
+| 3. Best chunks + hybrid (BM25 + vector, RRF) | 63.5% | 87.3% (55 of 63) | 0.745 | 9 ms |
+| **4. Setup 3 + cross-encoder rerank** (app default) | 65.1% | 95.2% (60 of 63) | 0.771 | 3994 ms |
+
+Fixed chunks: 400 characters with 75 overlap, the best size in the sweep. A gap of one or two questions out of 63 is within noise.
 <!-- /results:retrieval -->
 
 ### Answer quality: all 78 questions through the full app pipeline

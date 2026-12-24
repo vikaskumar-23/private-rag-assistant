@@ -30,9 +30,11 @@ def test_retrieval_table_lists_setups_and_marks_the_default() -> None:
             },
         ],
     }
+    report |= {"questions": 10, "best_fixed_size": {"size": 400, "overlap": 75}}
     table = retrieval_table(report)
-    assert "| 1. Fixed + vector | 50.0% | 80.0% | 0.610 | 1 ms |" in table
-    assert "| **2. Hybrid** (app default) | 60.0% | 90.0% | 0.700 | 4 ms |" in table
+    assert "| 1. Fixed + vector | 50.0% | 80.0% (8 of 10) | 0.610 | 1 ms |" in table
+    assert "| **2. Hybrid** (app default) | 60.0% | 90.0% (9 of 10) | 0.700 | 4 ms |" in table
+    assert "Fixed chunks: 400 characters with 75 overlap" in table
 
 
 def test_replace_block_fills_an_empty_block() -> None:
