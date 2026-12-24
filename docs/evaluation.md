@@ -104,6 +104,20 @@ what BM25 matches. Re-ranking pays off on top of hybrid candidates (55 to 60) bu
 question on meaning-search candidates alone (53 to 54), so the keyword half of hybrid search matters.
 All choices are still made on the same questions, so treat these as optimistic too.
 
+### Reworded questions (rule fixed before the run)
+
+Keyword search alone nearly tied the app (59 against 60 of 63). One possible reason is that the test
+questions reuse the documents' own words; that is not established. To test it,
+[`api/evals/testset_reworded.jsonl`](../api/evals/testset_reworded.jsonl) asks the same 63 questions
+the way someone who has not read the document might, avoiding its distinctive terms where the meaning
+allows, with the same answers and gold pages. It was written and committed before any run, and was
+drafted with AI assistance; it has not yet been reviewed by a person.
+
+Reading rule, written before the run: if the app's setup finds the right page for more than 2 of the
+63 reworded questions beyond keyword search alone, hybrid search with re-ranking is justified by the
+reworded questions. If not, keywords alone are as good here, and the choice between the simpler,
+faster setup and the current one goes to a person; the app is not switched automatically.
+
 ### Chunk size (fixed-size chunks, vector search)
 
 <!-- results:sweep -->
