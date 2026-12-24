@@ -126,6 +126,7 @@ def main() -> None:
         "testset_sha": testset_sha(),
     }
 
+    load_before = machine_load()  # before this script builds its index
     client = ollama_client(settings)
     retriever = app_retriever(settings, eval_embedder(settings))
     questions = sorted((q for q in load_testset() if q["gold"]), key=lambda q: q["id"])
@@ -136,7 +137,6 @@ def main() -> None:
     options = chat_options(settings, cfg.benchmark_max_tokens)
     installed = {m.name: m for m in client.list_models()}
 
-    load_before = machine_load()
     results, answers = [], {}
     timed = 0
     for tag in args.models:
