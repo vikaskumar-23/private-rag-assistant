@@ -142,3 +142,42 @@ def test_split_sentences_keeps_closing_brackets_and_quotes() -> None:
         'He said "stop."',
         "Then left.",
     ]
+
+
+def test_recursive_chunks_prefer_paragraphs_then_sentences() -> None:
+    from app.rag.ingest import chunk_recursive
+
+    text = "First paragraph here.\n\nSecond one. It has two sentences.\n\nThird."
+    assert chunk_recursive(text, 36, 0) == [
+        "First paragraph here.",
+        "Second one. It has two sentences.",
+        "Third.",
+    ]
+
+
+def test_recursive_chunks_stay_within_size_and_keep_every_word() -> None:
+    from app.rag.ingest import chunk_recursive
+
+    text = "\n".join(
+        f"Line {i} says something about topic {i}. Another clause {i}." for i in range(30)
+    )
+    chunks = chunk_recursive(text, 120, 20)
+    assert all(len(c) <= 120 for c in chunks)
+    assert set(" ".join(chunks).split()) == set(text.split())
+    # Overlap: consecutive chunks share some words.
+    assert all(set(a.split()) & set(b.split()) for a, b in itertools.pairwise(chunks))
+
+
+def test_recursive_chunks_split_a_long_word_run() -> None:
+    from app.rag.ingest import chunk_recursive
+
+    chunks = chunk_recursive("word " * 100, 50, 0)
+    assert all(len(c) <= 50 for c in chunks) and len(chunks) >= 10
+
+
+def test_make_chunks_recursive() -> None:
+    chunks = make_chunks("doc", ["Para one.\n\nPara two is here.", "Page two."], _cfg("recursive"))
+    assert [(c.page, c.text) for c in chunks] == [
+        (1, "Para one. Para two is here."),
+        (2, "Page two."),
+    ]

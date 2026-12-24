@@ -78,6 +78,41 @@ def chunk_fixed(text: str, size: int, overlap: int) -> list[str]:
     return [c for c in chunks if c]
 
 
+# Coarsest first: paragraphs, lines, sentences, then words.
+_RECURSIVE_SEPARATORS = [r"\n\s*\n", r"\n", r"(?<=[.!?;:])\s+", r"\s+"]
+
+
+def chunk_recursive(
+    text: str, size: int, overlap: int, separators: list[str] = _RECURSIVE_SEPARATORS
+) -> list[str]:
+    """Split at the coarsest boundary that keeps pieces under `size`, then pack pieces together."""
+    if len(_flatten(text)) <= size:
+        return [_flatten(text)] if text.strip() else []
+    sep = next((s for s in separators if re.search(s, text.strip())), None)
+    if sep is None:  # one long run with no boundary at all
+        return chunk_fixed(text, size, overlap)
+    finer = separators[separators.index(sep) + 1 :]
+    pieces: list[str] = []
+    for part in re.split(sep, text.strip()):
+        if len(_flatten(part)) > size:
+            pieces.extend(chunk_recursive(part, size, overlap, finer))
+        elif part.strip():
+            pieces.append(_flatten(part))
+    chunks: list[str] = []
+    current: list[str] = []
+    for piece in pieces:
+        if current and len(" ".join([*current, piece])) > size:
+            chunks.append(" ".join(current))
+            kept: list[str] = []  # trailing pieces carried over as overlap
+            while current and len(" ".join([current[-1], *kept])) <= overlap:
+                kept.insert(0, current.pop())
+            current = kept if len(" ".join([*kept, piece])) <= size else []
+        current.append(piece)
+    if current:
+        chunks.append(" ".join(current))
+    return chunks
+
+
 def split_sentences(text: str) -> list[str]:
     pieces = [p.strip() for p in _SENTENCE_END.split(_flatten(text)) if p.strip()]
     sentences: list[str] = []
@@ -140,6 +175,8 @@ def make_chunks(
 ) -> list[ChunkRecord]:
     if cfg.strategy == "fixed":
         per_page = [chunk_fixed(text, cfg.size, cfg.overlap) for text in pages]
+    elif cfg.strategy == "recursive":
+        per_page = [chunk_recursive(text, cfg.size, cfg.overlap) for text in pages]
     else:
         if embed_sentences is None:
             raise ValueError("semantic chunking needs a sentence embedding function")

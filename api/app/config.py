@@ -25,7 +25,7 @@ class OllamaSettings(_Section):
 
 
 class ChunkingSettings(_Section):
-    strategy: Literal["fixed", "semantic"]
+    strategy: Literal["fixed", "semantic", "recursive"]
     size: int
     overlap: int
     breakpoint_percentile: float
@@ -34,7 +34,7 @@ class ChunkingSettings(_Section):
 
 
 class RetrievalSettings(_Section):
-    mode: Literal["vector", "hybrid"]
+    mode: Literal["vector", "hybrid", "keyword"]
     k_vector: int
     k_bm25: int
     rrf_k: int
@@ -72,7 +72,7 @@ class SetupSettings(_Section):
     id: int
     name: str
     chunking: Literal["fixed", "semantic", "best"]
-    mode: Literal["vector", "hybrid"]
+    mode: Literal["vector", "hybrid", "keyword"]
     rerank: bool
 
 
