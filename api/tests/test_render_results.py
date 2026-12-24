@@ -60,3 +60,105 @@ def test_answers_table_says_when_the_judge_is_not_validated() -> None:
     table = answers_table(report)
     assert "not yet validated" in table
     assert "same model family" in table
+    assert "CPU only" not in table
+    assert "CPU only" in answers_table({**report, "device": "cpu"})
+
+
+def test_latency_table_lists_each_stage_and_the_machine_state() -> None:
+    from evals.render_results import latency_table
+
+    p = {"p50": 1000, "p95": 2000}
+    report = {
+        "device": "gpu",
+        "gpu": "RTX 3060 Laptop GPU (6144 MiB)",
+        "model": "qwen3.5:4b-q4_K_M",
+        "reranker": "BAAI/bge-reranker-base",
+        "questions": 78,
+        "reached_model": 66,
+        "max_tokens": 768,
+        "retrieve_ms": p,
+        "rerank_ms": p,
+        "first_token_ms": p,
+        "generation_ms": p,
+        "total_ms": {"p50": 7100, "p95": 10400},
+        "load_before": {"cpu_percent": 15.0, "gpu_temperature_c": 79.0},
+    }
+    table = latency_table(report)
+    assert "| Full answer | 7.1 s | 10.4 s |" in table
+    assert "66 of 78" in table
+    assert "15% CPU" in table and "79 C" in table
+
+
+def test_benchmark_table_states_the_gpu_temperatures() -> None:
+    from evals.render_results import benchmark_table
+
+    model = {
+        "tag": "m:q4",
+        "tokens_per_s": 20.0,
+        "ttft_ms_p50": 100,
+        "ttft_ms_p95": 300,
+        "vram_gb": 3.1,
+        "gpu_share": 1.0,
+        "faithfulness": 0.9,
+        "correctness": 0.8,
+    }
+    report = {"gpu": "GPU", "prompts": 30, "runs": 3, "max_tokens": 256}
+    hot = {
+        **model,
+        "gpu_before": {"gpu_temperature_c": 79.3},
+        "gpu_after": {"gpu_temperature_c": 92.6},
+    }
+    assert "79-79 C before" in benchmark_table({**report, "models": [hot]})
+    assert "C before" not in benchmark_table({**report, "models": [model]})
+
+
+def test_benchmark_table_puts_burst_next_to_sustained_speed() -> None:
+    from evals.render_results import benchmark_table
+
+    model = {
+        "tag": "m:q4",
+        "tokens_per_s": 20.0,
+        "ttft_ms_p50": 100,
+        "ttft_ms_p95": 300,
+        "vram_gb": 3.1,
+        "gpu_share": 1.0,
+        "faithfulness": 0.9,
+        "correctness": 0.8,
+    }
+    report = {"gpu": "GPU", "prompts": 30, "runs": 3, "max_tokens": 256, "models": [model]}
+    burst = {
+        "prompts": 5,
+        "models": [
+            {
+                "tag": "m:q4",
+                "tokens_per_s": 61.0,
+                "gpu_before": {"gpu_temperature_c": 79.0, "gpu_sm_clock_mhz": 210.0},
+                "gpu_after": {"gpu_temperature_c": 88.0, "gpu_sm_clock_mhz": 900.0},
+            }
+        ],
+    }
+    table = benchmark_table(report, burst)
+    assert "| `m:q4` | 61.0 | 20.0 |" in table
+    assert "Cool start" in table and "Sustained" in table
+    assert "this laptop" in table
+
+
+def test_latency_table_survives_a_run_where_nothing_reached_the_model() -> None:
+    from evals.render_results import latency_table
+
+    p = {"p50": 1000, "p95": 2000}
+    report = {
+        "device": "gpu",
+        "gpu": "GPU",
+        "model": "m",
+        "reranker": "r",
+        "questions": 3,
+        "reached_model": 0,
+        "max_tokens": 768,
+        "retrieve_ms": p,
+        "rerank_ms": p,
+        "first_token_ms": {},
+        "generation_ms": {},
+        "total_ms": {},
+    }
+    assert "| Full answer | n/a | n/a |" in latency_table(report)

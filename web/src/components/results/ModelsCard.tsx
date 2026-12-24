@@ -9,11 +9,11 @@ import {
   YAxis,
   ZAxis,
 } from 'recharts'
-import type { BenchmarkModel, BenchmarkReport } from '../../api'
+import type { BenchmarkModel, BenchmarkReport, BurstReport } from '../../api'
 import { percent } from '../../lib/format'
 import { Card, NotMeasured } from './Card'
 
-const INK = '#18212f'
+const INK = 'var(--color-ink)'
 const MARK = '#ffe45c'
 
 const label = (m: BenchmarkModel) => `${m.family} ${m.quantization.replace('_K_M', '')}`
@@ -29,16 +29,18 @@ interface DotProps {
 function Dot({ cx = 0, cy = 0, size = 64, payload }: DotProps) {
   const r = Math.sqrt(size / Math.PI)
   const q8 = payload?.quantization.toUpperCase().startsWith('Q8')
-  const fill = payload?.chosen ? MARK : q8 ? '#ffffff' : INK
+  const fill = payload?.chosen ? MARK : q8 ? 'var(--color-paper)' : INK
   return <circle cx={cx} cy={cy} r={r} fill={fill} stroke={INK} strokeWidth={2} />
 }
 
 export function ModelsCard({
   report,
   chosen,
+  burst = null,
 }: {
   report: BenchmarkReport | null
   chosen: string | null
+  burst?: BurstReport | null
 }) {
   if (!report) {
     return (
@@ -50,6 +52,7 @@ export function ModelsCard({
       </Card>
     )
   }
+  const cool = new Map(burst?.models.map((m) => [m.tag, m.tokens_per_s]))
   const data = report.models.map((m) => ({
     ...m,
     chosen: m.tag === chosen,
@@ -58,7 +61,7 @@ export function ModelsCard({
   return (
     <Card
       title="Models"
-      summary={`${report.models.length} model builds on ${report.gpu}: generation speed against the share of ${report.prompts} test questions answered correctly. Circle area is GPU memory used.`}
+      summary={`${report.models.length} model builds on ${report.gpu}: sustained generation speed (all runs back to back) against the share of ${report.prompts} test questions answered correctly. Circle area is GPU memory used. This laptop's GPU throttles at about 90 C, so the speeds describe this laptop, not the models${burst ? `; the cool-start column is the first ${burst.prompts} prompts, starting from the GPU's idle temperature (about ${Math.round(Math.min(...burst.models.flatMap((m) => m.gpu_before.gpu_temperature_c ?? [])))} C)` : ''}.`}
     >
       <figure>
         <div className="h-80" aria-hidden>
@@ -67,17 +70,17 @@ export function ModelsCard({
               accessibilityLayer={false}
               margin={{ top: 16, right: 88, bottom: 24, left: 8 }}
             >
-              <CartesianGrid stroke="#eef0f3" />
+              <CartesianGrid stroke="var(--color-mist)" />
               <XAxis
                 type="number"
                 dataKey="tokens_per_s"
-                name="Tokens per second"
-                tick={{ fill: '#4a5463', fontSize: 12 }}
+                name="Sustained tokens per second"
+                tick={{ fill: 'var(--color-ink-soft)', fontSize: 12 }}
                 label={{
-                  value: 'Tokens per second',
+                  value: 'Sustained tokens per second',
                   position: 'bottom',
                   offset: 4,
-                  fill: '#4a5463',
+                  fill: 'var(--color-ink-soft)',
                   fontSize: 13,
                 }}
               />
@@ -88,7 +91,7 @@ export function ModelsCard({
                 unit="%"
                 domain={[50, 100]}
                 ticks={[50, 60, 70, 80, 90, 100]}
-                tick={{ fill: '#4a5463', fontSize: 12 }}
+                tick={{ fill: 'var(--color-ink-soft)', fontSize: 12 }}
                 width={48}
               />
               <ZAxis
@@ -137,7 +140,12 @@ export function ModelsCard({
         </figcaption>
       </figure>
 
-      <div className="relative mt-6 overflow-x-auto">
+      <div
+        className="relative mt-6 overflow-x-auto"
+        tabIndex={0}
+        role="region"
+        aria-label="Model benchmark table"
+      >
         <table className="w-full text-left text-sm tabular-nums">
           <caption className="sr-only">Model benchmark</caption>
           <thead className="text-ink-soft">
@@ -145,8 +153,13 @@ export function ModelsCard({
               <th scope="col" className="py-1.5 pr-4 font-semibold">
                 Model
               </th>
+              {burst && (
+                <th scope="col" className="py-1.5 pr-4 text-right font-semibold">
+                  Cool start tok/s
+                </th>
+              )}
               <th scope="col" className="py-1.5 pr-4 text-right font-semibold">
-                Tokens/s
+                Sustained tok/s
               </th>
               <th scope="col" className="py-1.5 pr-4 text-right font-semibold">
                 First token (p50 / p95)
@@ -169,12 +182,15 @@ export function ModelsCard({
             {report.models.map((m) => (
               <tr
                 key={m.tag}
-                className={`border-t border-rule ${m.tag === chosen ? 'bg-mark/40' : ''}`}
+                className={`border-t border-rule ${m.tag === chosen ? 'bg-mark-soft' : ''}`}
               >
                 <th scope="row" className="py-1.5 pr-4 font-normal">
                   {m.tag}
                   {m.tag === chosen && <span className="sr-only"> (default)</span>}
                 </th>
+                {burst && (
+                  <td className="py-1.5 pr-4 text-right">{cool.get(m.tag)?.toFixed(1) ?? 'n/a'}</td>
+                )}
                 <td className="py-1.5 pr-4 text-right">{m.tokens_per_s.toFixed(1)}</td>
                 <td className="py-1.5 pr-4 text-right">
                   {Math.round(m.ttft_ms_p50)} / {Math.round(m.ttft_ms_p95)} ms

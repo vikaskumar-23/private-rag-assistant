@@ -27,7 +27,12 @@ calibration needed, k = 60); the fused list reranked by a cross-encoder, either
 
 **Choice.** Hybrid search (BM25 + vector, RRF) reranked by `BAAI/bge-reranker-base`.
 
-**Evidence.** On fixed 400-character chunks, hybrid search raised hit@5 from 84.1% to 87.3% and MRR from 0.714 to 0.745. Reranking with bge-reranker-base raised hit@5 to 95.2% (MRR 0.771); MiniLM reached 88.9% hit@5 with a slightly higher MRR (0.784). The model sees the top five passages, so hit@5 matters most, and bge's scores also give far fewer false refusals (next decision). The cost is latency: median retrieval took 4.1 s with bge versus 0.65 s with MiniLM, measured on a laptop CPU shared with other jobs.
+**Evidence.** On fixed 400-character chunks, hybrid search raised hit@5 from 84.1% to 87.3% and MRR from 0.714 to 0.745. Reranking with bge-reranker-base raised hit@5 to 95.2% (MRR 0.771); MiniLM reached 88.9% hit@5 with a slightly higher MRR (0.784). The model sees the top five passages, so hit@5 matters most, and bge's scores also give far fewer false refusals (next decision). The cost is latency: in the app's own path on a quiet machine (`reports/latency.json`), the bge reranker takes 3.0 s of the 7.3 s median answer on the laptop CPU. (The 4.1 s versus 0.65 s for MiniLM in `reports/retrieval.json` were measured while other jobs loaded the CPU; compare them only with each other.)
+
+**Caveat.** The chunk size, search mode, reranker and refusal threshold were all chosen on the same
+63 questions they are measured on, so these numbers are optimistic. Cross-validating only the pick
+among the four setups (`reports/selection_cv.json`) still gives hit@5 95.2%, because the reranked
+setup wins on every fold; a fresh question set would likely score lower.
 
 The reranker runs on the CPU: a CUDA build of PyTorch would add about 2.5 GB to the install
 and compete with the chat model for the 6 GB of VRAM.
@@ -54,10 +59,12 @@ Llama 3.2 (3B), each at 4-bit (Q4_K_M) and 8-bit (Q8_0).
 
 **Evidence.** From `reports/benchmark.json` (30 prompts x 3 runs, RTX 3060 Laptop GPU): among the 4-bit
 builds it answered the most questions correctly (80.0%, against 73.3% for Llama 3.2 3B and 66.7%
-for Ministral 3 3B), fits entirely on the GPU (3.4 GB) and generates 12.2 tokens/s. Llama 3.2 3B is
-about 1.8x faster (21.8 tokens/s), so it is the choice when speed matters more than accuracy. The
+for Ministral 3 3B), fits entirely on the GPU (3.4 GB) and generates 73.5 tokens/s from the GPU's idle temperature, 16.8
+sustained once the laptop GPU throttles (`reports/burst.json`, `reports/benchmark.json`). Llama 3.2 3B
+is faster (108.3 cool start, 29.8 sustained), so it is the choice when speed matters more than accuracy. The
 8-bit Qwen build was slightly more correct (83.3%) but did not fit in the free VRAM (63% of it on the
-GPU), which raised its median time to first token from 0.26 s to 2.2 s. Caveat: the judge is also a
+GPU), which raised its median time to first token from 0.18 s to 1.7 s. Speeds were re-measured on a
+quiet machine; the ranking did not change, so neither did the choice. Caveat: the judge is also a
 Qwen 3.5 model and may favour Qwen answers; human labels are needed to confirm the ranking.
 
 Model tags pulled from the Ollama library (December 2026): `qwen3.5:4b-q4_K_M`,
@@ -95,7 +102,7 @@ Each step is a few dozen lines of plain Python: page extraction, chunking, an em
 BM25, RRF, a cross-encoder call, a prompt and a regex for citations. Writing them directly
 keeps every step visible and testable with fakes, keeps the dependency tree small, and makes
 the evaluation measure this code rather than a framework's defaults. The cost is writing the
-Ollama client and the retrieval glue by hand: `app/rag/` is about 590 non-blank lines,
+Ollama client and the retrieval glue directly: `app/rag/` is about 590 non-blank lines,
 including both chunkers and the Ollama client.
 
 ## Why SQLite plus ChromaDB rather than one database

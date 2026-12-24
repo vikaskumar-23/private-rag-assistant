@@ -81,7 +81,8 @@ def answers_table(report: dict[str, Any]) -> str:
         f"| {pct(report['correct_refusal'])} |",
         f"| Refused although answerable | {pct(report['false_refusal'])} |",
         f"| Judge agreement with hand labels | {judge} |",
-        f"| Time to full answer, p50 / p95 | {report['latency_ms']['p50'] / 1000:.1f} s "
+        f"| Time to full answer, p50 / p95{' (CPU only)' if report.get('device') == 'cpu' else ''} "
+        f"| {report['latency_ms']['p50'] / 1000:.1f} s "
         f"/ {report['latency_ms']['p95'] / 1000:.1f} s |",
     ]
     family = report["model"].split(":")[0] == report["judge_model"].split(":")[0]
@@ -95,21 +96,83 @@ def answers_table(report: dict[str, Any]) -> str:
     )
 
 
-def benchmark_table(report: dict[str, Any]) -> str:
+def benchmark_table(report: dict[str, Any], burst: dict[str, Any] | None = None) -> str:
+    cool = {m["tag"]: m for m in burst["models"]} if burst else {}
+    speed = "Cool start tok/s | Sustained tok/s" if cool else "Tokens/s"
     rows = [
-        "| Model | Tokens/s | First token p50 / p95 | GPU memory | On GPU | Faithful | Correct |",
-        "|---|---|---|---|---|---|---|",
+        f"| Model | {speed} | First token p50 / p95 | GPU memory | On GPU | Faithful | Correct |",
+        "|---|---|---|---|---|---|---|" + ("---|" if cool else ""),
     ]
     for m in report["models"]:
+        first = (
+            f"{cool[m['tag']]['tokens_per_s']:.1f} | "
+            if m["tag"] in cool
+            else ("n/a | " if cool else "")
+        )
         rows.append(
-            f"| `{m['tag']}` | {m['tokens_per_s']:.1f} | {m['ttft_ms_p50']:.0f} / "
+            f"| `{m['tag']}` | {first}{m['tokens_per_s']:.1f} | {m['ttft_ms_p50']:.0f} / "
             f"{m['ttft_ms_p95']:.0f} ms | {m['vram_gb']:.1f} GB | {pct(m['gpu_share'])} "
             f"| {pct(m['faithfulness'])} | {pct(m['correctness'])} |"
         )
-    return (
-        "\n".join(rows)
-        + f"\n\n{report['gpu']}; {report['prompts']} prompts x {report['runs']} runs after one "
+    caption = (
+        f"{report['gpu']}; {report['prompts']} prompts x {report['runs']} runs after one "
         f"warm-up, up to {report['max_tokens']} new tokens each."
+    )
+    temps = [
+        (m["gpu_before"]["gpu_temperature_c"], m["gpu_after"]["gpu_temperature_c"])
+        for m in report["models"]
+        if m.get("gpu_before") and m.get("gpu_after")
+    ]
+    if temps:
+        before, after = [b for b, _ in temps], [a for _, a in temps]
+        caption += (
+            f" GPU temperature {min(before):.0f}-{max(before):.0f} C before each model and "
+            f"{min(after):.0f}-{max(after):.0f} C after the sustained runs (the laptop GPU "
+            "throttles its clock under sustained load)."
+        )
+    if burst:
+        before = [m["gpu_before"]["gpu_temperature_c"] for m in burst["models"]]
+        clocks = [m["gpu_after"]["gpu_sm_clock_mhz"] for m in burst["models"]]
+        caption += (
+            f" Cool start: the first {burst['prompts']} prompts, starting at "
+            f"{min(before):.0f}-{max(before):.0f} C (the idle temperature; clock "
+            f"{min(clocks):.0f}-{max(clocks):.0f} MHz at the end), about what one question gets "
+            "after a pause. Sustained: all runs back to "
+            "back, what a long session gets. Both describe this laptop, not the models."
+        )
+    return "\n".join(rows) + "\n\n" + caption
+
+
+def latency_table(report: dict[str, Any]) -> str:
+    def s(stage: dict[str, float], key: str) -> str:
+        return f"{stage[key] / 1000:.1f} s" if stage else "n/a"
+
+    stages = [
+        ("Retrieve (embed, BM25, vector search, rerank)", "retrieve_ms"),
+        ("of which rerank (CPU)", "rerank_ms"),
+        ("First word of the answer", "first_token_ms"),
+        ("Generation (streaming the answer)", "generation_ms"),
+        ("Full answer", "total_ms"),
+    ]
+    rows = ["| Stage | p50 | p95 |", "|---|---|---|"]
+    rows += [f"| {label} | {s(report[k], 'p50')} | {s(report[k], 'p95')} |" for label, k in stages]
+    load = report.get("load_before") or {}
+    cpu, temp = load.get("cpu_percent"), load.get("gpu_temperature_c")
+    machine = ", ".join(
+        part
+        for part in (
+            f"{cpu:.0f}% CPU in use" if cpu is not None else "",
+            f"GPU at {temp:.0f} C" if temp is not None else "",
+        )
+        if part
+    )
+    where = f"on the GPU ({report['gpu']})" if report["device"] == "gpu" else "CPU only"
+    return (
+        "\n".join(rows) + f"\n\nThe app's own path, {where}: `{report['model']}`, reranker "
+        f"`{report['reranker']}` on the CPU, up to {report['max_tokens']} new tokens. "
+        f"{report['reached_model']} of {report['questions']} questions reached the model "
+        "(the rest were refused by the threshold, which is faster)."
+        + (f" Before the run: {machine}." if machine else "")
     )
 
 
@@ -120,7 +183,7 @@ def _load(name: str) -> dict[str, Any] | None:
 
 def main() -> None:
     retrieval, threshold = _load("retrieval"), _load("threshold")
-    answers, benchmark = _load("answers"), _load("benchmark")
+    answers, benchmark, latency = _load("answers"), _load("benchmark"), _load("latency")
     blocks: dict[str, str] = {}
     if retrieval:
         blocks |= {
@@ -131,7 +194,9 @@ def main() -> None:
     if answers:
         blocks["answers"] = answers_table(answers)
     if benchmark:
-        blocks["benchmark"] = benchmark_table(benchmark)
+        blocks["benchmark"] = benchmark_table(benchmark, _load("burst"))
+    if latency:
+        blocks["latency"] = latency_table(latency)
     for target in TARGETS:
         if not target.exists():
             continue

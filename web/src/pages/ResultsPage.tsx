@@ -22,6 +22,11 @@ export function ResultsPage() {
           evaluation scripts on a fixed, public test set. Run them again with{' '}
           <code className="rounded bg-mist px-1.5 py-0.5">uv run python -m evals.reproduce</code>.
         </p>
+        <p className="mt-2 max-w-[70ch] text-ink-soft">
+          The 78 questions were drafted with AI assistance from the documents and have not yet been
+          reviewed by a person. Chunking, search mode, reranker and refusal threshold were chosen on
+          the same questions, so these figures are optimistic.
+        </p>
         {!results && !error && <StatePanel kind="loading" title="Loading reports…" />}
         {error && (
           <StatePanel kind="error" title="The reports could not be loaded">
@@ -31,8 +36,12 @@ export function ResultsPage() {
         {results && (
           <div className="mt-8 space-y-8">
             <RetrievalCard report={results.retrieval} threshold={results.threshold} />
-            <ModelsCard report={results.benchmark} chosen={results.answers?.model ?? null} />
-            <AnswersCard report={results.answers} />
+            <ModelsCard
+              report={results.benchmark}
+              chosen={results.answers?.model ?? null}
+              burst={results.burst}
+            />
+            <AnswersCard report={results.answers} latency={results.latency} />
           </div>
         )}
       </div>

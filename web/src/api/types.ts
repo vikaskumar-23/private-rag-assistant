@@ -166,6 +166,7 @@ export interface AnswersReport {
   correct_refusal: number
   false_refusal: number
   latency_ms: { p50: number; p95: number }
+  device?: string
   judge_agreement: { n: number; faithful: number; correct: number; overall: number } | null
 }
 
@@ -194,9 +195,42 @@ export interface BenchmarkReport {
   models: BenchmarkModel[]
 }
 
+export interface Percentiles {
+  p50: number
+  p95: number
+}
+
+export interface LatencyReport {
+  generated_at: string
+  git_commit: string | null
+  device: string
+  gpu: string
+  model: string
+  questions: number
+  reached_model: number
+  retrieve_ms: Percentiles
+  rerank_ms: Percentiles
+  first_token_ms: Percentiles
+  generation_ms: Percentiles
+  total_ms: Percentiles
+}
+
+export interface GpuState {
+  gpu_temperature_c: number | null
+  gpu_sm_clock_mhz: number | null
+}
+
+export interface BurstReport {
+  generated_at: string
+  prompts: number
+  models: { tag: string; tokens_per_s: number; gpu_before: GpuState; gpu_after: GpuState }[]
+}
+
 export interface Results {
   retrieval: RetrievalReport | null
   threshold: ThresholdReport | null
   answers: AnswersReport | null
   benchmark: BenchmarkReport | null
+  latency: LatencyReport | null
+  burst: BurstReport | null
 }

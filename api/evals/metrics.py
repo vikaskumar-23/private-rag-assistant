@@ -76,3 +76,32 @@ def cross_validated_refusal(
         "false_refusal": refused_a / len(a),
         "thresholds": thresholds,
     }
+
+
+def cross_validated_selection(
+    ranks_by_setup: dict[str, dict[str, int | None]], folds: int = 5, seed: int = 0
+) -> dict[str, Any]:
+    """Held-out score of 'pick the best setup': choose by (hit@5, MRR) on k-1 folds, then score
+    the chosen setup on the remaining fold. Picking on the reported questions is optimistic;
+    this estimates by how much."""
+    qids = sorted(next(iter(ranks_by_setup.values())))
+    random.Random(seed).shuffle(qids)
+    held_out: list[int | None] = []
+    chosen = []
+    for fold in range(folds):
+        train = [q for i, q in enumerate(qids) if i % folds != fold]
+        test = [q for i, q in enumerate(qids) if i % folds == fold]
+
+        def score(setup: str, questions: list[str]) -> tuple[float, float]:
+            ranks = [ranks_by_setup[setup][q] for q in questions]
+            return hit_at_k(ranks, 5), mrr(ranks)
+
+        best = max(sorted(ranks_by_setup), key=lambda s: score(s, train))
+        chosen.append(best)
+        held_out += [ranks_by_setup[best][q] for q in test]
+    return {
+        "folds": folds,
+        "hit_at_5": hit_at_k(held_out, 5),
+        "mrr": mrr(held_out),
+        "chosen": chosen,
+    }

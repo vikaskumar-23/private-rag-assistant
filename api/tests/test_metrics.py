@@ -55,3 +55,29 @@ def test_cross_validated_refusal_reports_held_out_rates() -> None:
     result = cross_validated_refusal(answerable, unanswerable, folds=5, seed=0)
     assert result["correct_refusal"] == 1.0 and result["false_refusal"] == 0.0
     assert result["folds"] == 5
+
+
+def test_cross_validated_selection_scores_the_choice_on_held_out_questions() -> None:
+    from evals.metrics import cross_validated_selection
+
+    qids = [f"q{i}" for i in range(10)]
+    ranks = {
+        "good": {q: 1 for q in qids},
+        "bad": {q: None for q in qids},
+    }
+    result = cross_validated_selection(ranks, folds=5, seed=0)
+    assert result["hit_at_5"] == 1.0 and result["mrr"] == 1.0
+    assert result["chosen"] == ["good"] * 5
+
+
+def test_cross_validated_selection_is_lower_when_the_winner_is_luck() -> None:
+    from evals.metrics import cross_validated_selection
+
+    # Each setup is perfect on half the questions and useless on the other half.
+    qids = [f"q{i}" for i in range(20)]
+    ranks = {
+        "a": {q: (1 if i < 10 else None) for i, q in enumerate(qids)},
+        "b": {q: (None if i < 10 else 1) for i, q in enumerate(qids)},
+    }
+    result = cross_validated_selection(ranks, folds=5, seed=0)
+    assert result["hit_at_5"] <= 0.5

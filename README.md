@@ -4,8 +4,8 @@ Ask questions about your own PDFs, images and voice notes. Every answer comes fr
 running on your machine, cites the page it came from, and says so when your documents don't
 contain the answer. Nothing is sent to the internet: the app only talks to Ollama on `localhost`.
 
-The system's accuracy is measured rather than assumed: a hand-written test set over 310 pages
-of public documents, four retrieval setups compared on it, local models benchmarked on the same
+The system's accuracy is measured rather than assumed: a 78-question test set over 310 pages
+of public documents (drafted with AI assistance from the documents; not yet reviewed by a person), four retrieval setups compared on it, local models benchmarked on the same
 6 GB laptop GPU, and a CI job that fails when retrieval quality drops.
 
 **Live showcase:** [privaterag-showcase.vercel.app](https://privaterag-showcase.vercel.app) (a recorded demo; the app itself runs offline on your machine)
@@ -47,7 +47,8 @@ Method and caveats: [docs/evaluation.md](docs/evaluation.md).
 ### Answer quality: all 78 questions through the full app pipeline
 
 This run was launched with `PRAG_NUM_GPU=0`, so answers and verdicts ran on the laptop CPU and the
-times are CPU times (the report predates its `device` field; newer runs record it). The
+times are CPU times (the run predates the report's `device` field, which was added afterwards from the
+launch command). The
 judge is the same model family as the answer model and is not yet validated against human labels,
 so read faithfulness and correctness as upper estimates.
 
@@ -59,26 +60,50 @@ so read faithfulness and correctness as upper estimates.
 | Correct refusals (unanswerable, n = 15) | 100.0% |
 | Refused although answerable | 12.7% |
 | Judge agreement with hand labels | not yet validated (needs 30 human labels) |
-| Time to full answer, p50 / p95 | 20.7 s / 29.8 s |
+| Time to full answer, p50 / p95 (CPU only) | 20.7 s / 29.8 s |
 
 Answer model `qwen3.5:4b-q4_K_M`, judge `qwen3.5:4b-q8_0` (same model family as the answer model, so its verdicts may be generous).
 <!-- /results:answers -->
 
+### End-to-end latency on the GPU
+
+Measured by `evals/measure_latency.py`: every test question through the app's own path (retrieve,
+rerank, threshold, then the chat model streaming the answer), after one warm-up question. The
+questions run back to back, so this is the sustained case on a throttled laptop GPU; a single
+question after a pause generates faster. About 3 s of the 7.3 s median is the cross-encoder
+reranker on the CPU: the price of raising hit@5 from 87% to 95%. Running it on the GPU would need a
+CUDA build of PyTorch (about 2.5 GB more) and VRAM that the chat model uses; a smaller reranker is
+faster but gives more false refusals (see [docs/decisions.md](docs/decisions.md)).
+
+<!-- results:latency -->
+| Stage | p50 | p95 |
+|---|---|---|
+| Retrieve (embed, BM25, vector search, rerank) | 3.0 s | 6.1 s |
+| of which rerank (CPU) | 3.0 s | 6.1 s |
+| First word of the answer | 4.6 s | 8.8 s |
+| Generation (streaming the answer) | 4.0 s | 8.8 s |
+| Full answer | 7.3 s | 14.0 s |
+
+The app's own path, on the GPU (NVIDIA GeForce RTX 3060 Laptop GPU (6144 MiB)): `qwen3.5:4b-q4_K_M`, reranker `BAAI/bge-reranker-base` on the CPU, up to 768 new tokens. 66 of 78 questions reached the model (the rest were refused by the threshold, which is faster). Before the run: 10% CPU in use, GPU at 80 C.
+<!-- /results:latency -->
+
 ### Local models on an RTX 3060 Laptop GPU (6 GB)
 
-`qwen3.5:4b-q4_K_M` is the default: the most correct 4-bit build that fits fully on the GPU.
+`qwen3.5:4b-q4_K_M` is the default: the most correct 4-bit build that fits fully on the GPU. From
+the GPU's idle temperature it generates about 74 tokens/s; asked back to back for minutes, the
+laptop GPU throttles and it sustains about 17. Both speeds describe this laptop, not the model.
 
 <!-- results:benchmark -->
-| Model | Tokens/s | First token p50 / p95 | GPU memory | On GPU | Faithful | Correct |
-|---|---|---|---|---|---|---|
-| `qwen3.5:4b-q4_K_M` | 12.2 | 257 / 2253 ms | 3.4 GB | 100.0% | 92.6% | 80.0% |
-| `qwen3.5:4b-q8_0` | 10.0 | 2229 / 2654 ms | 3.7 GB | 63.4% | 96.2% | 83.3% |
-| `ministral-3:3b-instruct-2512-q4_K_M` | 17.1 | 165 / 1240 ms | 3.4 GB | 100.0% | 90.9% | 66.7% |
-| `ministral-3:3b-instruct-2512-q8_0` | 13.7 | 218 / 1647 ms | 3.6 GB | 67.3% | 96.0% | 73.3% |
-| `llama3.2:3b-instruct-q4_K_M` | 21.8 | 140 / 1099 ms | 3.1 GB | 100.0% | 85.2% | 73.3% |
-| `llama3.2:3b-instruct-q8_0` | 13.5 | 202 / 1339 ms | 4.2 GB | 84.9% | 80.8% | 70.0% |
+| Model | Cool start tok/s | Sustained tok/s | First token p50 / p95 | GPU memory | On GPU | Faithful | Correct |
+|---|---|---|---|---|---|---|---|
+| `qwen3.5:4b-q4_K_M` | 73.5 | 16.8 | 180 / 1548 ms | 3.4 GB | 100.0% | 92.6% | 80.0% |
+| `qwen3.5:4b-q8_0` | 26.0 | 12.9 | 1732 / 1972 ms | 3.7 GB | 63.4% | 96.2% | 83.3% |
+| `ministral-3:3b-instruct-2512-q4_K_M` | 98.9 | 23.1 | 106 / 656 ms | 3.4 GB | 100.0% | 90.9% | 66.7% |
+| `ministral-3:3b-instruct-2512-q8_0` | 35.5 | 18.5 | 139 / 1089 ms | 3.6 GB | 67.3% | 96.0% | 73.3% |
+| `llama3.2:3b-instruct-q4_K_M` | 108.3 | 29.8 | 105 / 341 ms | 3.1 GB | 100.0% | 85.2% | 73.3% |
+| `llama3.2:3b-instruct-q8_0` | 62.1 | 21.5 | 136 / 750 ms | 4.2 GB | 84.9% | 80.8% | 70.0% |
 
-NVIDIA GeForce RTX 3060 Laptop GPU (6144 MiB); 30 prompts x 3 runs after one warm-up, up to 256 new tokens each.
+NVIDIA GeForce RTX 3060 Laptop GPU (6144 MiB); 30 prompts x 3 runs after one warm-up, up to 256 new tokens each. GPU temperature 79-80 C before each model and 91-93 C after the sustained runs (the laptop GPU throttles its clock under sustained load). Cool start: the first 5 prompts, starting at 72-78 C (the idle temperature; clock 997-1845 MHz at the end), about what one question gets after a pause. Sustained: all runs back to back, what a long session gets. Both describe this laptop, not the models.
 <!-- /results:benchmark -->
 
 ## Architecture
@@ -138,9 +163,12 @@ Each choice, the alternatives and the evidence are in [docs/decisions.md](docs/d
 ## Limitations
 
 - The test set is small (63 answerable questions; one question is about 1.6 points of hit@5)
-  and was written by one person. Treat differences of a point or two as noise.
-- The refusal threshold is tuned on the same test set; the cross-validated rates in
-  [docs/evaluation.md](docs/evaluation.md) are the honest estimate.
+  and was drafted with AI assistance from the documents; it has not yet been reviewed by a person.
+  Treat differences of a point or two as noise.
+- The chunking, search mode, reranker and refusal threshold were all chosen on the same 63 answerable questions they are reported on, so the final numbers are optimistic.
+  Cross-validating the pick among the four setups gives the same hit@5 (0.952), because the
+  reranked setup wins on every fold; chunk size and reranker were not cross-validated. For the
+  threshold, the cross-validated rates in [docs/evaluation.md](docs/evaluation.md) are the honest estimate.
 - Scanned PDFs without a text layer are indexed with no text (no OCR), and the table shows it.
 - Follow-up questions are retrieved on their own text, so "and during probation?" retrieves
   worse than a self-contained question.
@@ -149,7 +177,9 @@ Each choice, the alternatives and the evidence are in [docs/decisions.md](docs/d
   human labels, so the answer-quality numbers are upper estimates.
 - The model sometimes refuses even when the right passage was retrieved (5 of the 8 false refusals);
   the strict refusal instruction makes a 4B model over-cautious.
-- Latencies were measured on a shared laptop with other jobs running and vary with load.
+- Speeds and latencies describe this laptop: under sustained load its GPU reaches about 90 C and
+  drops to its 210 MHz clock floor, so sustained figures are well below a cool start. Each report
+  records the GPU temperature and clock.
 
 ## Demo video
 

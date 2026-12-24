@@ -2,6 +2,7 @@
 
 import hashlib
 import json
+import os
 import platform
 import subprocess
 import time
@@ -90,6 +91,77 @@ def run_metadata() -> dict[str, Any]:
         "git_commit": commit,
         "machine": {"os": platform.platform(terse=True), "cpu": platform.processor()},
     }
+
+
+def machine_load() -> dict[str, Any]:
+    """CPU and GPU use right now, recorded next to every timing (call it before loading models)."""
+    load: dict[str, Any] = {"cpu_percent": None}
+    try:
+        if platform.system() == "Windows":
+            out = subprocess.run(
+                [
+                    "powershell",
+                    "-NoProfile",
+                    "-Command",
+                    # Sampled for 5 s after PowerShell has started, excluding its own start-up.
+                    "(Get-Counter '\\Processor(_Total)\\% Processor Time' -SampleInterval 1"
+                    " -MaxSamples 5).CounterSamples | Measure-Object CookedValue -Average"
+                    " | ForEach-Object { [math]::Round($_.Average, 1) }",
+                ],
+                capture_output=True,
+                text=True,
+                check=True,
+                timeout=30,
+            ).stdout.strip()
+            load["cpu_percent"] = float(out)
+        else:
+            load["cpu_percent"] = round(os.getloadavg()[0] / (os.cpu_count() or 1) * 100, 1)
+    except (OSError, subprocess.SubprocessError, ValueError):
+        pass
+    load.update(gpu_state())
+    return load
+
+
+GPU_FIELDS = {
+    "gpu_percent": "utilization.gpu",
+    "gpu_memory_used_mib": "memory.used",
+    "gpu_temperature_c": "temperature.gpu",
+    "gpu_sm_clock_mhz": "clocks.sm",
+}
+
+
+def gpu_state() -> dict[str, float | None]:
+    """GPU use, temperature and clock: a hot laptop GPU throttles its clock and halves tokens/s."""
+    try:
+        out = subprocess.run(
+            [
+                "nvidia-smi",
+                f"--query-gpu={','.join(GPU_FIELDS.values())}",
+                "--format=csv,noheader,nounits",
+            ],
+            capture_output=True,
+            text=True,
+            check=True,
+            timeout=30,
+        ).stdout.splitlines()[0]
+        return dict(zip(GPU_FIELDS, (float(v) for v in out.split(",")), strict=True))
+    except (OSError, subprocess.SubprocessError, ValueError, IndexError):
+        return dict.fromkeys(GPU_FIELDS)
+
+
+def wait_for_cool_gpu(max_c: float = 80.0, timeout_s: float = 900.0) -> bool:
+    """Wait (models unloaded) until the GPU is at or below max_c, so timed blocks start equal.
+
+    Returns False if it was still hotter after timeout_s, so the report can say so. Under load
+    this laptop's GPU throttles at about 87 C.
+    """
+    deadline = time.monotonic() + timeout_s
+    while (temp := gpu_state()["gpu_temperature_c"]) is not None and temp > max_c:
+        if time.monotonic() > deadline:
+            break
+        print(f"GPU at {temp:.0f} C, waiting to cool below {max_c:.0f} C", flush=True)
+        time.sleep(15)
+    return temp is None or temp <= max_c
 
 
 def write_report(name: str, data: dict[str, Any]) -> Path:

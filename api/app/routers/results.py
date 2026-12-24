@@ -7,7 +7,7 @@ from app.deps import StateDep
 
 router = APIRouter(prefix="/api")
 
-REPORTS = ("retrieval", "threshold", "answers", "benchmark")
+REPORTS = ("retrieval", "threshold", "answers", "benchmark", "latency", "burst")
 
 
 @router.get("/results")

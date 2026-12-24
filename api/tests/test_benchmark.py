@@ -19,3 +19,15 @@ def test_summarise_runs_uses_ollama_eval_rate_and_client_timings() -> None:
 def test_gpu_share_from_ollama_ps() -> None:
     assert gpu_share({"size": 4_000_000_000, "size_vram": 3_000_000_000}) == 0.75
     assert gpu_share({"size": 0, "size_vram": 0}) == 0.0
+
+
+def test_verdict_key_covers_everything_the_judge_sees() -> None:
+    from evals.benchmark_models import verdict_key
+
+    messages = [{"role": "user", "content": "question, passages, reference, answer"}]
+    base = verdict_key("judge:q8", {"temperature": 0}, messages)
+    assert base == verdict_key("judge:q8", {"temperature": 0}, [dict(m) for m in messages])
+    changed = [{"role": "user", "content": "question, other passages, reference, answer"}]
+    assert base != verdict_key("judge:q8", {"temperature": 0}, changed)
+    assert base != verdict_key("other-judge", {"temperature": 0}, messages)
+    assert base != verdict_key("judge:q8", {"temperature": 0.7}, messages)

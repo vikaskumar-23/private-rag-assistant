@@ -1,15 +1,31 @@
 {
-  "generated_at": "2026-12-23T22:33:23+00:00",
-  "git_commit": "23aef2b",
+  "generated_at": "2026-12-24T07:53:16+00:00",
+  "git_commit": "363208b",
   "machine": {
     "os": "Windows-11",
     "cpu": "Intel64 Family 6 Model 154 Stepping 3, GenuineIntel"
   },
+  "started_commit": "363208b",
   "gpu": "NVIDIA GeForce RTX 3060 Laptop GPU (6144 MiB)",
   "prompts": 30,
   "runs": 3,
   "max_tokens": 256,
   "judge_model": "qwen3.5:4b-q8_0",
+  "verdicts_reused": 153,
+  "load_before": {
+    "cpu_percent": 46.1,
+    "gpu_percent": 0.0,
+    "gpu_memory_used_mib": 1291.0,
+    "gpu_temperature_c": 85.06,
+    "gpu_sm_clock_mhz": 210.0
+  },
+  "load_after": {
+    "cpu_percent": 9.8,
+    "gpu_percent": 0.0,
+    "gpu_memory_used_mib": 1213.0,
+    "gpu_temperature_c": 90.22,
+    "gpu_sm_clock_mhz": 210.0
+  },
   "models": [
     {
       "tag": "qwen3.5:4b-q4_K_M",
@@ -19,10 +35,22 @@
       "size_gb": 3.32,
       "vram_gb": 3.35,
       "gpu_share": 1.0,
-      "tokens_per_s": 12.22,
-      "ttft_ms_p50": 256.9,
-      "ttft_ms_p95": 2252.9,
-      "total_ms_p50": 5141.3,
+      "tokens_per_s": 16.81,
+      "ttft_ms_p50": 180.4,
+      "ttft_ms_p95": 1548.5,
+      "total_ms_p50": 2896.5,
+      "gpu_before": {
+        "gpu_percent": 0.0,
+        "gpu_memory_used_mib": 1304.0,
+        "gpu_temperature_c": 79.31,
+        "gpu_sm_clock_mhz": 210.0
+      },
+      "gpu_after": {
+        "gpu_percent": 98.0,
+        "gpu_memory_used_mib": 5361.0,
+        "gpu_temperature_c": 91.81,
+        "gpu_sm_clock_mhz": 210.0
+      },
       "faithfulness": 0.9259,
       "correctness": 0.8
     },
@@ -34,10 +62,22 @@
       "size_gb": 5.16,
       "vram_gb": 3.73,
       "gpu_share": 0.634,
-      "tokens_per_s": 9.96,
-      "ttft_ms_p50": 2228.9,
-      "ttft_ms_p95": 2654.2,
-      "total_ms_p50": 7142.0,
+      "tokens_per_s": 12.89,
+      "ttft_ms_p50": 1731.8,
+      "ttft_ms_p95": 1972.3,
+      "total_ms_p50": 4926.1,
+      "gpu_before": {
+        "gpu_percent": 0.0,
+        "gpu_memory_used_mib": 1335.0,
+        "gpu_temperature_c": 79.75,
+        "gpu_sm_clock_mhz": 210.0
+      },
+      "gpu_after": {
+        "gpu_percent": 56.0,
+        "gpu_memory_used_mib": 5595.0,
+        "gpu_temperature_c": 91.97,
+        "gpu_sm_clock_mhz": 210.0
+      },
       "faithfulness": 0.9615,
       "correctness": 0.8333
     },
@@ -49,10 +89,22 @@
       "size_gb": 2.95,
       "vram_gb": 3.36,
       "gpu_share": 1.0,
-      "tokens_per_s": 17.1,
-      "ttft_ms_p50": 164.7,
-      "ttft_ms_p95": 1240.0,
-      "total_ms_p50": 2227.0,
+      "tokens_per_s": 23.13,
+      "ttft_ms_p50": 106.2,
+      "ttft_ms_p95": 656.5,
+      "total_ms_p50": 1168.3,
+      "gpu_before": {
+        "gpu_percent": 0.0,
+        "gpu_memory_used_mib": 1271.0,
+        "gpu_temperature_c": 79.59,
+        "gpu_sm_clock_mhz": 210.0
+      },
+      "gpu_after": {
+        "gpu_percent": 97.0,
+        "gpu_memory_used_mib": 5362.0,
+        "gpu_temperature_c": 90.81,
+        "gpu_sm_clock_mhz": 210.0
+      },
       "faithfulness": 0.9091,
       "correctness": 0.6667
     },
@@ -64,10 +116,22 @@
       "size_gb": 4.47,
       "vram_gb": 3.63,
       "gpu_share": 0.673,
-      "tokens_per_s": 13.7,
-      "ttft_ms_p50": 218.2,
-      "ttft_ms_p95": 1646.9,
-      "total_ms_p50": 2919.0,
+      "tokens_per_s": 18.54,
+      "ttft_ms_p50": 139.0,
+      "ttft_ms_p95": 1089.1,
+      "total_ms_p50": 1690.7,
+      "gpu_before": {
+        "gpu_percent": 3.0,
+        "gpu_memory_used_mib": 1276.0,
+        "gpu_temperature_c": 79.28,
+        "gpu_sm_clock_mhz": 210.0
+      },
+      "gpu_after": {
+        "gpu_percent": 53.0,
+        "gpu_memory_used_mib": 5550.0,
+        "gpu_temperature_c": 91.59,
+        "gpu_sm_clock_mhz": 210.0
+      },
       "faithfulness": 0.96,
       "correctness": 0.7333
     },
@@ -79,10 +143,22 @@
       "size_gb": 2.02,
       "vram_gb": 3.11,
       "gpu_share": 1.0,
-      "tokens_per_s": 21.75,
-      "ttft_ms_p50": 140.0,
-      "ttft_ms_p95": 1099.0,
-      "total_ms_p50": 1585.3,
+      "tokens_per_s": 29.83,
+      "ttft_ms_p50": 104.7,
+      "ttft_ms_p95": 340.6,
+      "total_ms_p50": 717.6,
+      "gpu_before": {
+        "gpu_percent": 0.0,
+        "gpu_memory_used_mib": 1175.0,
+        "gpu_temperature_c": 79.81,
+        "gpu_sm_clock_mhz": 210.0
+      },
+      "gpu_after": {
+        "gpu_percent": 99.0,
+        "gpu_memory_used_mib": 4295.0,
+        "gpu_temperature_c": 90.59,
+        "gpu_sm_clock_mhz": 210.0
+      },
       "faithfulness": 0.8519,
       "correctness": 0.7333
     },
@@ -94,10 +170,22 @@
       "size_gb": 3.42,
       "vram_gb": 4.17,
       "gpu_share": 0.849,
-      "tokens_per_s": 13.49,
-      "ttft_ms_p50": 201.7,
-      "ttft_ms_p95": 1338.9,
-      "total_ms_p50": 2756.4,
+      "tokens_per_s": 21.53,
+      "ttft_ms_p50": 136.1,
+      "ttft_ms_p95": 749.6,
+      "total_ms_p50": 1600.4,
+      "gpu_before": {
+        "gpu_percent": 0.0,
+        "gpu_memory_used_mib": 1205.0,
+        "gpu_temperature_c": 79.66,
+        "gpu_sm_clock_mhz": 210.0
+      },
+      "gpu_after": {
+        "gpu_percent": 78.0,
+        "gpu_memory_used_mib": 5334.0,
+        "gpu_temperature_c": 93.25,
+        "gpu_sm_clock_mhz": 210.0
+      },
       "faithfulness": 0.8077,
       "correctness": 0.7
     }

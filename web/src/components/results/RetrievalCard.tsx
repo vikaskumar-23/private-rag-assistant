@@ -12,7 +12,7 @@ import type { RetrievalReport, RetrievalSetup, ThresholdReport } from '../../api
 import { percent } from '../../lib/format'
 import { Card, NotMeasured, Swatch } from './Card'
 
-const INK = '#18212f'
+const INK = 'var(--color-ink)'
 const MARK = '#ffe45c'
 
 const shortName = (s: RetrievalSetup) =>
@@ -51,7 +51,7 @@ function MetricPanel({
               tick={{ fill: INK, fontSize: 13 }}
             />
             <Tooltip
-              cursor={{ fill: 'rgba(24,33,47,0.05)' }}
+              cursor={{ fill: 'var(--color-mist)' }}
               formatter={(v) => [Number(v).toFixed(3), title]}
             />
             <Bar dataKey="value" barSize={18} radius={[0, 4, 4, 0]} isAnimationActive={false}>
@@ -120,7 +120,12 @@ export function RetrievalCard({
         <summary className="cursor-pointer px-4 py-3 font-semibold">
           Numbers and supporting experiments
         </summary>
-        <div className="relative space-y-6 overflow-x-auto px-4 pb-5">
+        <div
+          className="relative space-y-6 overflow-x-auto px-4 pb-5"
+          tabIndex={0}
+          role="region"
+          aria-label="Retrieval numbers"
+        >
           <table className="w-full text-left text-sm tabular-nums">
             <caption className="py-2 text-left font-semibold">
               Retrieval setups (ranks measured over the top {report.depth})

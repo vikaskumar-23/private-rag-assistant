@@ -28,7 +28,14 @@ const fixtures: ShowcaseFixtures = {
 
 const client = createShowcaseClient(
   async () => fixtures,
-  async () => ({ retrieval: null, threshold: null, answers: null, benchmark: null }),
+  async () => ({
+    retrieval: null,
+    threshold: null,
+    answers: null,
+    benchmark: null,
+    latency: null,
+    burst: null,
+  }),
 )
 
 test('replays the recorded session', async () => {
