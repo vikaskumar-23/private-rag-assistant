@@ -51,9 +51,13 @@ export function AnswersCard({ report }: { report: AnswersReport | null }) {
           detail={`of ${report.answerable} answerable questions`}
         />
         <Figure
-          value={agreement ? percent(agreement.overall) : 'Not checked'}
+          value={agreement && agreement.n ? percent(agreement.overall) : 'Not validated yet'}
           label="Judge agreement"
-          detail={agreement ? `with ${agreement.n} answers labelled by hand` : 'no hand labels yet'}
+          detail={
+            agreement && agreement.n
+              ? `with ${agreement.n} answers labelled by a person`
+              : 'needs 30 answers labelled by a person'
+          }
         />
         <Figure
           value={`${(report.latency_ms.p50 / 1000).toFixed(1)} s / ${(report.latency_ms.p95 / 1000).toFixed(1)} s`}

@@ -111,7 +111,7 @@ export function DocumentsPage() {
           </StatePanel>
         )}
         {documents.length > 0 && (
-          <div className="mt-2 overflow-x-auto rounded-lg border border-rule bg-paper">
+          <div className="relative mt-2 overflow-x-auto rounded-lg border border-rule bg-paper">
             <table className="w-full text-left">
               <caption className="sr-only">Uploaded documents</caption>
               <thead className="border-b border-rule bg-mist/60 text-sm text-ink-soft">
@@ -142,7 +142,7 @@ export function DocumentsPage() {
                     <td className="px-4 py-3">
                       <span className="flex items-center gap-2">
                         <FileText aria-hidden className="size-4.5 shrink-0 text-ink-soft" />
-                        <span className="break-all">{d.filename}</span>
+                        <span className="min-w-44 break-words">{d.filename}</span>
                       </span>
                     </td>
                     <td className="px-4 py-3 text-right">{d.pages ?? '–'}</td>

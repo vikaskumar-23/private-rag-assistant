@@ -120,7 +120,7 @@ export function RetrievalCard({
         <summary className="cursor-pointer px-4 py-3 font-semibold">
           Numbers and supporting experiments
         </summary>
-        <div className="space-y-6 overflow-x-auto px-4 pb-5">
+        <div className="relative space-y-6 overflow-x-auto px-4 pb-5">
           <table className="w-full text-left text-sm tabular-nums">
             <caption className="py-2 text-left font-semibold">
               Retrieval setups (ranks measured over the top {report.depth})
