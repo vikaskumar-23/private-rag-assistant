@@ -43,7 +43,7 @@ export function ScopePicker({ documents, selected, onChange, disabled }: Props) 
   return (
     <div
       ref={wrapperRef}
-      className="relative flex min-w-0 flex-1 flex-wrap items-center gap-2 text-sm"
+      className="relative flex min-w-0 flex-1 basis-full flex-wrap items-center gap-2 text-sm sm:basis-auto"
     >
       <span className="text-ink-soft">Documents</span>
       {chosen.length === 0 && <span className="text-ink-soft">none, so this is a normal chat</span>}
@@ -65,7 +65,7 @@ export function ScopePicker({ documents, selected, onChange, disabled }: Props) 
               onClick={() => toggle(d.id)}
               className="grid size-6 place-items-center rounded hover:bg-rule"
             >
-              <X aria-hidden className="size-4" />
+              <X aria-hidden className="size-4.5" />
               <span className="sr-only">Remove {d.filename} from this chat</span>
             </button>
           )}

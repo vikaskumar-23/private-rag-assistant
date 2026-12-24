@@ -33,3 +33,30 @@ def test_retrieval_table_lists_setups_and_marks_the_default() -> None:
     table = retrieval_table(report)
     assert "| 1. Fixed + vector | 50.0% | 80.0% | 0.610 | 1 ms |" in table
     assert "| **2. Hybrid** (app default) | 60.0% | 90.0% | 0.700 | 4 ms |" in table
+
+
+def test_replace_block_fills_an_empty_block() -> None:
+    text = "<!-- results:retrieval -->\n<!-- /results:retrieval -->"
+    assert replace_block(text, "retrieval", "table") == (
+        "<!-- results:retrieval -->\ntable\n<!-- /results:retrieval -->"
+    )
+
+
+def test_answers_table_says_when_the_judge_is_not_validated() -> None:
+    from evals.render_results import answers_table
+
+    report = {
+        "faithfulness": 0.9,
+        "correctness": 0.8,
+        "correct_refusal": 1.0,
+        "false_refusal": 0.1,
+        "answerable": 63,
+        "unanswerable": 15,
+        "judge_agreement": None,
+        "latency_ms": {"p50": 20000, "p95": 30000},
+        "model": "qwen3.5:4b-q4_K_M",
+        "judge_model": "qwen3.5:4b-q8_0",
+    }
+    table = answers_table(report)
+    assert "not yet validated" in table
+    assert "same model family" in table

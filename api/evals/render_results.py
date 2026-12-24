@@ -19,8 +19,8 @@ def pct(x: float) -> str:
 
 
 def replace_block(text: str, name: str, body: str) -> str:
-    pattern = re.compile(rf"(<!-- results:{name} -->\n).*?(\n<!-- /results:{name} -->)", re.S)
-    return pattern.sub(lambda m: f"{m.group(1)}{body}{m.group(2)}", text)
+    pattern = re.compile(rf"(<!-- results:{name} -->\n)(?:.*?\n)?(<!-- /results:{name} -->)", re.S)
+    return pattern.sub(lambda m: f"{m.group(1)}{body}\n{m.group(2)}", text)
 
 
 def retrieval_table(report: dict[str, Any]) -> str:
@@ -66,7 +66,11 @@ def sweep_table(report: dict[str, Any]) -> str:
 
 def answers_table(report: dict[str, Any]) -> str:
     agreement = report.get("judge_agreement")
-    judge = f"{pct(agreement['overall'])} (n = {agreement['n']})" if agreement else "not measured"
+    judge = (
+        f"{pct(agreement['overall'])} (n = {agreement['n']})"
+        if agreement and agreement["n"]
+        else "not yet validated (needs 30 human labels)"
+    )
     rows = [
         "| Metric | Value |",
         "|---|---|",
@@ -80,8 +84,14 @@ def answers_table(report: dict[str, Any]) -> str:
         f"| Time to full answer, p50 / p95 | {report['latency_ms']['p50'] / 1000:.1f} s "
         f"/ {report['latency_ms']['p95'] / 1000:.1f} s |",
     ]
-    return (
-        "\n".join(rows) + f"\n\nAnswer model `{report['model']}`, judge `{report['judge_model']}`."
+    family = report["model"].split(":")[0] == report["judge_model"].split(":")[0]
+    caveat = (
+        " (same model family as the answer model, so its verdicts may be generous)"
+        if family
+        else ""
+    )
+    return "\n".join(rows) + (
+        f"\n\nAnswer model `{report['model']}`, judge `{report['judge_model']}`{caveat}."
     )
 
 

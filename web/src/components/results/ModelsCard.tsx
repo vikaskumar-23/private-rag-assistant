@@ -65,7 +65,7 @@ export function ModelsCard({
           <ResponsiveContainer width="100%" height="100%">
             <ScatterChart
               accessibilityLayer={false}
-              margin={{ top: 16, right: 32, bottom: 24, left: 8 }}
+              margin={{ top: 16, right: 88, bottom: 24, left: 8 }}
             >
               <CartesianGrid stroke="#eef0f3" />
               <XAxis
@@ -86,7 +86,8 @@ export function ModelsCard({
                 dataKey="quality"
                 name="Correct answers"
                 unit="%"
-                domain={[0, 100]}
+                domain={[50, 100]}
+                ticks={[50, 60, 70, 80, 90, 100]}
                 tick={{ fill: '#4a5463', fontSize: 12 }}
                 width={48}
               />
@@ -108,8 +109,8 @@ export function ModelsCard({
               <Scatter data={data} shape={<Dot />} isAnimationActive={false}>
                 <LabelList
                   dataKey={(d: unknown) => label(d as BenchmarkModel)}
-                  position="top"
-                  offset={12}
+                  position="right"
+                  offset={10}
                   style={{ fill: INK, fontSize: 12 }}
                 />
               </Scatter>

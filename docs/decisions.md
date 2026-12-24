@@ -12,9 +12,9 @@ dilutes the embedding and the citation.
 **Options.** Fixed-size character windows (400 / 800 / 1200 characters with overlap) or
 semantic chunks (split where neighbouring sentences' embeddings diverge, 200 to 1200 characters).
 
-**Choice.** <!-- decision:chunking -->
+**Choice.** Fixed-size chunks of 400 characters with 75 characters of overlap.
 
-**Evidence.** <!-- evidence:chunking -->
+**Evidence.** With vector search only (`reports/retrieval.json`, commit `5b0710f`), 400-character chunks reached hit@5 84.1% and MRR 0.714, against 81.0% / 0.619 for 800 and 84.1% / 0.681 for 1200. Semantic chunks reached 81.0% / 0.671, so fixed 400 won on both metrics. Many answers here are short facts and table values; small chunks keep the embedding focused on them.
 
 ## Hybrid search, and which reranker
 
@@ -25,9 +25,9 @@ semantic chunks (split where neighbouring sentences' embeddings diverge, 200 to 
 calibration needed, k = 60); the fused list reranked by a cross-encoder, either
 `cross-encoder/ms-marco-MiniLM-L-6-v2` (22M parameters) or `BAAI/bge-reranker-base` (278M).
 
-**Choice.** <!-- decision:reranker -->
+**Choice.** Hybrid search (BM25 + vector, RRF) reranked by `BAAI/bge-reranker-base`.
 
-**Evidence.** <!-- evidence:reranker -->
+**Evidence.** On fixed 400-character chunks, hybrid search raised hit@5 from 84.1% to 87.3% and MRR from 0.714 to 0.745. Reranking with bge-reranker-base raised hit@5 to 95.2% (MRR 0.771); MiniLM reached 88.9% hit@5 with a slightly higher MRR (0.784). The model sees the top five passages, so hit@5 matters most, and bge's scores also give far fewer false refusals (next decision). The cost is latency: median retrieval took 4.1 s with bge versus 0.65 s with MiniLM, measured on a laptop CPU shared with other jobs.
 
 The reranker runs on the CPU: a CUDA build of PyTorch would add about 2.5 GB to the install
 and compete with the chat model for the 6 GB of VRAM.
@@ -41,18 +41,24 @@ more reliable.
 **Options.** Prompt only; a threshold on the best rerank score (cross-encoder scores are
 comparable across questions, unlike RRF scores).
 
-**Choice.** <!-- decision:threshold -->
+**Choice.** Refuse before calling the model when the best bge rerank score is below 0.5925 (`retrieval.refusal_threshold`).
 
-**Evidence.** <!-- evidence:threshold -->
+**Evidence.** Chosen by maximising balanced accuracy on the 15 unanswerable and 63 answerable questions (`reports/threshold.json`). Held-out (5-fold) rates: 66.7% correct refusals and 6.3% false refusals for bge, versus 73.3% and 19.0% for MiniLM's best threshold. A threshold only applies to the reranker it was tuned for, because score scales differ.
 
 ## Default chat model
 
 **Context.** Three small model families fit a 6 GB GPU: Qwen 3.5 (4B), Ministral 3 (3B) and
 Llama 3.2 (3B), each at 4-bit (Q4_K_M) and 8-bit (Q8_0).
 
-**Choice.** <!-- decision:model -->
+**Choice.** `qwen3.5:4b-q4_K_M` (also the vision model).
 
-**Evidence.** <!-- evidence:model -->
+**Evidence.** From `reports/benchmark.json` (30 prompts x 3 runs, RTX 3060 Laptop GPU): among the 4-bit
+builds it answered the most questions correctly (80.0%, against 73.3% for Llama 3.2 3B and 66.7%
+for Ministral 3 3B), fits entirely on the GPU (3.4 GB) and generates 12.2 tokens/s. Llama 3.2 3B is
+about 1.8x faster (21.8 tokens/s), so it is the choice when speed matters more than accuracy. The
+8-bit Qwen build was slightly more correct (83.3%) but did not fit in the free VRAM (63% of it on the
+GPU), which raised its median time to first token from 0.26 s to 2.2 s. Caveat: the judge is also a
+Qwen 3.5 model and may favour Qwen answers; human labels are needed to confirm the ranking.
 
 Model tags pulled from the Ollama library (December 2026): `qwen3.5:4b-q4_K_M`,
 `qwen3.5:4b-q8_0`, `ministral-3:3b-instruct-2512-q4_K_M`, `ministral-3:3b-instruct-2512-q8_0`,
@@ -70,10 +76,9 @@ not delay the first visible token.
 **Choice.** `qwen3.5:4b-q8_0` with temperature 0, a fixed rubric and JSON-schema output
 (`faithful`, `correct`, `reason`).
 
-**Evidence.** The judge is validated against 30 hand-labelled answers rather than trusted; see
-the agreement figure in [evaluation.md](evaluation.md). It is the 8-bit build of the same family
-as the default answer model, which can favour that family's style; the hand labels are the
-check on that.
+**Evidence.** Not trusted blindly: its verdicts are to be checked against 30 answers labelled by a
+person (`evals/label_answers.py`); until then the agreement is reported as not validated. It is the
+8-bit build of the same family as the default answer model, which can favour that family's style.
 
 ## Why SSE rather than WebSockets
 
