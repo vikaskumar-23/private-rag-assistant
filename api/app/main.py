@@ -4,7 +4,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.config import load_settings
-from app.routers import chat, documents, system, transcribe
+from app.routers import chat, documents, results, system, transcribe
 from app.security import RequireAppHeader
 from app.state import AppState
 
@@ -29,4 +29,5 @@ def create_app(state: AppState | None = None) -> FastAPI:
     app.include_router(chat.router)
     app.include_router(documents.router)
     app.include_router(transcribe.router)
+    app.include_router(results.router)
     return app
