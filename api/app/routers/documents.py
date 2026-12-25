@@ -1,5 +1,4 @@
 import logging
-import shutil
 import uuid
 from dataclasses import asdict
 from pathlib import Path
@@ -32,6 +31,18 @@ def _file_type(upload: UploadFile, max_bytes: int) -> str:
     return kind
 
 
+def _account_room(state: StateDep, conn: ConnDep, adding: int) -> int:
+    """Accounts on the hosted copy: at most N documents and M MB in all; returns bytes per file."""
+    cfg = state.settings.accounts
+    if len(repo.list_documents(conn)) + adding > cfg.max_documents:
+        raise HTTPException(413, f"An account can hold {cfg.max_documents} documents")
+    used = sum(f.stat().st_size for f in state.uploads_dir.glob("*") if f.is_file())
+    left = cfg.max_account_mb * 2**20 - used
+    if left <= 0:
+        raise HTTPException(413, f"This account has used its {cfg.max_account_mb} MB")
+    return min(cfg.max_file_mb * 2**20, left)
+
+
 @router.get("", response_model=list[Document])
 def list_documents(conn: ConnDep) -> list[dict]:
     return repo.list_documents(conn)
@@ -44,13 +55,22 @@ def upload_documents(
     files: Annotated[list[UploadFile], File()],
 ) -> list[dict]:
     max_bytes = state.settings.limits.max_upload_mb * 2**20
+    if state.settings.accounts.enabled:
+        max_bytes = min(max_bytes, _account_room(state, conn, len(files)))
     types = [_file_type(upload, max_bytes) for upload in files]
     created = []
     for upload, ext in zip(files, types, strict=True):
         document_id = uuid.uuid4().hex
         destination = state.uploads_dir / f"{document_id}.{ext}"
         with destination.open("wb") as out:
-            shutil.copyfileobj(upload.file, out)
+            copied = 0
+            while chunk := upload.file.read(2**20):
+                copied += len(chunk)
+                if copied > max_bytes:  # the declared size can be missing or wrong
+                    out.close()
+                    destination.unlink(missing_ok=True)
+                    raise HTTPException(413, f"{upload.filename} is larger than allowed")
+                out.write(chunk)
         name = Path(upload.filename or f"upload.{ext}").name[:200]
         repo.create_document(conn, document_id, name, kind="pdf" if ext == "pdf" else "image")
         created.append(repo.get_document(conn, document_id))

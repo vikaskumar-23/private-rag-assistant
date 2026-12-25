@@ -100,9 +100,15 @@ class Accounts:
         return self.user_from(header[7:], "access")
 
     def address(self, request: Request) -> str:
-        return address_key(
-            request.client.host if request.client else "unknown", self.address_secret
+        """The visitor's address: behind the site's proxy every request comes from the proxy.
+
+        shortcut: these headers can be forged by calling the backend directly; the server-wide
+        daily cap is the real guard against that."""
+        forwarded = request.headers.get("x-vercel-forwarded-for") or request.headers.get(
+            "x-forwarded-for", ""
         )
+        host = forwarded.split(",")[0].strip() or (request.client.host if request.client else "")
+        return address_key(host or "unknown", self.address_secret)
 
     def state_for(self, request: Request) -> AppState:
         """Replaces the app's get_state: the signed-in user's folder, or a sample copy."""
