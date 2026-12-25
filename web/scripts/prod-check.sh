@@ -63,7 +63,27 @@ signed_out() {
 signed_out 1440
 signed_out 390
 
-# 3. Signed in on desktop: create the account, upload, process, ask, open a citation.
+# 3. A first visitor on a sleeping GPU: signed out, a sample question, it must end in a cited
+# answer. Waits (up to 6 min) for the worker to fall asleep first; the status route never wakes it.
+for ((i = 0; i < 360; i += 10)); do
+  state=$(curl -s "$URL/api/worker/status" -H "X-Visitor: 00000000-0000-4000-8000-000000000001" \
+    | sed -n 's/.*"state":"\([a-z]*\)".*/\1/p')
+  [ "$state" = "asleep" ] && break
+  sleep 10
+done
+[ "$state" = "asleep" ] || fail "the GPU worker never fell asleep (state: $state)"
+$B set viewport 1440 900 > /dev/null
+$B open "$URL/" > /dev/null
+until_true "document.body.innerText.includes('Sign in')" 30 || fail "no Sign in button"
+cold=$(date +%s)
+$B find label "Ask about your documents" fill "What is the minimum password length for single-factor authentication?" > /dev/null
+$B press Enter > /dev/null
+until_true "[...document.querySelectorAll('button')].some(b => b.innerText.includes('(source:'))" 480 \
+  || fail "a cold first question got no cited answer"
+$B screenshot "$OUT/signed-out-cold-answer-1440.png" > /dev/null
+ok "signed out, from a sleeping GPU: cited answer after $(($(date +%s) - cold)) s"
+
+# 4. Signed in on desktop: create the account, upload, process, ask, open a citation.
 $B set viewport 1440 900 > /dev/null
 $B open "$URL/" > /dev/null
 until_true "document.body.innerText.includes('Sign in')" 30 || fail "no Sign in button"
