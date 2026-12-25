@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
 import { useLocation, useNavigate, useParams } from 'react-router'
 import { api, isHosted, isShowcase, type Citation, type ModelInfo } from '../api'
-import type { RecordedQuestion, ShowcaseFixtures } from '../api/showcase'
+import { recordedAnswer, type RecordedQuestion, type ShowcaseFixtures } from '../api/showcase'
 import { ChatBar } from '../components/ChatBar'
 import { Answer, Question } from '../components/MessageItem'
 import { ModelPicker } from '../components/ModelPicker'
+import { RecordedAnswer } from '../components/RecordedAnswer'
 import { SourceDrawer } from '../components/SourceDrawer'
 import { StatePanel } from '../components/StatePanel'
 import { useConversation, type Outgoing } from '../hooks/useConversation'
@@ -40,6 +41,8 @@ function ChatPage() {
   const [suggestions, setSuggestions] = useState<RecordedQuestion[]>([])
   const [starting, setStarting] = useState<number | null>(null)
   const [startError, setStartError] = useState<string | null>(null)
+  const [fixtures, setFixtures] = useState<ShowcaseFixtures | null>(null)
+  const [recorded, setRecorded] = useState<string | null>(null)
   const pendingSent = useRef(false)
   const endRef = useRef<HTMLDivElement>(null)
   const { send } = conversation
@@ -66,10 +69,13 @@ function ChatPage() {
   }, [model])
 
   useEffect(() => {
-    if (!isShowcase) return
+    if (!isShowcase && !isHosted) return
     void Promise.all([import('../api/showcase'), import('../showcase/fixtures.json')]).then(
-      ([showcase, fixtures]) =>
-        setSuggestions(showcase.recordedQuestions(fixtures.default as unknown as ShowcaseFixtures)),
+      ([showcase, json]) => {
+        const loaded = json.default as unknown as ShowcaseFixtures
+        setFixtures(loaded)
+        setSuggestions(showcase.recordedQuestions(loaded))
+      },
     )
   }, [])
 
@@ -100,9 +106,12 @@ function ChatPage() {
     const outgoing: Outgoing = { ...message, ...(model ? { model } : {}) }
     if (isHosted) {
       setStartError(null)
+      // A sample question gets its recorded answer at once while the GPU starts.
+      setRecorded(fixtures && recordedAnswer(fixtures, message.content) ? message.content : null)
       try {
         setStarting(0)
         await waitForWorker(setStarting)
+        setRecorded(null)
       } catch (e) {
         setStartError((e as Error).message)
         return
@@ -121,6 +130,7 @@ function ChatPage() {
   const blocked = chatBlockReason(documents)
   const asked = new Set(messages.filter((m) => m.role === 'user').map((m) => m.content))
   const remaining = suggestions.filter((s) => !asked.has(s.content))
+  const recordedReply = recorded && fixtures ? recordedAnswer(fixtures, recorded) : null
 
   return (
     <div className="flex min-h-0 flex-1">
@@ -210,7 +220,9 @@ function ChatPage() {
 
         {!blocked && remaining.length > 0 && !draft && (
           <div className="mx-auto w-full max-w-3xl px-4 pt-3 md:px-8">
-            <h2 className="mb-2 text-sm font-semibold text-ink-soft">Recorded questions</h2>
+            <h2 className="mb-2 text-sm font-semibold text-ink-soft">
+              {isHosted ? 'Sample questions' : 'Recorded questions'}
+            </h2>
             <ul className="flex flex-wrap gap-2">
               {remaining.map((s) => (
                 <li key={s.content}>
@@ -237,8 +249,20 @@ function ChatPage() {
             className={`mx-auto w-full max-w-3xl px-4 pt-3 text-sm md:px-8 ${startError ? 'text-danger' : 'text-ink-soft'}`}
           >
             {startError ??
-              `Starting the model on a rented GPU. This takes about a minute after a quiet spell (${starting} s so far).`}
+              `Starting the model on a rented GPU. After a quiet spell this takes about 4 minutes (measured 228 to 246 s); ${starting} s so far.`}
           </p>
+        )}
+        {recorded && recordedReply && fixtures && (starting !== null || startError) && (
+          <RecordedAnswer
+            question={recorded}
+            answer={recordedReply.answer}
+            citations={recordedReply.citations}
+            recordedAt={fixtures.recorded_at}
+            onOpenCitation={(c) => {
+              setCitedAnswer(recordedReply.answer)
+              setCitation(c)
+            }}
+          />
         )}
         <ChatBar
           streaming={Boolean(draft && !draft.done) || starting !== null}

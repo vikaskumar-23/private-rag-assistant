@@ -1,4 +1,9 @@
-import { createShowcaseClient, recordedQuestions, type ShowcaseFixtures } from './showcase'
+import {
+  createShowcaseClient,
+  recordedAnswer,
+  recordedQuestions,
+  type ShowcaseFixtures,
+} from './showcase'
 import type { ChatEvent } from './types'
 
 const fixtures: ShowcaseFixtures = {
@@ -112,4 +117,12 @@ test('recorded questions are offered as suggestions', () => {
 
 test('a page missing from the recording is a clear error', async () => {
   await expect(make().getPage('d1', 2)).rejects.toThrow(/not part of the recorded demo/)
+})
+
+test('the recorded answer to a sample question can be looked up by its text', () => {
+  expect(recordedAnswer(fixtures, 'How long must passwords be?')).toEqual({
+    answer: 'At least 15 characters [1].',
+    citations: fixtures.messages.s1?.[1]?.citations,
+  })
+  expect(recordedAnswer(fixtures, 'Something else')).toBeNull()
 })

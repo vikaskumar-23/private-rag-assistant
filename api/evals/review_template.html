@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>__TITLE__</title>
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f7f7f5,#15171c);--card:light-dark(#fff,#1d2027);
+--ink:light-dark(#1b1d23,#e9eaed);--muted:light-dark(#5b606b,#a4a9b4);--line:light-dark(#dcdee3,#343945);
+--bad:light-dark(#b42318,#ff9d92);--good:light-dark(#056b41,#74d9a7);--mark:light-dark(#fff2b3,#4a3f12)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 system-ui,sans-serif}
+main{max-width:860px;margin:0 auto;padding:24px 16px 120px}
+h1{font-size:1.5rem;margin:0 0 8px}
+.intro{color:var(--muted);margin:0 0 16px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:16px;margin:12px 0}
+.meta{color:var(--muted);font-size:.85rem}
+.q{font-weight:600;margin:4px 0 8px}
+.label{color:var(--muted);font-size:.85rem;margin-top:10px}
+mark{background:var(--mark);color:inherit;padding:0 2px}
+details{margin-top:6px}summary{cursor:pointer;color:var(--muted);font-size:.9rem}
+pre{white-space:pre-wrap;font:inherit;font-size:.9rem;margin:6px 0 0}
+.choices{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px;align-items:center}
+.choices span{color:var(--muted);font-size:.9rem;min-width:9ch}
+button{font:inherit;border:1px solid var(--line);background:var(--card);color:var(--ink);
+border-radius:8px;padding:8px 14px;cursor:pointer;min-height:44px}
+button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+button[aria-pressed=true].bad{background:var(--bad);border-color:var(--bad);color:var(--bg)}
+input[type=text]{font:inherit;width:100%;margin-top:8px;padding:8px;border:1px solid var(--line);
+border-radius:8px;background:var(--card);color:var(--ink)}
+nav{position:fixed;left:0;right:0;bottom:0;background:var(--card);border-top:1px solid var(--line)}
+nav div{max-width:860px;margin:0 auto;padding:10px 16px;display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+#status{flex:1;color:var(--muted);min-width:14ch}
+.done{color:var(--good);font-weight:600}
+</style>
+</head>
+<body>
+<main>
+<h1>__TITLE__</h1>
+<p class="intro">__INTRO__</p>
+<p id="screen-title" class="meta" aria-live="polite"></p>
+<div id="cards"></div>
+</main>
+<nav aria-label="Screens"><div>
+<button id="prev">Previous screen</button>
+<button id="check">I checked this screen</button>
+<button id="next">Next screen</button>
+<span id="status"></span>
+<button id="download">Download</button>
+</div></nav>
+<script>
+const KIND = "__KIND__", ITEMS = __DATA__, PER = __PER__, KEY = "review-" + KIND + "-v1";
+const saved = JSON.parse(localStorage.getItem(KEY) || "{}");
+const state = saved.state || {}, checked = new Set(saved.checked || []);
+let screen = saved.screen || 0;
+const screens = Math.ceil(ITEMS.length / PER);
+const esc = s => s.replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const persist = () => localStorage.setItem(KEY, JSON.stringify({state, checked: [...checked], screen}));
+const defaults = () => KIND === "questions" ? {verdict: "right", note: ""} : {faithful: true, correct: true, note: ""};
+const get = id => (state[id] ||= defaults());
+
+function choice(id, field, value, text, bad) {
+  const on = get(id)[field] === value;
+  return `<button class="${bad ? "bad" : ""}" aria-pressed="${on}" data-id="${id}" data-field="${field}" data-value='${JSON.stringify(value)}'>${text}</button>`;
+}
+function card(item, n) {
+  const s = get(item.id);
+  let body = `<div class="meta">${n} of ${ITEMS.length} · ${item.id}${item.type ? " · " + item.type : ""}</div>
+    <div class="q">${esc(item.question)}</div>
+    <div class="label">Expected answer</div><div>${esc(item.expected)}</div>`;
+  if (KIND === "questions") {
+    body += item.sources.length ? item.sources.map(src => `<div class="label">Source: ${esc(src.where)}</div>
+      <div><mark>${esc(src.best)}</mark></div>
+      <details><summary>Whole page</summary><pre>${esc(src.page)}</pre></details>`).join("")
+      : `<div class="label">Source</div><div><b>Should be refused:</b> no document answers this.</div>`;
+    body += `<div class="choices" role="group" aria-label="Verdict for ${item.id}">
+      ${choice(item.id, "verdict", "right", "Right")}${choice(item.id, "verdict", "wrong", "Wrong", true)}${choice(item.id, "verdict", "unsure", "?", true)}</div>`;
+  } else {
+    body += `<div class="label">Passages the model saw</div>
+      <details><summary>${item.passages.length} passages</summary>${item.passages.map(p => `<pre>${esc(p)}</pre>`).join("")}</details>
+      <div class="label">Model's answer</div><div>${esc(item.answer)}</div>
+      <div class="choices" role="group" aria-label="Supported, ${item.id}"><span>Supported?</span>
+      ${choice(item.id, "faithful", true, "Yes")}${choice(item.id, "faithful", false, "No", true)}</div>
+      <div class="choices" role="group" aria-label="Correct, ${item.id}"><span>Correct?</span>
+      ${choice(item.id, "correct", true, "Yes")}${choice(item.id, "correct", false, "No", true)}</div>`;
+  }
+  body += `<input type="text" aria-label="Note for ${item.id}" placeholder="Note (optional)" data-note="${item.id}" value="${esc(s.note)}">`;
+  return `<section class="card">${body}</section>`;
+}
+function draw() {
+  const start = screen * PER, part = ITEMS.slice(start, start + PER);
+  const short = KIND === "questions" && screen < 2 ? " (short path)" : "";
+  document.getElementById("screen-title").textContent = `Screen ${screen + 1} of ${screens}${short}`;
+  document.getElementById("cards").innerHTML = part.map((it, i) => card(it, start + i + 1)).join("");
+  const check = document.getElementById("check");
+  check.textContent = checked.has(screen) ? "Checked ✓ (click to undo)" : "I checked this screen";
+  check.className = checked.has(screen) ? "done" : "";
+  document.getElementById("prev").disabled = screen === 0;
+  document.getElementById("next").disabled = screen === screens - 1;
+  document.getElementById("status").textContent = `I checked ${count()} of ${ITEMS.length}`;
+  persist();
+}
+const count = () => [...checked].reduce((n, s) => n + ITEMS.slice(s * PER, s * PER + PER).length, 0);
+document.addEventListener("click", e => {
+  const b = e.target.closest("button[data-id]");
+  if (!b) return;
+  get(b.dataset.id)[b.dataset.field] = JSON.parse(b.dataset.value);
+  draw();
+});
+document.addEventListener("input", e => {
+  if (e.target.dataset.note) { get(e.target.dataset.note).note = e.target.value; persist(); }
+});
+document.getElementById("prev").onclick = () => { screen--; draw(); scrollTo(0, 0); };
+document.getElementById("next").onclick = () => { screen++; draw(); scrollTo(0, 0); };
+document.getElementById("check").onclick = () => { checked.has(screen) ? checked.delete(screen) : checked.add(screen); draw(); };
+document.getElementById("download").onclick = () => {
+  const rows = [...checked].sort((a, b) => a - b).flatMap(s => ITEMS.slice(s * PER, s * PER + PER));
+  if (!rows.length) { alert("Mark at least one screen as checked first."); return; }
+  let text, name;
+  if (KIND === "questions") {
+    const head = {checked: `I checked ${rows.length} of ${ITEMS.length}`};
+    text = [head, ...rows.map(it => ({id: it.id, ...get(it.id)}))].map(r => JSON.stringify(r)).join("\n") + "\n";
+    name = "question_review.jsonl";
+  } else {
+    text = rows.map(it => JSON.stringify({id: it.id, answer_sha: it.answer_sha, ...get(it.id)})).join("\n") + "\n";
+    name = "judge_labels.jsonl";
+  }
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([text], {type: "application/json"}));
+  a.download = name; a.click();
+};
+draw();
+</script>
+</body>
+</html>
