@@ -260,7 +260,7 @@ function ChatPage() {
             className={`mx-auto w-full max-w-3xl px-4 pt-3 text-sm md:px-8 ${startError ? 'text-danger' : 'text-ink-soft'}`}
           >
             {startError ??
-              `Starting the model on a rented GPU. After a quiet spell this takes about half a minute (measured 24 and 27 s); ${starting} s so far.`}
+              `Starting the model on a rented GPU. After a quiet spell this takes about half a minute, and the first answer about a minute more (measured: 24 s, then 49 s); ${starting} s so far.`}
           </p>
         )}
         {recorded && recordedReply && fixtures && (starting !== null || startError) && (
