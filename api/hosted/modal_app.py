@@ -92,7 +92,7 @@ image = (
         "(ollama serve > /tmp/ollama.log 2>&1 &) && sleep 5"
         f" && ollama pull {CHAT_MODEL} && ollama pull {EMBED_MODEL}"
     )
-    .pip_install(*_python_deps())
+    .pip_install(*(_python_deps() if modal.is_local() else []))  # read where pyproject is
     .env({"HF_HOME": "/models/hf", "HF_HUB_DISABLE_XET": "1"})
     .run_function(_download_models)
     .add_local_dir(
