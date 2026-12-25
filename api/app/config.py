@@ -2,6 +2,7 @@
 
 import os
 from pathlib import Path
+from typing import Literal
 
 import yaml
 from pydantic import BaseModel, ConfigDict
@@ -23,6 +24,15 @@ class OllamaSettings(_Section):
     num_gpu: int | None = None
 
 
+class ChunkingSettings(_Section):
+    strategy: Literal["fixed", "semantic", "recursive"]
+    size: int
+    overlap: int
+    breakpoint_percentile: float
+    min_chars: int
+    max_chars: int
+
+
 class ChatSettings(_Section):
     memory_messages: int
     temperature: float
@@ -37,6 +47,7 @@ class PathSettings(_Section):
 
 class Settings(_Section):
     ollama: OllamaSettings
+    chunking: ChunkingSettings
     chat: ChatSettings
     paths: PathSettings
     cors_origins: list[str]
