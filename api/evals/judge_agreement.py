@@ -1,6 +1,6 @@
 """Recompute judge agreement in reports/answers.json from labels written without seeing the
 judge's verdicts: evals/judge_labels.jsonl if a person has labelled, otherwise
-evals/judge_labels_claude.jsonl, written by a second AI model (Claude). The report says which.
+evals/judge_labels_second_ai.jsonl, written by a second AI model. The report says which.
 
 uv run python -m evals.judge_agreement
 """
@@ -10,7 +10,7 @@ import json
 from evals.common import EVALS_DIR, REPORTS_DIR, read_jsonl, write_report
 from evals.judge import agreement
 
-PERSON, SECOND_AI = EVALS_DIR / "judge_labels.jsonl", EVALS_DIR / "judge_labels_claude.jsonl"
+PERSON, SECOND_AI = EVALS_DIR / "judge_labels.jsonl", EVALS_DIR / "judge_labels_second_ai.jsonl"
 
 
 def main() -> None:
