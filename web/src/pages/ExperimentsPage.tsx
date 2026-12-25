@@ -380,7 +380,7 @@ export function ExperimentsView({ results }: { results: Results }) {
           <Stage
             n={6}
             title="More comparisons"
-            verdict={`Run again on ${extra.where}, quality only; the app's own setup is included so the rows compare fairly. Nothing beat it by more than two questions, so it stays.${keywordOnly ? ` Keywords alone came within one question of it (${keywordOnly.hits_at_5} against ${extra.variants.find((v) => v.id === 'app')?.hits_at_5} of ${extra.questions}), too close to call` : ''}${reworded && rewordedKeyword && rewordedApp ? `. With the same questions reworded the way a newcomer would ask, keywords alone fell to ${rewordedKeyword.hits_at_5} and the app found ${rewordedApp.hits_at_5}: the original questions had favoured keywords, and by the rule written before that run hybrid search with re-ranking stays.` : '.'}`}
+            verdict={`Run again on ${extra.where}, quality only; the app's own setup is included so the rows compare fairly. Nothing beat it by more than two questions, so it stays.${keywordOnly ? ` Keywords alone came within one question of it (${keywordOnly.hits_at_5} against ${extra.variants.find((v) => v.id === 'app')?.hits_at_5} of ${extra.questions}), too close to call` : ''}${reworded && rewordedKeyword && rewordedApp ? `. With the same questions reworded the way a newcomer would ask, keywords alone fell to ${rewordedKeyword.hits_at_5} and the app found ${rewordedApp.hits_at_5}: the original questions had favoured keywords, and by the rule written before that run hybrid search with re-ranking stays. The reworded set was written by an AI agent; for people who ask in their own words, ${rewordedApp.hits_at_5} of ${reworded.questions} is the fairer number for the app.` : '.'}`}
           >
             <Bars
               options={extra.variants.map((v) => ({
@@ -393,7 +393,7 @@ export function ExperimentsView({ results }: { results: Results }) {
             {reworded && (
               <>
                 <h3 className="mt-5 text-sm font-semibold">
-                  The same questions, reworded the way a newcomer would ask
+                  The same questions, reworded the way a newcomer would ask (written by an AI agent)
                 </h3>
                 <Bars
                   options={reworded.variants.map((v) => ({
