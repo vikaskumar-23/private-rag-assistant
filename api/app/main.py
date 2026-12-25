@@ -35,7 +35,7 @@ def create_app(state: AppState | None = None) -> FastAPI:
         from app.auth.accounts import Accounts
         from app.deps import get_state
 
-        app.state.accounts = Accounts(state)
+        app.state.accounts = Accounts(state, getattr(state, "hosting", None))
         app.dependency_overrides[get_state] = app.state.accounts.state_for
         app.include_router(auth_routes.router)
     return app
