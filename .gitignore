@@ -1,0 +1,43 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Node
+node_modules/
+web/dist/
+*.tsbuildinfo
+
+# Runtime data (uploads, SQLite, vectors, caches, model downloads)
+api/data/
+*.sqlite
+*.sqlite3
+*.db
+chroma/
+.cache/
+hf-cache/
+
+# Secrets and local env
+.env
+.env.*
+!.env.example
+# Build modes for the web app hold no secrets and Vercel needs them
+!web/.env.showcase
+!web/.env.hosted
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# Produced by the CI retrieval gate run
+api/reports/ci_retrieval.json
+!web/.env.showcase
+
+# Screenshots from web/scripts/prod-check.sh
+prod-check-out/

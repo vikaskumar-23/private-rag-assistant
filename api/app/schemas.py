@@ -1,0 +1,9 @@
+"""Request and response models for the HTTP API."""
+
+from typing import Literal
+
+from pydantic import BaseModel
+
+
+class Health(BaseModel):
+    status: Literal["ok"]

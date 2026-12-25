@@ -1,0 +1,8 @@
+# Every tunable value lives here. Each step adds the sections it needs.
+
+paths:
+  data_dir: data           # relative to the api/ folder
+
+cors_origins:
+  - http://localhost:5181
+  - http://127.0.0.1:5181

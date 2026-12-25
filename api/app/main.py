@@ -1,0 +1,29 @@
+"""FastAPI application factory. Run with: uvicorn app.main:create_app --factory --port 8101"""
+
+from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
+
+from app.config import load_settings
+from app.routers import system
+from app.security import RequireAppHeader
+from app.state import AppState
+
+
+def create_app(state: AppState | None = None) -> FastAPI:
+    state = state or AppState.create(load_settings())
+    app = FastAPI(
+        title="PrivateRAG API",
+        version="0.1.0",
+        description="Local document assistant: chat, retrieval, transcription and eval reports.",
+    )
+    app.state.prag = state
+    app.add_middleware(RequireAppHeader)
+    # Added last, so it is the outermost layer and also answers preflight requests.
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=state.settings.cors_origins,
+        allow_methods=["*"],
+        allow_headers=["*"],
+    )
+    app.include_router(system.router)
+    return app
