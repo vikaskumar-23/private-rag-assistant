@@ -106,5 +106,7 @@ test('the reworded questions are shown next to the original ones', () => {
     />,
   )
   expect(screen.getByText(/keywords alone fell to 27 and the app found 47/)).toBeInTheDocument()
-  expect(screen.getByRole('heading', { name: /reworded the way a newcomer would ask/ })).toBeInTheDocument()
+  expect(
+    screen.getByRole('heading', { name: /reworded the way a newcomer would ask/ }),
+  ).toBeInTheDocument()
 })
