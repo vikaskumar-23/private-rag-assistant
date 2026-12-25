@@ -230,6 +230,18 @@ def test_unexpected_failure_still_ends_the_stream_with_an_error(client, fake_oll
     assert events[-1] == ("error", {"detail": "Something went wrong while answering: disk full"})
 
 
+def test_deleting_a_chat_removes_its_attached_images(client) -> None:
+    from tests.test_multimodal_api import PNG, _ask_with_image
+
+    session_id = _new_session(client)
+    _ask_with_image(client, session_id, PNG)
+    assert list(client.state.images_dir.glob("*.png"))
+
+    client.delete(f"/api/sessions/{session_id}")
+
+    assert not list(client.state.images_dir.glob("*.png"))
+
+
 def test_state_changing_requests_need_the_app_header(client) -> None:
     response = client.post("/api/sessions", json={}, headers={"X-PrivateRAG": ""})
     assert response.status_code == 403

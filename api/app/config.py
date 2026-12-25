@@ -52,6 +52,12 @@ class ChatSettings(_Section):
     max_tokens: int
 
 
+class WhisperSettings(_Section):
+    model: str
+    device: str
+    compute_type: str
+
+
 class PathSettings(_Section):
     data_dir: str
 
@@ -67,6 +73,7 @@ class Settings(_Section):
     chunking: ChunkingSettings
     retrieval: RetrievalSettings
     chat: ChatSettings
+    whisper: WhisperSettings
     paths: PathSettings
     cors_origins: list[str]
     limits: LimitSettings
