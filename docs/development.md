@@ -106,3 +106,21 @@ cd web && npm run build:showcase                         # static demo in web/di
 questions and opens a source page, at 1440 and 390 px wide, and fails if the page itself scrolls.
 Only the chat, the source page and the panels may scroll. It needs agent-browser and a running
 showcase build (`npm run build:showcase && npx vite preview --port 5181`).
+
+## The hosted copy
+
+`api/hosted/modal_app.py` runs the same backend on Modal with accounts on; the web build for it is
+`npm run build:hosted` (Vercel project `privaterag-app`). Deploy from `api/` with the Modal tokens in
+the environment: `modal deploy hosted/modal_app.py`.
+
+- **web** (CPU): the FastAPI app, no models. Each account's data is a local working copy saved to a
+  small Modal Volume by `hosted/storage.py` (new versions, pointer file switched last).
+- **worker** (one T4): Ollama, the re-ranker and Whisper, models baked into the image. It scales to
+  zero after 2 idle minutes. The page asks it to start and polls `/api/worker/status`, so no web
+  request (capped at 150 s by the host) waits through a cold start.
+- The site reaches the backend through a Vercel rewrite of `/api`, so the sign-in cookie is
+  first-party.
+- Secrets (`PRAG_TOKEN_SECRET`, `PRAG_ADDRESS_SECRET`) live in the Modal Secret `privaterag-hosted`,
+  never in the repository.
+- Limits: 30 questions a day per account, 10 without an account per address, a server-wide daily cap,
+  20 documents and 50 MB per account.
