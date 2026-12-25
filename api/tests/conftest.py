@@ -24,13 +24,20 @@ def settings(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
 
 
 @pytest.fixture
-def client(settings):
+def fake_ollama():
+    from tests.fakes import FakeOllama
+
+    return FakeOllama()
+
+
+@pytest.fixture
+def client(settings, fake_ollama):
     from fastapi.testclient import TestClient
 
     from app.main import create_app
     from app.state import AppState
 
-    state = AppState.create(settings)
+    state = AppState.create(settings, ollama=fake_ollama)
     with TestClient(create_app(state), headers={"X-PrivateRAG": "1"}) as test_client:
         test_client.state = state  # type: ignore[attr-defined]
         yield test_client

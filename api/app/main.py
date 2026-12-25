@@ -4,7 +4,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.config import load_settings
-from app.routers import system
+from app.routers import chat, system
 from app.security import RequireAppHeader
 from app.state import AppState
 
@@ -26,4 +26,5 @@ def create_app(state: AppState | None = None) -> FastAPI:
         allow_headers=["*"],
     )
     app.include_router(system.router)
+    app.include_router(chat.router)
     return app
