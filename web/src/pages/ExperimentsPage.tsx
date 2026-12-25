@@ -161,8 +161,10 @@ export function ExperimentsView({ results }: { results: Results }) {
       label: 'Stuck to the documents',
       meta:
         agreement && agreement.n > 0
-          ? `of answers, checked against ${agreement.n} labelled by a person`
-          : 'of answers, by a local judge that has not been checked against a person yet',
+          ? agreement.labelled_by === 'second_ai'
+            ? `of answers, by a local judge; a second AI agreed on ${Math.round(agreement.overall * agreement.n)} of ${agreement.n} of its marks, no person has checked them`
+            : `of answers, checked against ${agreement.n} labelled by a person`
+          : 'of answers, by a local judge that has not been checked yet',
     },
     {
       big: `${refusedRight} of ${a.unanswerable}`,
@@ -431,9 +433,10 @@ export function ExperimentsView({ results }: { results: Results }) {
       <p className="mt-8 max-w-[75ch] border-l-2 border-rule pl-3 text-sm text-ink-soft">
         Right page means a passage from the page that answers the question is among the 5 passages
         the model reads. A gap of one or two questions out of {n} is within noise. All choices were
-        made on these same questions, which were drafted with AI assistance from the documents and
-        have not yet been reviewed by a person, so the numbers are optimistic. The judge that marks
-        answers is a local model from the same family as the answer model.
+        made on these same questions, which were drafted by an AI agent and checked against the
+        source pages by a second AI, not by a person, so the numbers are optimistic. The judge that
+        marks answers is a local model from the same family as the answer model, and it passed two
+        unsupported extra claims that the second AI caught.
       </p>
     </div>
   )

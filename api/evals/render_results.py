@@ -73,10 +73,12 @@ def sweep_table(report: dict[str, Any]) -> str:
 
 def answers_table(report: dict[str, Any]) -> str:
     agreement = report.get("judge_agreement")
+    who = {"person": "a person", "second_ai": "a second AI (Claude), not a person"}
     judge = (
-        f"{pct(agreement['overall'])} (n = {agreement['n']})"
+        f"{round(agreement['overall'] * agreement['n'])} of {agreement['n']} "
+        f"(labels by {who.get(agreement.get('labelled_by', 'person'), 'a person')})"
         if agreement and agreement["n"]
-        else "not yet validated (needs 30 human labels)"
+        else "not yet checked"
     )
     rows = [
         "| Metric | Value |",
@@ -87,7 +89,7 @@ def answers_table(report: dict[str, Any]) -> str:
         f"| Correct refusals (unanswerable, n = {report['unanswerable']}) "
         f"| {pct(report['correct_refusal'])} |",
         f"| Refused although answerable | {pct(report['false_refusal'])} |",
-        f"| Judge agreement with hand labels | {judge} |",
+        f"| Judge agreement with labels written blind to it | {judge} |",
         f"| Time to full answer, p50 / p95{' (CPU only)' if report.get('device') == 'cpu' else ''} "
         f"| {report['latency_ms']['p50'] / 1000:.1f} s "
         f"/ {report['latency_ms']['p95'] / 1000:.1f} s |",

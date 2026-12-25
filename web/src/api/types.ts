@@ -190,7 +190,13 @@ export interface AnswersReport {
   false_refusal: number
   latency_ms: { p50: number; p95: number }
   device?: string
-  judge_agreement: { n: number; faithful: number; correct: number; overall: number } | null
+  judge_agreement: {
+    n: number
+    faithful: number
+    correct: number
+    overall: number
+    labelled_by?: 'person' | 'second_ai'
+  } | null
   items?: { type: string; refused: boolean; refused_before_model: boolean }[]
 }
 

@@ -35,7 +35,7 @@ test('it says which layer refused the unanswerable questions', () => {
 
 test('the judge is not called validated, and latency is labelled by device', () => {
   render(<ExperimentsView results={results} />)
-  expect(screen.getAllByText(/not been checked against a person/).length).toBeGreaterThan(0)
+  expect(screen.getAllByText(/has not been checked yet/).length).toBeGreaterThan(0)
   expect(screen.getByText(/7\.3 s/)).toBeInTheDocument()
   expect(screen.getByText(/CPU only: 20\.7 s/)).toBeInTheDocument()
 })
@@ -109,4 +109,20 @@ test('the reworded questions are shown next to the original ones', () => {
   expect(
     screen.getByRole('heading', { name: /reworded the way a newcomer would ask/ }),
   ).toBeInTheDocument()
+})
+
+test('labels from a second AI are never called a person check', () => {
+  const agreement = { n: 30, faithful: 28 / 30, correct: 29 / 30, overall: 0.9 }
+  const labelled = {
+    ...results,
+    answers: {
+      ...results.answers!,
+      judge_agreement: { ...agreement, labelled_by: 'second_ai' as const },
+    },
+  }
+  render(<ExperimentsView results={labelled} />)
+  expect(
+    screen.getByText(/a second AI agreed on 27 of 30 of its marks, no person/),
+  ).toBeInTheDocument()
+  expect(screen.queryByText(/labelled by a person/)).not.toBeInTheDocument()
 })

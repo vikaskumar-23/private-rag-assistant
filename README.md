@@ -5,7 +5,7 @@ running on your machine, cites the page it came from, and says so when your docu
 contain the answer. Nothing is sent to the internet: the app only talks to Ollama on `localhost`.
 
 The system's accuracy is measured rather than assumed: a 78-question test set over 310 pages
-of public documents (drafted with AI assistance from the documents; not yet reviewed by a person), four retrieval setups compared on it, local models benchmarked on the same
+of public documents (drafted by an AI agent and checked against the source pages by a second AI (Claude), not by a person), four retrieval setups compared on it, local models benchmarked on the same
 6 GB laptop GPU, and a CI job that fails when retrieval quality drops.
 
 **Live showcase:** [privaterag-showcase.vercel.app](https://privaterag-showcase.vercel.app) (a recorded demo; the app itself runs offline on your machine)
@@ -51,8 +51,7 @@ Fixed chunks: 400 characters with 75 overlap, the best size in the sweep. A gap 
 This run was launched with `PRAG_NUM_GPU=0`, so answers and verdicts ran on the laptop CPU and the
 times are CPU times (the run predates the report's `device` field, which was added afterwards from the
 launch command). The
-judge is the same model family as the answer model and is not yet validated against human labels,
-so read faithfulness and correctness as upper estimates.
+A second AI model (Claude) marked 30 of the 55 answers without seeing the judge's verdicts; they agreed on 27. No person has checked these marks. The judge (`qwen3.5:4b-q8_0`) is the same model family as the model it judges (`qwen3.5:4b-q4_K_M`), which is a real weakness. In the two cases where only the second AI found an unsupported extra claim (q011, q035), the judge passed it, so the judge is lenient on extra claims and 95% faithful is probably a little high. The 30 are the first 30 answered questions, not a random sample.
 
 <!-- results:answers -->
 | Metric | Value |
@@ -61,7 +60,7 @@ so read faithfulness and correctness as upper estimates.
 | Correct (answerable questions, n = 63) | 82.5% |
 | Correct refusals (unanswerable, n = 15) | 100.0% |
 | Refused although answerable | 12.7% |
-| Judge agreement with hand labels | not yet validated (needs 30 human labels) |
+| Judge agreement with labels written blind to it | 27 of 30 (labels by a second AI (Claude), not a person) |
 | Time to full answer, p50 / p95 (CPU only) | 20.7 s / 29.8 s |
 
 Answer model `qwen3.5:4b-q4_K_M`, judge `qwen3.5:4b-q8_0` (same model family as the answer model, so its verdicts may be generous). Of the 15 unanswerable questions, the score threshold stopped 11 before the model and the model refused 4 itself. Of the 8 answerable questions refused by mistake, 1 by the threshold and 7 by the model.
@@ -165,7 +164,8 @@ Each choice, the alternatives and the evidence are in [docs/decisions.md](docs/d
 ## Limitations
 
 - The test set is small (63 answerable questions; one question is about 1.6 points of hit@5)
-  and was drafted with AI assistance from the documents; it has not yet been reviewed by a person.
+  and was drafted by an AI agent and checked against the source pages by a second AI (Claude), not by a person. One expected answer (q061) was corrected after that check; the app had refused
+  q061, so no score changed.
   Treat differences of a point or two as noise.
 - The chunking, search mode, reranker and refusal threshold were all chosen on the same 63 answerable questions they are reported on, so the final numbers are optimistic.
   Cross-validating the pick among the four setups gives the same hit@5 (0.952), because the
@@ -175,8 +175,7 @@ Each choice, the alternatives and the evidence are in [docs/decisions.md](docs/d
 - Follow-up questions are retrieved on their own text, so "and during probation?" retrieves
   worse than a self-contained question.
 - Image questions go to the vision model without searching documents.
-- The judge model is from the same family as the answer model and has not yet been checked against
-  human labels, so the answer-quality numbers are upper estimates.
+- The judge (`qwen3.5:4b-q8_0`) is the same model family as the model it judges (`qwen3.5:4b-q4_K_M`), which is a real weakness. In the two cases where only the second AI found an unsupported extra claim (q011, q035), the judge passed it, so the judge is lenient on extra claims and 95% faithful is probably a little high. The 30 are the first 30 answered questions, not a random sample.
 - The model sometimes refuses even when the right passage was retrieved (5 of the 8 false refusals);
   the strict refusal instruction makes a 4B model over-cautious.
 - Speeds and latencies describe this laptop: under sustained load its GPU reaches about 90 C and
