@@ -7,17 +7,7 @@
     <link rel="apple-touch-icon" href="/privaterag-touch-icon.png" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>PrivateRAG</title>
-    <script>
-      // Same rule as src/lib/theme.ts, run before the first paint so the page never flashes.
-      try {
-        var saved = localStorage.getItem('privaterag-theme')
-        var dark =
-          saved === 'light' || saved === 'dark'
-            ? saved === 'dark'
-            : matchMedia('(prefers-color-scheme: dark)').matches
-        document.documentElement.dataset.theme = dark ? 'dark' : 'light'
-      } catch (e) {}
-    </script>
+    <script src="/theme-init.js"></script>
   </head>
   <body>
     <div id="root"></div>
