@@ -25,6 +25,9 @@ hf-cache/
 .env
 .env.*
 !.env.example
+# Build modes for the web app hold no secrets and Vercel needs them
+!web/.env.showcase
+!web/.env.hosted
 
 # OS / editor
 .DS_Store
