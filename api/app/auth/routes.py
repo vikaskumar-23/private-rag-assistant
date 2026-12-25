@@ -105,6 +105,8 @@ def delete_account(body: Password, request: Request, response: Response) -> Resp
         raise HTTPException(403, "Wrong password")
     accounts.users.drop(user["id"])
     accounts.store.delete(user["id"])
+    if forget := accounts.hosting.get("forget_user"):
+        forget(user["id"])  # and its saved copies on the Volume
     response.delete_cookie(COOKIE, path="/api/auth")
     response.status_code = 204
     return response

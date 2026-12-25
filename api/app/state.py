@@ -29,6 +29,8 @@ class AppState:
     index_lock: threading.Lock = field(default_factory=threading.Lock)
     process_lock: threading.Lock = field(default_factory=threading.Lock)
     progress: Any = None  # services.ingest.Progress of the last "Process documents" run
+    # Called after background indexing changes the vector index; the hosted copy saves then.
+    on_change: Any = None
 
     @classmethod
     def create(

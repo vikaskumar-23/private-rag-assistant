@@ -1,0 +1,267 @@
+"""The hosted copy of PrivateRAG on Modal: a CPU web function and a T4 GPU worker.
+
+    modal deploy hosted/modal_app.py        (from the api/ folder, with the tokens in the env)
+
+- web: the same FastAPI app as on a laptop, with accounts on. It holds no models, so signing in,
+  browsing documents and reading old chats never wake the GPU. Each account's data is kept on a
+  small Volume through hosted/storage.py (local working copy, pointer switched last).
+- worker: Ollama (chat, vision, embeddings), the re-ranker and Whisper, on one T4. It scales to
+  zero after two idle minutes; at most one runs. Models are baked into the image at build time.
+Cost guards: one container of each, short idle windows, per-account and per-address question
+limits and a server-wide daily cap (kept on the Volume, so they survive scaling to zero).
+"""
+
+import subprocess
+import time
+from pathlib import Path
+
+import modal
+
+API_DIR = Path(__file__).resolve().parent.parent
+OLLAMA_VERSION = "v0.40.25"
+CHAT_MODEL = "qwen3.5:4b-q4_K_M"
+EMBED_MODEL = "nomic-embed-text"
+RERANKER = "BAAI/bge-reranker-base"
+SAMPLES = ["postgresql-17-backup-and-restore.pdf", "irs-pub-15b.pdf", "nist-sp-800-63b-4.pdf"]
+WORKER_IDLE_S = 120
+
+
+def _python_deps() -> list[str]:
+    import tomllib
+
+    deps = tomllib.loads((API_DIR / "pyproject.toml").read_text())["project"]["dependencies"]
+    return [d.split(";")[0].strip() for d in deps]
+
+
+def _start_ollama() -> None:
+    subprocess.Popen(["ollama", "serve"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    import httpx
+
+    for _ in range(120):
+        try:
+            httpx.get("http://127.0.0.1:11434/api/version", timeout=1)
+            return
+        except httpx.HTTPError:
+            time.sleep(0.5)
+    raise RuntimeError("Ollama did not start")
+
+
+def _download_models() -> None:
+    from faster_whisper import download_model
+    from huggingface_hub import snapshot_download
+
+    snapshot_download(RERANKER)
+    download_model("small", output_dir="/models/whisper-small")
+
+
+def _build_samples() -> None:
+    """The sample documents, processed at build time so signed-out visitors can ask at once."""
+    import shutil
+    import sys
+
+    sys.path.insert(0, "/root/api")
+    _start_ollama()
+    from app.config import load_settings
+    from app.services.ingest import process_documents, start_processing
+    from app.state import AppState
+
+    settings = load_settings()
+    paths = settings.paths.model_copy(update={"data_dir": "/samples"})
+    settings = settings.model_copy(update={"paths": paths})
+    state = AppState.create(settings, reranker=object(), transcriber=object())
+    from app import repo
+
+    with state.connect() as conn:
+        for name in SAMPLES:
+            doc_id = name.removesuffix(".pdf").replace(".", "-")
+            shutil.copy(f"/root/api/evals/corpus/{name}", state.uploads_dir / f"{doc_id}.pdf")
+            repo.create_document(conn, doc_id, name)
+    process_documents(state, start_processing(state) or [])
+    state.close()
+
+
+image = (
+    modal.Image.debian_slim(python_version="3.12")
+    .apt_install("curl", "zstd")
+    .run_commands(
+        f"curl -fsSL https://github.com/ollama/ollama/releases/download/{OLLAMA_VERSION}/"
+        "ollama-linux-amd64.tar.zst | tar --zstd -x -C /usr/local "
+        "--exclude='lib/ollama/rocm*' --exclude='lib/ollama/vulkan*'"
+    )
+    .run_commands(
+        "(ollama serve > /tmp/ollama.log 2>&1 &) && sleep 5"
+        f" && ollama pull {CHAT_MODEL} && ollama pull {EMBED_MODEL}"
+    )
+    .pip_install(*(_python_deps() if modal.is_local() else []))  # read where pyproject is
+    .env({"HF_HOME": "/models/hf", "HF_HUB_DISABLE_XET": "1"})
+    .run_function(_download_models)
+    .add_local_dir(
+        API_DIR,
+        "/root/api",
+        copy=True,
+        ignore=["data", ".venv", "**/__pycache__", "tests", "reports", ".pytest_cache"],
+    )
+    .run_function(_build_samples)
+)
+
+app = modal.App("privaterag")
+volume = modal.Volume.from_name("privaterag-data", create_if_missing=True)
+secrets = [modal.Secret.from_name("privaterag-hosted")]
+
+
+@app.cls(image=image, gpu="T4", max_containers=1, scaledown_window=WORKER_IDLE_S, timeout=600)
+@modal.concurrent(max_inputs=8)
+class Worker:
+    @modal.enter()
+    def start(self) -> None:
+        import sys
+
+        sys.path.insert(0, "/root/api")
+        from app.config import load_settings
+        from app.rag.llm import OllamaClient
+        from app.rag.retrieve import Reranker
+        from app.speech import Transcriber
+
+        _start_ollama()
+        settings = load_settings()
+        self.client = OllamaClient("http://127.0.0.1:11434", 300, "10m")
+        self.reranker = Reranker(RERANKER, "cuda")
+        whisper = settings.whisper.model_copy(update={"model": "/models/whisper-small"})
+        self.transcriber = Transcriber(whisper, Path("/models"))
+        self.client.embed(EMBED_MODEL, ["warm up"])  # load the models before the first visitor
+        self.client.chat(
+            CHAT_MODEL, [{"role": "user", "content": "Say ok."}], options={"num_predict": 1}
+        )
+
+    @modal.method()
+    def ping(self) -> str:
+        return "ready"
+
+    @modal.method()
+    def list_models(self) -> list[dict]:
+        from dataclasses import asdict
+
+        return [asdict(m) for m in self.client.list_models() if m.name == CHAT_MODEL]
+
+    @modal.method()
+    def chat(self, model: str, messages: list, options: dict | None = None, format=None) -> str:
+        return self.client.chat(model, messages, options=options, format=format)
+
+    @modal.method()
+    def chat_stream(self, model: str, messages: list, options: dict | None = None):
+        for part in self.client.chat_stream(model, messages, options=options):
+            yield part.content, part.done, part.stats
+
+    @modal.method()
+    def embed(self, model: str, inputs: list[str], options: dict | None = None) -> list:
+        return self.client.embed(model, inputs, options)
+
+    @modal.method()
+    def rerank(self, query: str, texts: list[str]) -> list[float]:
+        return self.reranker.score(query, texts)
+
+    @modal.method()
+    def transcribe(self, data: bytes, name: str) -> dict:
+        import tempfile
+
+        with tempfile.NamedTemporaryFile(suffix=Path(name).suffix) as f:
+            f.write(data)
+            f.flush()
+            return self.transcriber.transcribe(f.name)
+
+
+@app.function(
+    image=image,
+    volumes={"/vol": volume},
+    secrets=secrets,
+    max_containers=1,
+    scaledown_window=300,
+    timeout=600,
+    cpu=2,
+    memory=4096,
+)
+@modal.concurrent(max_inputs=32)
+@modal.asgi_app()
+def web():
+    import os
+    import sys
+
+    sys.path.insert(0, "/root/api")
+    from fastapi import Request
+    from fastapi.concurrency import run_in_threadpool
+
+    from app.config import load_settings
+    from app.main import create_app
+    from app.rag.llm import ModelInfo
+    from app.state import AppState
+    from hosted.remote import RemoteOllama, RemoteReranker, RemoteTranscriber, WorkerStatus
+    from hosted.storage import Storage
+
+    worker = Worker()
+    status = WorkerStatus(worker, idle_s=WORKER_IDLE_S)
+    storage = Storage(Path("/vol"), Path("/tmp/live"), commit=volume.commit, reload=volume.reload)
+
+    settings = load_settings()
+    settings.accounts.enabled = True
+    settings.accounts.sample_dir = "/samples"
+    settings.cors_origins = [o for o in os.environ.get("PRAG_CORS_ORIGINS", "").split(",") if o]
+    paths = settings.paths.model_copy(update={"data_dir": "/tmp/app"})
+    settings = settings.model_copy(update={"paths": paths})
+    template = AppState.create(
+        settings,
+        ollama=RemoteOllama(
+            worker, status, [ModelInfo(CHAT_MODEL, 3_300_000_000, "4.7B", "Q4_K_M", True, False)]
+        ),
+        reranker=RemoteReranker(worker),
+        transcriber=RemoteTranscriber(worker),
+    )
+
+    def saved(user: str, chroma: bool) -> None:
+        with storage.lock(user):
+            storage.save(user, chroma=chroma)
+
+    accounts_db = storage.open_live("_accounts") / "privaterag.sqlite"
+    hosting = {
+        "users_root": Path("/tmp/live"),
+        "prepare_user": storage.open_live,
+        "saved": saved,
+        "forget_user": storage.forget,
+        "store_path": accounts_db,
+    }
+    template.hosting = hosting  # read by create_app when accounts are on
+    fastapi_app = create_app(template)
+
+    @fastapi_app.post("/api/worker/start")
+    def start_worker() -> dict:
+        status.start()
+        return {"state": status.state()}
+
+    @fastapi_app.get("/api/worker/status")
+    def worker_status() -> dict:
+        state = status.state()
+        waited = time.time() - status.started_at if state == "starting" else 0
+        return {"state": state, "waited_s": round(waited)}
+
+    @fastapi_app.middleware("http")
+    async def save_after_writes(request: Request, call_next):
+        response = await call_next(request)
+        user = getattr(request.state, "user_id", None)
+        path = request.url.path
+        if request.method in ("POST", "PUT", "DELETE") and response.status_code < 400:
+            if path.startswith("/api/auth/") and path != "/api/auth/refresh":
+                await run_in_threadpool(saved, "_accounts", False)  # before the response
+            elif user and path != "/api/documents/process":
+                chroma = request.method == "DELETE" and path.startswith("/api/documents/")
+                body = response.body_iterator
+
+                async def then_save():
+                    async for chunk in body:
+                        yield chunk
+                    await run_in_threadpool(saved, user, chroma)
+                    if path == "/api/chat":
+                        await run_in_threadpool(saved, "_accounts", False)  # question counts
+
+                response.body_iterator = then_save()
+        return response
+
+    return fastapi_app

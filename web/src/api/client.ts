@@ -32,6 +32,8 @@ export interface ApiClient {
   documentFileUrl(id: string): string
   getPage(documentId: string, page: number): Promise<PageText>
   attachmentUrl(attachmentPath: string): string
+  /** A src for <img>: the URL itself locally, a blob URL fetched with the sign-in headers when hosted. */
+  imageSrc(url: string): Promise<string>
   getResults(): Promise<Results>
 }
 

@@ -15,7 +15,15 @@ async function errorMessage(response: Response): Promise<string> {
   return `${response.status} ${response.statusText}`.trim()
 }
 
-export function createHttpClient(baseUrl: string): ApiClient {
+export interface HttpOptions {
+  /** Extra headers on every request (the hosted copy: visitor id and access token). */
+  headers?: () => Record<string, string>
+  /** Called once on a 401; returns true when a fresh token was obtained, so the call is retried. */
+  onUnauthorized?: () => Promise<boolean>
+}
+
+export function createHttpClient(baseUrl: string, options: HttpOptions = {}): ApiClient {
+  const extra = () => options.headers?.() ?? {}
   const url = (path: string) => `${baseUrl.replace(/\/$/, '')}${path}`
 
   // Required by the API on state-changing requests; it forces a CORS preflight, so other
@@ -25,13 +33,16 @@ export function createHttpClient(baseUrl: string): ApiClient {
   async function request<T>(path: string, init?: RequestInit): Promise<T> {
     let response: Response
     const unsafe = init?.method && init.method !== 'GET'
+    const send = () =>
+      fetch(url(path), {
+        ...init,
+        headers: { ...init?.headers, ...extra(), ...(unsafe ? APP_HEADER : {}) },
+      })
     try {
-      response = await fetch(
-        url(path),
-        unsafe ? { ...init, headers: { ...init.headers, ...APP_HEADER } } : init,
-      )
+      response = await send()
+      if (response.status === 401 && (await options.onUnauthorized?.())) response = await send()
     } catch {
-      throw new ApiError(0, `Cannot reach the PrivateRAG API at ${baseUrl}. Is it running?`)
+      throw new ApiError(0, `Cannot reach the PrivateRAG API at ${baseUrl || 'this site'}.`)
     }
     if (!response.ok) throw new ApiError(response.status, await errorMessage(response))
     return (response.status === 204 ? undefined : await response.json()) as T
@@ -73,7 +84,7 @@ export function createHttpClient(baseUrl: string): ApiClient {
           method: 'POST',
           body: form,
           signal,
-          headers: APP_HEADER,
+          headers: { ...extra(), ...APP_HEADER },
         })
       } catch {
         if (signal?.aborted) return
@@ -104,6 +115,12 @@ export function createHttpClient(baseUrl: string): ApiClient {
     documentFileUrl: (id) => url(`/api/documents/${id}/file`),
     getPage: (id, page) => request(`/api/documents/${id}/pages/${page}`),
     attachmentUrl: (path) => url(`/api/attachments/${path.split('/').pop()}`),
+    imageSrc: async (src) => {
+      if (!options.headers) return src
+      const response = await fetch(src, { headers: extra() })
+      if (!response.ok) throw new ApiError(response.status, await errorMessage(response))
+      return URL.createObjectURL(await response.blob())
+    },
     getResults: () => request('/api/results'),
   }
 }

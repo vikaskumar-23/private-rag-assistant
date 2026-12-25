@@ -53,6 +53,8 @@ def process_documents(state: AppState, todo: list[dict]) -> None:
     finally:
         progress.running, progress.step, progress.current = False, "ready", None
         state.reload_index()
+        if state.on_change:
+            state.on_change(True)
 
 
 def ingest_document(state: AppState, document_id: str, progress: Progress | None = None) -> bool:

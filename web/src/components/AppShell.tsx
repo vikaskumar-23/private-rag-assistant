@@ -1,11 +1,12 @@
 import { Menu, X } from 'lucide-react'
 import { useState } from 'react'
 import { NavLink, Outlet, useLocation } from 'react-router'
-import { isShowcase } from '../api'
+import { isHosted, isShowcase } from '../api'
 import { DocumentsProvider } from '../hooks/useDocuments'
 import { SessionsProvider } from '../hooks/useSessions'
 import { Logo } from './Logo'
-import { ShowcaseBanner } from './ShowcaseBanner'
+import { AccountMenu } from './AccountMenu'
+import { HostedBanner, ShowcaseBanner } from './ShowcaseBanner'
 import { Sidebar } from './Sidebar'
 import { ThemeToggle } from './ThemeToggle'
 
@@ -33,6 +34,7 @@ export function AppShell() {
             Skip to content
           </a>
           {isShowcase && <ShowcaseBanner />}
+          {isHosted && <HostedBanner />}
           <header className="flex items-center gap-2 border-b border-rule bg-paper px-3 py-1.5 md:gap-4 md:px-4">
             {onChat && (
               <button
@@ -64,7 +66,10 @@ export function AppShell() {
                 Experiments
               </NavLink>
             </nav>
-            <ThemeToggle className="ml-auto" />
+            <div className="ml-auto flex items-center gap-1">
+              {isHosted && <AccountMenu onChange={() => window.location.assign('/')} />}
+              <ThemeToggle />
+            </div>
           </header>
           <div className="relative flex min-h-0 flex-1">
             {onChat && <Sidebar open={menuOpen} />}

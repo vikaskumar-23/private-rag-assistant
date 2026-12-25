@@ -1,7 +1,8 @@
 import { MessageSquarePlus, Trash2 } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { NavLink, useNavigate, useParams } from 'react-router'
-import { api, isShowcase } from '../api'
+import { api, isHosted, isShowcase } from '../api'
+import { currentUser } from '../api/session'
 import { useDocuments } from '../hooks/useDocuments'
 import { useSessions } from '../hooks/useSessions'
 import { groupByDay } from '../lib/format'
@@ -47,7 +48,13 @@ export function Sidebar({ open }: { open: boolean }) {
           await api.deleteDocument(d.id)
           docs.refresh()
         }}
-        demoReason={isShowcase ? 'Sample documents are already added in this demo.' : undefined}
+        demoReason={
+          isShowcase
+            ? 'Sample documents are already added in this demo.'
+            : isHosted && !currentUser()
+              ? 'Sign in to add your own files. You can ask about the samples without an account.'
+              : undefined
+        }
       />
       {docs.error && (
         <p className="px-4 text-sm text-danger">Documents could not be loaded: {docs.error}</p>
