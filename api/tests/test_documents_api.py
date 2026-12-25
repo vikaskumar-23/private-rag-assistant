@@ -156,3 +156,43 @@ def test_processing_tells_the_state_when_its_index_changed(
     _upload(client, make_pdf(tmp_path / "policy.pdf", POLICY))
     _process(client)
     assert calls == [True]  # the hosted copy saves the new index after processing
+
+
+def test_a_store_failure_fails_that_document_and_the_run_goes_on(client, tmp_path, monkeypatch):
+    first = _upload(client, make_pdf(tmp_path / "a.pdf", POLICY)).json()[0]["id"]
+    _upload(client, make_pdf(tmp_path / "b.pdf", POLICY))
+    real = client.state.store.delete_document
+
+    def broken(document_id: str) -> None:  # the clean-up itself fails for the first document
+        if document_id == first:
+            raise RuntimeError("vector store unavailable")
+        real(document_id)
+
+    monkeypatch.setattr(client.state.store, "delete_document", broken)
+    progress = _process(client)
+    assert (progress["running"], progress["done"], progress["failed"]) == (False, 2, 1)
+    status = {d["filename"]: d["status"] for d in client.get("/api/documents").json()}
+    assert status == {"a.pdf": "failed", "b.pdf": "ready"}
+
+
+def test_documents_left_processing_by_a_stopped_process_are_processed_again(client, tmp_path):
+    (doc,) = _upload(client, make_pdf(tmp_path / "a.pdf", POLICY)).json()
+    with client.state.connect() as conn:  # a run that died with the process
+        conn.execute("UPDATE documents SET status = 'processing' WHERE id = ?", (doc["id"],))
+    _process(client)
+    (doc,) = client.get("/api/documents").json()
+    assert doc["status"] == "ready"
+
+
+def test_a_document_still_being_processed_is_not_claimed_again(client, tmp_path):
+    from app.services import ingest
+
+    (doc,) = _upload(client, make_pdf(tmp_path / "a.pdf", POLICY)).json()
+    with client.state.connect() as conn:
+        conn.execute("UPDATE documents SET status = 'processing' WHERE id = ?", (doc["id"],))
+    key = (str(client.state.db_path), doc["id"])
+    ingest.RUNNING.add(key)  # another state object of the same account is processing it now
+    try:
+        assert ingest.start_processing(client.state) == []
+    finally:
+        ingest.RUNNING.discard(key)

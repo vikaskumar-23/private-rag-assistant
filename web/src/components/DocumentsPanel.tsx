@@ -40,7 +40,10 @@ export function DocumentsPanel({
   const input = useRef<HTMLInputElement>(null)
   const [error, setError] = useState<string | null>(null)
   const running = Boolean(progress?.running)
-  const todo = documents.some((d) => d.status === 'added' || d.status === 'failed')
+  // "processing" with no run going means the server stopped mid-run: processing again picks it up.
+  const todo = documents.some(
+    (d) => d.status === 'added' || d.status === 'failed' || (d.status === 'processing' && !running),
+  )
 
   async function run(action: () => Promise<void>) {
     setError(null)

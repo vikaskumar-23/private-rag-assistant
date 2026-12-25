@@ -6,6 +6,7 @@ page can show the steps; running it again only picks up documents that are new o
 
 import base64
 import logging
+import threading
 from contextlib import closing
 from dataclasses import dataclass
 from pathlib import Path
@@ -17,6 +18,11 @@ from app.rag.prompt import DESCRIBE_IMAGE
 from app.state import AppState
 
 log = logging.getLogger(__name__)
+
+# (database file, document id) of every document this process is processing now. A document
+# marked "processing" but missing here was left by a process that stopped, and is claimed again.
+RUNNING: set[tuple[str, str]] = set()
+_RUNNING_LOCK = threading.Lock()
 
 
 @dataclass
@@ -36,8 +42,11 @@ def start_processing(state: AppState) -> list[dict] | None:
     with state.process_lock:
         if state.progress.running:
             return None
-        with closing(state.connect()) as conn:
-            todo = repo.claim_documents_to_process(conn)
+        db = str(state.db_path)
+        with _RUNNING_LOCK, closing(state.connect()) as conn:
+            running = frozenset(doc for path, doc in RUNNING if path == db)
+            todo = repo.claim_documents_to_process(conn, running)
+            RUNNING.update((db, d["id"]) for d in todo)
         state.progress = Progress(running=bool(todo), step="read" if todo else "ready")
         state.progress.total = len(todo)
         return todo
@@ -45,13 +54,22 @@ def start_processing(state: AppState) -> list[dict] | None:
 
 def process_documents(state: AppState, todo: list[dict]) -> None:
     progress = state.progress
+    db = str(state.db_path)
     try:
         for document in todo:
             progress.current = document["filename"]
-            ok = ingest_document(state, document["id"], progress)
+            try:
+                ok = ingest_document(state, document["id"], progress)
+            except Exception:  # even marking it failed failed: it is claimed again next run
+                log.exception("Could not record the result for document %s", document["id"])
+                ok = False
             progress.done += 1
             progress.failed += not ok
+            with _RUNNING_LOCK:
+                RUNNING.discard((db, document["id"]))
     finally:
+        with _RUNNING_LOCK:
+            RUNNING.difference_update((db, d["id"]) for d in todo)
         progress.running, progress.step, progress.current = False, "ready", None
         state.reload_index()
         if state.on_change:
@@ -61,8 +79,8 @@ def process_documents(state: AppState, todo: list[dict]) -> None:
 def ingest_document(state: AppState, document_id: str, progress: Progress | None = None) -> bool:
     progress = progress or Progress()
     with closing(state.connect()) as conn:
-        _forget_chunks(state, conn, document_id)  # a failed earlier attempt may have left some
         try:
+            _forget_chunks(state, conn, document_id)  # a failed earlier attempt may have left some
             path = document_file(state, document_id)
             if path is None:
                 raise FileNotFoundError(document_id)
@@ -104,7 +122,10 @@ def ingest_document(state: AppState, document_id: str, progress: Progress | None
             # Any failure (unreadable PDF, Ollama down, document deleted meanwhile) must leave
             # the document visibly failed rather than stuck in "processing".
             log.exception("Indexing failed for document %s", document_id)
-            _forget_chunks(state, conn, document_id)
+            try:
+                _forget_chunks(state, conn, document_id)
+            except Exception:  # the next attempt forgets them first anyway
+                log.exception("Could not remove the chunks of document %s", document_id)
             repo.finish_document(conn, document_id, pages=0, status="failed")
             return False
 

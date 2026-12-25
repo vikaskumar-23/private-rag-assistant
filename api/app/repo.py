@@ -122,16 +122,21 @@ def create_document(
     )
 
 
-def claim_documents_to_process(conn: sqlite3.Connection) -> list[dict[str, Any]]:
-    """Mark every added or failed document as processing, and return them."""
+def claim_documents_to_process(
+    conn: sqlite3.Connection, running: frozenset[str] = frozenset()
+) -> list[dict[str, Any]]:
+    """Mark every added or failed document as processing, and return them. Documents already
+    "processing" are claimed too unless their id is in `running`: they were left by a process
+    that stopped mid-run."""
     with conn:
         conn.execute("BEGIN IMMEDIATE")
         rows = [
             dict(r)
             for r in conn.execute(
-                "SELECT id, filename, kind FROM documents WHERE status IN ('added', 'failed')"
-                " ORDER BY created_at, rowid"
+                "SELECT id, filename, kind FROM documents"
+                " WHERE status IN ('added', 'failed', 'processing') ORDER BY created_at, rowid"
             )
+            if r["id"] not in running
         ]
         conn.executemany(
             "UPDATE documents SET status = 'processing' WHERE id = ?", [(r["id"],) for r in rows]
