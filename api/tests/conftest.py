@@ -1,6 +1,18 @@
+import sqlite3
+from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
+
+from app import db
+
+
+@pytest.fixture
+def conn(tmp_path: Path) -> Iterator[sqlite3.Connection]:
+    connection = db.connect(tmp_path / "test.sqlite")
+    db.init_schema(connection)
+    yield connection
+    connection.close()
 
 
 @pytest.fixture
