@@ -116,7 +116,7 @@ the environment: `modal deploy hosted/modal_app.py`.
 - **web** (CPU): the FastAPI app, no models. Each account's data is a local working copy saved to a
   small Modal Volume by `hosted/storage.py` (new versions, pointer file switched last).
 - **worker** (one T4, or an L4 when no T4 is free): Ollama, the re-ranker and Whisper, models baked
-  into the image. It scales to zero after 2 idle minutes. The L4 fallback did not shorten the wait:
+  into the image. It scales to zero after 1 idle minute (a start takes about 25 s, so a short tail saves GPU time). The L4 fallback did not shorten the wait:
   every measured cold start got a T4 within seconds. The wait (237 and 241 s) was the CUDA driver
   compiling Ollama's GPU kernels for the T4 at each start; reading the 3.2 GB of weights took 2-4 s.
   The image now compiles them once at build time on a T4 into `CUDA_CACHE_PATH` (48 MB): two true
@@ -146,7 +146,12 @@ monthly limit, so the worst case below must stay under it.
 | Volume | capped at 4.5 GB | $0.41 |
 | **Total** | | **$23.87** |
 
-The cap is on GPU time, not only on starts: each start books its 2-minute idle tail at once and
+That is the month from 1 January. Through 31 December the cap is 60 minutes a day
+(`gpu_seconds_per_day` in `hosted/remote.py` picks it by UTC date, so nothing has to be undone):
+December had $1.43 billed when this was set, and its last 7 days cost at most $6.80 of GPU
+(65 min/day at $0.90/h) plus $2.34 of web function, about $10.57 for the month.
+
+The cap is on GPU time, not only on starts: each start books its 1-minute idle tail at once and
 every awake spell adds its length (`hosted/remote.py`, `WorkerStatus`), kept in the accounts database
 so a restart does not reset it. A cap on starts alone would not bound processing, which keeps one
 start awake for as long as files arrive. The overshoot is the last idle tail plus a call that began

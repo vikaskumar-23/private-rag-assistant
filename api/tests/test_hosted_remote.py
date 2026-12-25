@@ -155,3 +155,22 @@ def test_a_boot_still_running_is_reported_as_starting():
     status.start()
     assert status.state() == "starting"
     assert status.state() == "starting"  # the boot is not forgotten after the first check
+
+
+def test_the_daily_gpu_cap_is_60_minutes_until_31_december_then_25():
+    from datetime import date
+
+    from hosted.remote import gpu_seconds_per_day
+
+    assert gpu_seconds_per_day(date(2026, 12, 31)) == 60 * 60
+    assert gpu_seconds_per_day(date(2027, 1, 1)) == 25 * 60
+
+
+def test_the_limit_message_says_when_live_answers_return(tmp_path):
+    store = AccountStore(tmp_path / "a.sqlite")
+    status = WorkerStatus(fake_worker(), budget=store, limit_s=lambda: 60.0)
+    status.start()
+    assert status.over_limit()  # the start booked a 120 s idle tail
+    with pytest.raises(GpuLimitError, match="5:30 am India time"):
+        status.wake()
+    store.close()
