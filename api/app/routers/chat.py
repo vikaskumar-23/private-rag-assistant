@@ -10,6 +10,7 @@ from app import repo
 from app.deps import ConnDep, StateDep
 from app.schemas import Message, Scope, Session, SessionCreate
 from app.services.chat import stream_answer
+from app.sse import with_heartbeat
 from app.uploads import IMAGE_TYPES, image_extension, read_limited
 
 router = APIRouter(prefix="/api")
@@ -84,13 +85,15 @@ def chat(
         name = f"{uuid.uuid4().hex}.{ext}"
         (state.images_dir / name).write_bytes(data)
         attachment = f"images/{name}"
-    stream = stream_answer(
-        state,
-        session_id=session_id,
-        content=content.strip(),
-        kind=kind,
-        model=model,
-        attachment=attachment,
+    stream = with_heartbeat(
+        stream_answer(
+            state,
+            session_id=session_id,
+            content=content.strip(),
+            kind=kind,
+            model=model,
+            attachment=attachment,
+        )
     )
     return StreamingResponse(
         stream,
