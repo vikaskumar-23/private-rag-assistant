@@ -10,6 +10,7 @@ export const router = createBrowserRouter([
     Component: AppShell,
     children: [
       { index: true, Component: ChatRoute },
+      { path: 'chat/:sessionId', Component: ChatRoute },
       { path: 'experiments', Component: ExperimentsPage },
       { path: '*', Component: NotFoundPage },
     ],

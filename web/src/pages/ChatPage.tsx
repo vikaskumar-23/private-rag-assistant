@@ -1,10 +1,189 @@
+import { useEffect, useRef, useState } from 'react'
+import { useLocation, useNavigate, useParams } from 'react-router'
+import { api, type ModelInfo } from '../api'
+import { ChatBar } from '../components/ChatBar'
+import { Answer, Question } from '../components/MessageItem'
+import { ModelPicker } from '../components/ModelPicker'
 import { StatePanel } from '../components/StatePanel'
+import { useConversation, type Outgoing } from '../hooks/useConversation'
+import { useSessions } from '../hooks/useSessions'
 
-/** Step 01: the shell only. The chat arrives with step 03. */
+const MODEL_KEY = 'privaterag.model'
+
+/** Remount per chat so every piece of per-chat state starts fresh. */
 export function ChatRoute() {
+  const { sessionId } = useParams()
+  return <ChatPage key={sessionId ?? 'new'} />
+}
+
+/** Step 03: chat with the local model. Documents and citations arrive in steps 05 and 07. */
+function ChatPage() {
+  const { sessionId } = useParams()
+  const navigate = useNavigate()
+  const location = useLocation()
+  const { refresh: refreshSessions } = useSessions()
+  const conversation = useConversation(sessionId, refreshSessions)
+  const [models, setModels] = useState<ModelInfo[] | null>(null)
+  const [model, setModel] = useState(() => localStorage.getItem(MODEL_KEY) ?? '')
+  const [modelError, setModelError] = useState<string | null>(null)
+  const pendingSent = useRef(false)
+  const endRef = useRef<HTMLDivElement>(null)
+  const { send } = conversation
+
+  useEffect(() => {
+    api.listModels().then(
+      (list) => {
+        setModels(list)
+        setModel((current) =>
+          list.some((m) => m.name === current)
+            ? current
+            : ((list.find((m) => m.default) ?? list[0])?.name ?? ''),
+        )
+      },
+      (e: Error) => {
+        setModels([])
+        setModelError(e.message)
+      },
+    )
+  }, [])
+
+  useEffect(() => {
+    if (model) localStorage.setItem(MODEL_KEY, model)
+  }, [model])
+
+  // A first question typed on the new-chat screen arrives here after the session is created.
+  // Sent from a timer so StrictMode's mount, unmount, mount cycle in development cannot
+  // abort it before it starts.
+  useEffect(() => {
+    const pending = (location.state as { pending?: Outgoing } | null)?.pending
+    if (!sessionId || !pending || pendingSent.current) return
+    const timer = window.setTimeout(() => {
+      pendingSent.current = true
+      navigate(location.pathname, { replace: true, state: null })
+      void send(sessionId, pending)
+    })
+    return () => window.clearTimeout(timer)
+  }, [sessionId, location, navigate, send])
+
+  useEffect(() => {
+    endRef.current?.scrollIntoView({ block: 'end' })
+  }, [conversation.messages, conversation.draft?.answer])
+
+  async function handleSend(message: Omit<Outgoing, 'model'>) {
+    const outgoing: Outgoing = { ...message, ...(model ? { model } : {}) }
+    if (sessionId) return send(sessionId, outgoing)
+    const session = await api.createSession()
+    refreshSessions()
+    navigate(`/chat/${session.id}`, { state: { pending: outgoing } })
+  }
+
+  const { messages, draft, loading, loadError, sendError } = conversation
+  const empty = !loading && !loadError && messages.length === 0 && !draft
+
   return (
-    <StatePanel kind="empty" title="Chat with your documents">
-      The chat appears here after step 03.
-    </StatePanel>
+    <div className="flex min-h-0 flex-1">
+      <div className="flex min-w-0 flex-1 flex-col">
+        <div className="flex flex-wrap items-center gap-x-6 gap-y-2 border-b border-rule bg-paper px-4 py-3 md:px-8">
+          <ModelPicker models={models} value={model} onChange={setModel} />
+        </div>
+
+        {/* Focusable so keyboard users can scroll a long conversation. */}
+        <div
+          className="relative min-h-0 flex-1 overflow-y-auto"
+          role="region"
+          aria-label="Conversation"
+          tabIndex={0}
+        >
+          {loading && <StatePanel kind="loading" title="Loading the conversation…" />}
+          {loadError && (
+            <StatePanel kind="error" title="This chat could not be loaded">
+              {loadError}
+            </StatePanel>
+          )}
+          {empty && <EmptyChat modelError={modelError} />}
+          {(messages.length > 0 || draft) && <h1 className="sr-only">Chat</h1>}
+          {(messages.length > 0 || draft) && (
+            <ol aria-label="Conversation" className="mx-auto max-w-3xl space-y-8 px-4 py-8 md:px-8">
+              {messages.map((m) => (
+                <li
+                  key={m.id}
+                  className={m.role === 'user' ? 'pt-4 first:pt-0' : ''}
+                  data-answer={m.role === 'assistant' ? 'live' : undefined}
+                  data-state={m.role === 'assistant' ? 'done' : undefined}
+                >
+                  {m.role === 'user' ? (
+                    <Question content={m.content} kind={m.kind} imageUrl={null} />
+                  ) : (
+                    <Answer
+                      content={m.content}
+                      citations={[]}
+                      refused={false}
+                      onOpenCitation={() => {}}
+                    />
+                  )}
+                </li>
+              ))}
+              {draft && (
+                <>
+                  <li className="pt-4 first:pt-0">
+                    <Question content={draft.question.content} kind="text" imageUrl={null} />
+                  </li>
+                  <li data-answer="live" data-state={draft.done ? 'done' : 'streaming'}>
+                    {draft.answer ? (
+                      <Answer
+                        content={draft.answer}
+                        citations={[]}
+                        refused={false}
+                        streaming={!draft.done}
+                        onOpenCitation={() => {}}
+                      />
+                    ) : (
+                      <p role="status" className="text-ink-soft">
+                        Thinking…
+                      </p>
+                    )}
+                  </li>
+                </>
+              )}
+              {sendError && (
+                <li
+                  role="alert"
+                  className="rounded-lg border border-danger/40 bg-paper px-4 py-3 text-danger"
+                >
+                  {sendError}
+                </li>
+              )}
+            </ol>
+          )}
+          <div ref={endRef} />
+        </div>
+
+        <ChatBar
+          streaming={Boolean(draft && !draft.done)}
+          onSend={handleSend}
+          onStop={conversation.stop}
+        />
+      </div>
+    </div>
+  )
+}
+
+function EmptyChat({ modelError }: { modelError: string | null }) {
+  return (
+    <div className="mx-auto max-w-xl px-6 py-16">
+      <h1 className="text-xl font-semibold">Chat with your documents</h1>
+      <p className="mt-3 leading-7 text-ink-soft">
+        Ask a question and the local model answers. Documents, citations and refusals arrive in the
+        next steps. Everything runs on this computer.
+      </p>
+      {modelError && (
+        <p
+          role="alert"
+          className="mt-6 rounded-lg border border-danger/40 bg-paper px-4 py-3 text-danger"
+        >
+          {modelError}
+        </p>
+      )}
+    </div>
   )
 }
