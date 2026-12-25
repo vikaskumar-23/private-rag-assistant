@@ -27,7 +27,7 @@ WORKER_IDLE_S = 120
 # Daily cap on GPU time, worst case all on an L4. See docs/development.md, "What the hosted
 # copy can cost", for the arithmetic: a month at this cap plus an always-on web container stays
 # inside the $25 Modal limit.
-GPU_SECONDS_PER_DAY = 35 * 60
+GPU_SECONDS_PER_DAY = 25 * 60
 VOLUME_CAP_BYTES = 4_500_000_000
 
 
@@ -129,6 +129,10 @@ class Worker:
         import sys
 
         booted = time.time()
+        phases: list[str] = []
+
+        def mark(name: str) -> None:  # boot timing per step, printed once ready
+            phases.append(f"{name} {time.time() - booted:.1f}")
 
         sys.path.insert(0, "/root/api")
         from app.config import load_settings
@@ -136,18 +140,25 @@ class Worker:
         from app.rag.retrieve import Reranker
         from app.speech import Transcriber
 
+        mark("imports")
         _start_ollama()
+        mark("ollama")
         settings = load_settings()
         self.client = OllamaClient("http://127.0.0.1:11434", 300, "10m")
         self.reranker = Reranker(RERANKER, "cuda")
+        mark("reranker")
         whisper = settings.whisper.model_copy(update={"model": "/models/whisper-small"})
         self.transcriber = Transcriber(whisper, Path("/models"))
+        mark("whisper")
         self.client.embed(EMBED_MODEL, ["warm up"])  # load the models before the first visitor
+        mark("embed model")
         self.client.chat(
             CHAT_MODEL, [{"role": "user", "content": "Say ok."}], options={"num_predict": 1}
         )
+        mark("chat model")
         query = ["nvidia-smi", "--query-gpu=name", "--format=csv,noheader"]
         self.gpu = subprocess.run(query, capture_output=True, text=True).stdout.strip()
+        print("boot steps (s since start): " + ", ".join(phases))
         print(f"worker ready on {self.gpu} after {time.time() - booted:.1f} s")
 
     @modal.method()

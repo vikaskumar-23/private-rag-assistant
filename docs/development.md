@@ -115,8 +115,8 @@ the environment: `modal deploy hosted/modal_app.py`.
 
 - **web** (CPU): the FastAPI app, no models. Each account's data is a local working copy saved to a
   small Modal Volume by `hosted/storage.py` (new versions, pointer file switched last).
-- **worker** (one T4): Ollama, the re-ranker and Whisper, models baked into the image. It scales to
-  zero after 2 idle minutes. The page asks it to start and polls `/api/worker/status`, so no web
+- **worker** (one T4, or an L4 when no T4 is free): Ollama, the re-ranker and Whisper, models baked
+  into the image. It scales to zero after 2 idle minutes. The page asks it to start and polls `/api/worker/status`, so no web
   request (capped at 150 s by the host) waits through a cold start.
 - The site reaches the backend through a Vercel rewrite of `/api`, so the sign-in cookie is
   first-party.
@@ -124,3 +124,26 @@ the environment: `modal deploy hosted/modal_app.py`.
   never in the repository.
 - Limits: 30 questions a day per account, 10 without an account per address, a server-wide daily cap,
   20 documents and 50 MB per account.
+- Uploaded PDFs are parsed in a child process with a 120 s time limit and, on Linux, a 1 GB memory
+  limit; the web function itself has a hard 3 GB memory limit.
+- Vercel's free plan allows 100 deployments a day; `vercel.json` builds only `main`.
+
+### What the hosted copy can cost
+
+Modal bills per second. Rates from `modal billing rates` on 25 Dec: L4 $0.74/h, T4 $0.54/h, CPU
+$0.0473 per core-hour, memory $0.008 per GiB-hour, Volume $0.09 per GiB-month. The account has a $25
+monthly limit, so the worst case below must stay under it.
+
+| Part | Worst case | Per month |
+|---|---|---|
+| GPU worker, all on an L4 | 25 min/day cap + 5 min overshoot, at $0.90/h (GPU, 7.75 GiB RAM, 2 cores) | $13.45 |
+| Web function, never asleep | 0.125 core + up to 1 GiB, $0.014/h for 720 h | $10.02 |
+| Volume | capped at 4.5 GB | $0.41 |
+| **Total** | | **$23.87** |
+
+The cap is on GPU time, not only on starts: each start books its 2-minute idle tail at once and
+every awake spell adds its length (`hosted/remote.py`, `WorkerStatus`), kept in the accounts database
+so a restart does not reset it. A cap on starts alone would not bound processing, which keeps one
+start awake for as long as files arrive. The overshoot is the last idle tail plus a call that began
+before the limit. Past the cap the page says so and the recorded sample answers still work.
+
