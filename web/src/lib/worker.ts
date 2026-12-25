@@ -3,7 +3,7 @@
  * requests after 150 s). */
 export async function waitForWorker(
   onWaiting: (seconds: number) => void,
-  { intervalMs = 2000, timeoutMs = 360_000 } = {}, // cold starts measured 228-246 s
+  { intervalMs = 2000, timeoutMs = 360_000 } = {}, // cold starts take 24-27 s; a GPU queue can add minutes
 ): Promise<void> {
   const call = async (method: 'POST' | 'GET', path: string) => {
     const response = await fetch(path, { method, headers: { 'X-PrivateRAG': '1' } })
