@@ -41,6 +41,9 @@ function ChatPage() {
   const [suggestions, setSuggestions] = useState<RecordedQuestion[]>([])
   const [starting, setStarting] = useState<number | null>(null)
   const [startError, setStartError] = useState<string | null>(null)
+  // Shown in the status line only for a sample-question click; a typed question goes back into
+  // the box, which shows the reason itself.
+  const [startErrorInStatus, setStartErrorInStatus] = useState(false)
   const [fixtures, setFixtures] = useState<ShowcaseFixtures | null>(null)
   const [recorded, setRecorded] = useState<string | null>(null)
   const pendingSent = useRef(false)
@@ -102,7 +105,7 @@ function ChatPage() {
     refreshDocuments()
   }
 
-  async function handleSend(message: Omit<Outgoing, 'model'>) {
+  async function handleSend(message: Omit<Outgoing, 'model'>, fromSuggestion = false) {
     const outgoing: Outgoing = { ...message, ...(model ? { model } : {}) }
     if (isHosted) {
       setStartError(null)
@@ -114,6 +117,8 @@ function ChatPage() {
         setRecorded(null)
       } catch (e) {
         setStartError((e as Error).message)
+        setStartErrorInStatus(fromSuggestion)
+        if (!fromSuggestion) throw e // the composer puts the question back and shows why
         return
       } finally {
         setStarting(null)
@@ -229,10 +234,10 @@ function ChatPage() {
                   <button
                     type="button"
                     onClick={() =>
-                      void handleSend({
-                        content: s.content,
-                        kind: s.kind === 'voice' ? 'voice' : 'text',
-                      })
+                      void handleSend(
+                        { content: s.content, kind: s.kind === 'voice' ? 'voice' : 'text' },
+                        true,
+                      )
                     }
                     className="rounded-full border border-rule bg-paper px-3 py-1.5 text-left text-sm hover:border-ink-soft"
                   >
@@ -243,7 +248,7 @@ function ChatPage() {
             </ul>
           </div>
         )}
-        {(starting !== null || startError) && (
+        {(starting !== null || (startError && startErrorInStatus)) && (
           <p
             role="status"
             className={`mx-auto w-full max-w-3xl px-4 pt-3 text-sm md:px-8 ${startError ? 'text-danger' : 'text-ink-soft'}`}
