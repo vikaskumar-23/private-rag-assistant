@@ -206,6 +206,9 @@ def web():
     settings = load_settings()
     settings.accounts.enabled = True
     settings.accounts.sample_dir = "/samples"
+    # Measured on 25 Dec: about $0.14 for a 20-question session including the cold start and the
+    # idle tail, so 100 questions a day keeps a month well inside the $25 limit.
+    settings.accounts.server_questions_per_day = 100
     settings.cors_origins = [o for o in os.environ.get("PRAG_CORS_ORIGINS", "").split(",") if o]
     paths = settings.paths.model_copy(update={"data_dir": "/tmp/app"})
     settings = settings.model_copy(update={"paths": paths})
