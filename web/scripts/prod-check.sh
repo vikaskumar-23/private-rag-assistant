@@ -78,7 +78,7 @@ until_true "document.body.innerText.includes('Sign in')" 30 || fail "no Sign in 
 cold=$(date +%s)
 $B find label "Ask about your documents" fill "What is the minimum password length for single-factor authentication?" > /dev/null
 $B press Enter > /dev/null
-until_true "[...document.querySelectorAll('[data-answer=live] button')].some(b => b.innerText.includes('(source:'))" 480 \
+until_true "[...document.querySelectorAll('[data-answer=live][data-state=done] button')].some(b => b.innerText.includes('(source:'))" 480 \
   || fail "a cold first question got no cited answer"
 $B screenshot "$OUT/signed-out-cold-answer-1440.png" > /dev/null
 ok "signed out, from a sleeping GPU: live cited answer $(($(date +%s) - cold)) s after asking"
@@ -112,11 +112,11 @@ ok "uploaded and processed"
 
 $B find label "Ask about your documents" fill "Which tool makes a backup of a single PostgreSQL database?" > /dev/null
 $B press Enter > /dev/null
-until_true "[...document.querySelectorAll('[data-answer=live] button')].some(b => b.innerText.includes('(source:'))" 300 \
+until_true "[...document.querySelectorAll('[data-answer=live][data-state=done] button')].some(b => b.innerText.includes('(source:'))" 300 \
   || fail "no cited answer"
 ok "answer with a citation"
 $B screenshot "$OUT/signed-in-answer-1440.png" > /dev/null
-js "[...document.querySelectorAll('[data-answer=live] button')].find(b => b.innerText.includes('(source:')).click(), true" > /dev/null
+js "[...document.querySelectorAll('[data-answer=live][data-state=done] button')].find(b => b.innerText.includes('(source:')).click(), true" > /dev/null
 until_true "!!document.querySelector('[aria-labelledby=source-heading]') && !document.querySelector('[aria-labelledby=source-heading]').innerText.includes('Opening page')" 30 \
   || fail "citation did not open the source page"
 $B screenshot "$OUT/signed-in-source-1440.png" > /dev/null

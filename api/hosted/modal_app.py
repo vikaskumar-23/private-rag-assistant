@@ -25,6 +25,7 @@ CHAT_MODEL = "qwen3.5:4b-q4_K_M"
 EMBED_MODEL = "nomic-embed-text"
 RERANKER = "BAAI/bge-reranker-base"
 SAMPLES = ["postgresql-17-backup-and-restore.pdf", "irs-pub-15b.pdf", "nist-sp-800-63b-4.pdf"]
+CHAT_NUM_CTX = 8192  # config.yaml chat.num_ctx: Ollama reloads a model when it changes
 WORKER_IDLE_S = 60  # a start takes ~25 s, and each start books its whole idle tail
 VOLUME_CAP_BYTES = 4_500_000_000
 
@@ -50,20 +51,28 @@ def _start_ollama() -> None:
 
 
 def _warm_cuda_kernels(gpu: str) -> None:
-    """Build step on a GPU: run both models once so the CUDA driver compiles their kernels into
-    CUDA_CACHE_PATH, which is saved in the image. Without it every cold start spent about 220 s
-    compiling (measured: 73 s embed + 152 s chat model; 2.5 s + 3.7 s with the cache)."""
+    """Build step on a GPU: run both models on inputs of the sizes the app sends, so the CUDA
+    driver compiles their kernels into CUDA_CACHE_PATH, which is saved in the image. Without it
+    every cold start spent about 220 s compiling (measured: 73 s embed + 152 s chat model; 2.5 s
+    + 3.7 s with the cache). Kernels depend on input size, so tiny inputs alone left the first
+    real question slow (query embedding 24.9 s, first token 9.0 s)."""
     import httpx
 
     _start_ollama()
-    base, long_prompt = "http://127.0.0.1:11434/api", "The policy says passwords matter. " * 150
-    httpx.post(f"{base}/embed", json={"model": EMBED_MODEL, "input": ["a"] * 32}, timeout=900)
-    for prompt in ("Say ok.", long_prompt):  # short and long prompts use different kernels
+    base = "http://127.0.0.1:11434/api"
+    query = "search_query: What is the minimum password length for single-factor authentication?"
+    passage = (
+        "search_document: " + "Verifiers SHALL require passwords of at least 15 characters. " * 30
+    )
+    for batch in ([query], [query] * 2, [passage] * 8, [passage] * 32):
+        httpx.post(f"{base}/embed", json={"model": EMBED_MODEL, "input": batch}, timeout=900)
+    for words in (5, 400, 1200, 2500):  # from a plain chat to a full RAG prompt
+        prompt = "The policy says passwords matter. " * (words // 5)
         body = {
             "model": CHAT_MODEL,
             "prompt": prompt,
             "stream": False,
-            "options": {"num_predict": 16},
+            "options": {"num_predict": 32, "num_ctx": CHAT_NUM_CTX},
         }
         httpx.post(f"{base}/generate", json=body, timeout=900).raise_for_status()
     print(f"CUDA kernels compiled on {gpu}")
@@ -205,6 +214,7 @@ class Worker:
     def start(self) -> None:
         import subprocess
         import sys
+        import threading
 
         booted = time.time()
         phases: list[str] = []
@@ -224,6 +234,10 @@ class Worker:
         settings = load_settings()
         self.client = OllamaClient("http://127.0.0.1:11434", 300, "10m")
         self.reranker = Reranker(RERANKER, "cuda")
+        # The re-ranker loads lazily (torch import, weights, CUDA start); without this the first
+        # question paid for it. Warm it while Ollama loads its models.
+        warm = threading.Thread(target=self.reranker.score, args=("warm up", ["warm up"]))
+        warm.start()
         mark("reranker")
         whisper = settings.whisper.model_copy(update={"model": "/models/whisper-small"})
         self.transcriber = Transcriber(whisper, Path("/models"))
@@ -231,9 +245,13 @@ class Worker:
         self.client.embed(EMBED_MODEL, ["warm up"])  # load the models before the first visitor
         mark("embed model")
         self.client.chat(
-            CHAT_MODEL, [{"role": "user", "content": "Say ok."}], options={"num_predict": 1}
+            CHAT_MODEL,
+            [{"role": "user", "content": "Say ok."}],
+            options={"num_predict": 1, "num_ctx": settings.chat.num_ctx},  # as real chats do
         )
         mark("chat model")
+        warm.join()
+        mark("reranker warm")
         query = ["nvidia-smi", "--query-gpu=name", "--format=csv,noheader"]
         self.gpu = subprocess.run(query, capture_output=True, text=True).stdout.strip()
         print("boot steps (s since start): " + ", ".join(phases))
@@ -255,16 +273,25 @@ class Worker:
 
     @modal.method()
     def chat_stream(self, model: str, messages: list, options: dict | None = None):
+        started, first = time.time(), None
         for part in self.client.chat_stream(model, messages, options=options):
+            first = first or time.time() - started
             yield part.content, part.done, part.stats
+        print(f"timing chat: first token {first or 0:.1f} s, all {time.time() - started:.1f} s")
 
     @modal.method()
     def embed(self, model: str, inputs: list[str], options: dict | None = None) -> list:
-        return self.client.embed(model, inputs, options)
+        started = time.time()
+        vectors = self.client.embed(model, inputs, options)
+        print(f"timing embed {len(inputs)} texts: {time.time() - started:.1f} s")
+        return vectors
 
     @modal.method()
     def rerank(self, query: str, texts: list[str]) -> list[float]:
-        return self.reranker.score(query, texts)
+        started = time.time()
+        scores = self.reranker.score(query, texts)
+        print(f"timing rerank {len(texts)} texts: {time.time() - started:.1f} s")
+        return scores
 
     @modal.method()
     def transcribe(self, data: bytes, name: str) -> dict:

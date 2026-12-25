@@ -168,6 +168,7 @@ function ChatPage() {
                   key={m.id}
                   className={m.role === 'user' ? 'pt-4 first:pt-0' : ''}
                   data-answer={m.role === 'assistant' ? 'live' : undefined}
+                  data-state={m.role === 'assistant' ? 'done' : undefined}
                 >
                   {m.role === 'user' ? (
                     <Question
@@ -197,7 +198,7 @@ function ChatPage() {
                       imageUrl={draft.imageUrl}
                     />
                   </li>
-                  <li data-answer="live">
+                  <li data-answer="live" data-state={draft.done ? 'done' : 'streaming'}>
                     {draft.answer ? (
                       <Answer
                         content={draft.answer}
@@ -260,7 +261,7 @@ function ChatPage() {
             className={`mx-auto w-full max-w-3xl px-4 pt-3 text-sm md:px-8 ${startError ? 'text-danger' : 'text-ink-soft'}`}
           >
             {startError ??
-              `Starting the model on a rented GPU. After a quiet spell this takes about half a minute, and the first answer about a minute more (measured: 24 s, then 49 s); ${starting} s so far.`}
+              `Starting the model on a rented GPU. After a quiet spell this takes about 35 seconds, then the answer a few more (measured: 35 s, then 4 s); ${starting} s so far.`}
           </p>
         )}
         {recorded && recordedReply && fixtures && (starting !== null || startError) && (

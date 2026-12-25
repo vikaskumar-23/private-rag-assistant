@@ -13,7 +13,7 @@ and a technical manual with exact command names (PostgreSQL 17, Backup and Resto
 Sources, licences and checksums: [`api/evals/corpus/SOURCES.md`](../api/evals/corpus/SOURCES.md).
 
 **Questions.** [`api/evals/testset.jsonl`](../api/evals/testset.jsonl) holds 78 questions,
-drafted by an AI agent and checked against the source pages by a second AI (Claude), not by a person: 62 of 63 expected answers matched their page and none of the 15 unanswerable ones is
+drafted by an AI agent and checked against the source pages by a second AI model, not by a person: 62 of 63 expected answers matched their page and none of the 15 unanswerable ones is
 answered anywhere in the six PDFs. The one mismatch, q061, was corrected (all adoption amounts go
 in box 12 with code T, not only the excess); the app had refused q061, so no score changed. Each question names
 the page that answers it, so a reviewer can check it against the PDF:
@@ -184,7 +184,7 @@ the GPU figures are in the next section.
 
 **The judge is generous by construction.** The judge (`qwen3.5:4b-q8_0`) belongs to the same model
 family as the answer model (`qwen3.5:4b-q4_K_M`), so it may favour answers in its own style. Its
-A second AI model (Claude) marked 30 of the 55 answers without seeing the judge's verdicts; they agreed on 27. No person has checked these marks. Read faithfulness and correctness as upper estimates.
+A second AI model marked 30 of the 55 answers without seeing the judge's verdicts; they agreed on 27. No person has checked these marks. Read faithfulness and correctness as upper estimates.
 
 **Why some answerable questions were refused.** Of the 8 false refusals (out of 63), 1 came from
 the refusal threshold (best rerank score 0.21, below 0.5925); in 2 the gold page was not among the
@@ -200,7 +200,7 @@ Softening the prompt is a candidate improvement, which would need a new evaluati
 | Correct (answerable questions, n = 63) | 82.5% |
 | Correct refusals (unanswerable, n = 15) | 100.0% |
 | Refused although answerable | 12.7% |
-| Judge agreement with labels written blind to it | 27 of 30 (labels by a second AI (Claude), not a person) |
+| Judge agreement with labels written blind to it | 27 of 30 (labels by a second AI model, not a person) |
 | Time to full answer, p50 / p95 (CPU only) | 20.7 s / 29.8 s |
 
 Answer model `qwen3.5:4b-q4_K_M`, judge `qwen3.5:4b-q8_0` (same model family as the answer model, so its verdicts may be generous). Of the 15 unanswerable questions, the score threshold stopped 11 before the model and the model refused 4 itself. Of the 8 answerable questions refused by mistake, 1 by the threshold and 7 by the model.
@@ -231,8 +231,8 @@ The app's own path, on the GPU (NVIDIA GeForce RTX 3060 Laptop GPU (6144 MiB)): 
 ### Judge validation
 
 A small local judge makes mistakes, so its verdicts need checking. **Status: checked by a second
-AI, not by a person.** A second AI model (Claude) marked 30 of the 55 answers without seeing the judge's verdicts; they agreed on 27. No person has checked these marks. Supported 28 of 30, correct 29 of 30, both 27 of 30
-(`evals/judge_labels_claude.jsonl`, `uv run python -m evals.judge_agreement`). The judge (`qwen3.5:4b-q8_0`) is the same model family as the model it judges (`qwen3.5:4b-q4_K_M`), which is a real weakness. In the two cases where only the second AI found an unsupported extra claim (q011, q035), the judge passed it, so the judge is lenient on extra claims and 95% faithful is probably a little high. The 30 are the first 30 answered questions, not a random sample.
+AI, not by a person.** A second AI model marked 30 of the 55 answers without seeing the judge's verdicts; they agreed on 27. No person has checked these marks. Supported 28 of 30, correct 29 of 30, both 27 of 30
+(`evals/judge_labels_second_ai.jsonl`, `uv run python -m evals.judge_agreement`). The judge (`qwen3.5:4b-q8_0`) is the same model family as the model it judges (`qwen3.5:4b-q4_K_M`), which is a real weakness. In the two cases where only the second AI found an unsupported extra claim (q011, q035), the judge passed it, so the judge is lenient on extra claims and 95% faithful is probably a little high. The 30 are the first 30 answered questions, not a random sample.
 A person's labels, if written, go to `evals/judge_labels.jsonl` and take precedence:
 
 ```bash
@@ -297,7 +297,7 @@ NVIDIA GeForce RTX 3060 Laptop GPU (6144 MiB); 30 prompts x 3 runs after one war
 
 - 63 answerable questions is small: one question moves hit@5 by about 1.6 points. Differences
   of a point or two between setups are within noise.
-- The questions were drafted by an AI agent and checked against the source pages by a second AI (Claude), not by a person. The judge's agreement was also checked by a second AI, not by a
+- The questions were drafted by an AI agent and checked against the source pages by a second AI model, not by a person. The judge's agreement was also checked by a second AI, not by a
   person.
 - The chunking, search mode, reranker and refusal threshold were all chosen on the same 63 answerable questions they are reported on, so the final numbers are optimistic. `reports/selection_cv.json` cross-validates only the pick among the four
   setups (5 folds, 10 shuffles): held-out hit@5 is 0.952, the same as in-sample, because the

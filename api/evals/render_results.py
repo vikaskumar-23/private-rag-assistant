@@ -73,7 +73,7 @@ def sweep_table(report: dict[str, Any]) -> str:
 
 def answers_table(report: dict[str, Any]) -> str:
     agreement = report.get("judge_agreement")
-    who = {"person": "a person", "second_ai": "a second AI (Claude), not a person"}
+    who = {"person": "a person", "second_ai": "a second AI model, not a person"}
     judge = (
         f"{round(agreement['overall'] * agreement['n'])} of {agreement['n']} "
         f"(labels by {who.get(agreement.get('labelled_by', 'person'), 'a person')})"

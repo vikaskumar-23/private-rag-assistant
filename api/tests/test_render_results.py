@@ -63,7 +63,7 @@ def test_answers_table_says_when_the_judge_is_not_validated() -> None:
     assert "not yet checked" in table
     agreement = {"n": 30, "faithful": 0.93, "correct": 0.97, "overall": 0.9}
     by_ai = answers_table({**report, "judge_agreement": {**agreement, "labelled_by": "second_ai"}})
-    assert "27 of 30 (labels by a second AI (Claude), not a person)" in by_ai
+    assert "27 of 30 (labels by a second AI model, not a person)" in by_ai
     assert "same model family" in table
     assert "CPU only" not in table
     assert "CPU only" in answers_table({**report, "device": "cpu"})
