@@ -8,11 +8,13 @@ export async function waitForWorker(
   const call = async (method: 'POST' | 'GET', path: string) => {
     const response = await fetch(path, { method, headers: { 'X-PrivateRAG': '1' } })
     if (!response.ok) throw new Error('The model server could not be reached. Try again soon.')
-    return (await response.json()) as { state: string; waited_s?: number }
+    return (await response.json()) as { state: string; waited_s?: number; detail?: string }
   }
   let status = await call('POST', '/api/worker/start')
   const started = Date.now()
   while (status.state !== 'ready') {
+    if (status.state === 'limit')
+      throw new Error(status.detail ?? 'The GPU has been on for its daily limit. Try tomorrow.')
     if (Date.now() - started > timeoutMs)
       throw new Error('The model is taking too long to start. Try again in a minute.')
     onWaiting(Math.round((Date.now() - started) / 1000))

@@ -1,7 +1,16 @@
 from types import SimpleNamespace
 
+import pytest
+
+from app.auth.store import AccountStore
 from app.rag.llm import ModelInfo, StreamPart
-from hosted.remote import RemoteOllama, RemoteReranker, RemoteTranscriber, WorkerStatus
+from hosted.remote import (
+    GpuLimitError,
+    RemoteOllama,
+    RemoteReranker,
+    RemoteTranscriber,
+    WorkerStatus,
+)
 
 
 class Method:
@@ -65,10 +74,10 @@ def test_the_proxy_has_the_ollama_client_methods_the_app_uses(tmp_path):
     assert ollama.embed("e", ["a", "b"]) == [[0.1, 0.2], [0.1, 0.2]]
     assert ollama.list_models() == [model]
     assert worker.list_models.calls == 0  # the model picker never wakes the GPU
-    assert RemoteReranker(worker).score("q", ["ab", "c"]) == [2.0, 1.0]
+    assert RemoteReranker(worker, status).score("q", ["ab", "c"]) == [2.0, 1.0]
     audio = tmp_path / "a.webm"
     audio.write_bytes(b"x")
-    assert RemoteTranscriber(worker).transcribe(str(audio))["text"] == "hello"
+    assert RemoteTranscriber(worker, status).transcribe(str(audio))["text"] == "hello"
 
 
 def test_status_never_wakes_the_worker_and_start_does_not_wait(monkeypatch):
@@ -81,3 +90,68 @@ def test_status_never_wakes_the_worker_and_start_does_not_wait(monkeypatch):
     assert status.state() == "ready"  # the fake answers at once
     clock[0] += 121
     assert status.state() == "asleep"  # past the worker's idle window it has scaled to zero
+
+
+def test_starts_past_the_daily_gpu_time_are_refused(tmp_path):
+    worker, clock = fake_worker(), [0.0]
+    store = AccountStore(tmp_path / "a.sqlite")
+    status = WorkerStatus(worker, 120, lambda: clock[0], budget=store, limit_s=300)
+    ollama = RemoteOllama(worker, status)
+    for t in (0, 200):  # each start books its 120 s idle tail at once, plus 10 s of work
+        clock[0] = t
+        status.start()
+        clock[0] = t + 10
+        ollama.embed("e", ["a"])
+    clock[0] = 400
+    status.start()  # 260 s booked: one more start is allowed and books 120 s
+    clock[0] = 410
+    with pytest.raises(GpuLimitError):  # 380 booked + 10 s awake is past 300 s
+        ollama.embed("e", ["a"])
+    clock[0] = 600
+    assert status.over_limit()
+    with pytest.raises(GpuLimitError):
+        status.start()
+    assert store.gpu_today() == (390.0, 3)  # the boot ping counts as 10 s of work
+    store.close()
+
+
+def test_an_awake_worker_stops_taking_work_at_the_limit(tmp_path):
+    worker, clock = fake_worker(), [0.0]
+    store = AccountStore(tmp_path / "a.sqlite")
+    status = WorkerStatus(worker, 120, lambda: clock[0], budget=store, limit_s=300)
+    ollama = RemoteOllama(worker, status)
+    for t in range(0, 180, 60):  # one long busy spell: 120 s tail + 120 s of work so far
+        clock[0] = t
+        ollama.embed("e", ["a"])
+    clock[0] = 190
+    with pytest.raises(GpuLimitError):
+        ollama.embed("e", ["a"])
+    store.close()
+
+
+def test_the_status_remembers_which_gpu_started():
+    worker = fake_worker()
+    worker.ping = Method(lambda: "NVIDIA L4")
+    status = WorkerStatus(worker)
+    status.start()
+    assert status.state() == "ready" and status.gpu == "NVIDIA L4"
+
+
+class ModalTimeout(Exception):
+    """Like modal.exception.TimeoutError: not a subclass of the built-in TimeoutError."""
+
+
+ModalTimeout.__name__ = "TimeoutError"
+
+
+def test_a_boot_still_running_is_reported_as_starting():
+    worker = fake_worker()
+
+    def not_yet(timeout=None):
+        raise ModalTimeout()
+
+    worker.ping.spawn = lambda: SimpleNamespace(get=not_yet)
+    status = WorkerStatus(worker)
+    status.start()
+    assert status.state() == "starting"
+    assert status.state() == "starting"  # the boot is not forgotten after the first check
