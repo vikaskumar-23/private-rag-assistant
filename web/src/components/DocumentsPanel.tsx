@@ -1,6 +1,6 @@
 import { Check, FileText, Image as ImageIcon, LoaderCircle, Trash2, Upload } from 'lucide-react'
 import { useRef, useState, type DragEvent } from 'react'
-import type { DocumentInfo, ProcessProgress } from '../api'
+import { isHosted, type DocumentInfo, type ProcessProgress } from '../api'
 
 interface Props {
   documents: DocumentInfo[]
@@ -87,7 +87,12 @@ export function DocumentsPanel({
           <Upload aria-hidden className="size-4.5" />
           Add PDFs or images
         </button>
-        <p className="mt-1">{demoReason ?? 'Or drop files here. They stay on this computer.'}</p>
+        <p className="mt-1">
+          {demoReason ??
+            (isHosted
+              ? 'Or drop files here. Only your account can see them.'
+              : 'Or drop files here. They stay on this computer.')}
+        </p>
         <input
           ref={input}
           type="file"

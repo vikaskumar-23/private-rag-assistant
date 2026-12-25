@@ -268,7 +268,12 @@ function EmptyChat({ modelError, blocked }: { modelError: string | null; blocked
       <p className="mt-3 leading-7 text-ink-soft">
         Ask a question by typing or speaking. Every answer cites the page it came from; click a
         citation to see the passage. If your documents don&apos;t say, it tells you instead of
-        guessing.{isShowcase ? '' : ' Everything runs on this computer.'}
+        guessing.
+        {isHosted
+          ? ' This copy runs on rented servers; only your account sees your documents.'
+          : isShowcase
+            ? ''
+            : ' Everything runs on this computer.'}
       </p>
       {isShowcase && (
         <p className="mt-3 leading-7">

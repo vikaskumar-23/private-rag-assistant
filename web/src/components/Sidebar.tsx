@@ -111,7 +111,7 @@ export function Sidebar({ open }: { open: boolean }) {
         ))}
       </section>
 
-      {!isShowcase && ollamaUp !== null && (
+      {!isShowcase && !isHosted && ollamaUp !== null && (
         <p className="mt-auto flex items-center gap-2 border-t border-rule px-4 py-3 text-sm text-ink-soft">
           <span
             aria-hidden
