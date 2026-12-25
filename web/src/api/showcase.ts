@@ -208,6 +208,7 @@ export function createShowcaseClient(
       return found
     },
     attachmentUrl: (path) => attachments[path] ?? '',
+    imageSrc: async (src) => src,
     getResults: loadResults,
   }
 }

@@ -3,6 +3,7 @@ import { useMemo } from 'react'
 import Markdown, { type Components } from 'react-markdown'
 import type { Citation, MessageKind } from '../api'
 import { citationNumber, linkCitations } from '../lib/citations'
+import { useImageSrc } from '../hooks/useImageSrc'
 
 interface QuestionProps {
   content: string
@@ -11,12 +12,15 @@ interface QuestionProps {
 }
 
 export function Question({ content, kind, imageUrl }: QuestionProps) {
+  // blob: URLs are already local (a just-attached image); API URLs may need the sign-in headers.
+  const fetched = useImageSrc(imageUrl && !imageUrl.startsWith('blob:') ? imageUrl : null)
+  const src = imageUrl?.startsWith('blob:') ? imageUrl : fetched
   return (
     <div className="space-y-2">
       <h2 className="sr-only">Your question</h2>
-      {imageUrl && (
+      {src && (
         <img
-          src={imageUrl}
+          src={src}
           alt="Attachment sent with this question"
           className="max-h-56 rounded-lg border border-rule object-contain"
         />

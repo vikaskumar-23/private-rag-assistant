@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { useLocation, useNavigate, useParams } from 'react-router'
-import { api, isShowcase, type Citation, type ModelInfo } from '../api'
+import { api, isHosted, isShowcase, type Citation, type ModelInfo } from '../api'
 import type { RecordedQuestion, ShowcaseFixtures } from '../api/showcase'
 import { ChatBar } from '../components/ChatBar'
 import { Answer, Question } from '../components/MessageItem'
@@ -11,6 +11,7 @@ import { useConversation, type Outgoing } from '../hooks/useConversation'
 import { useDocuments } from '../hooks/useDocuments'
 import { useSessions } from '../hooks/useSessions'
 import { chatBlockReason } from '../lib/documents'
+import { waitForWorker } from '../lib/worker'
 import { isRefusal } from '../lib/refusal'
 
 const DEMO_COMPOSER =
@@ -37,6 +38,8 @@ function ChatPage() {
   const [citation, setCitation] = useState<Citation | null>(null)
   const [citedAnswer, setCitedAnswer] = useState('')
   const [suggestions, setSuggestions] = useState<RecordedQuestion[]>([])
+  const [starting, setStarting] = useState<number | null>(null)
+  const [startError, setStartError] = useState<string | null>(null)
   const pendingSent = useRef(false)
   const endRef = useRef<HTMLDivElement>(null)
   const { send } = conversation
@@ -95,6 +98,18 @@ function ChatPage() {
 
   async function handleSend(message: Omit<Outgoing, 'model'>) {
     const outgoing: Outgoing = { ...message, ...(model ? { model } : {}) }
+    if (isHosted) {
+      setStartError(null)
+      try {
+        setStarting(0)
+        await waitForWorker(setStarting)
+      } catch (e) {
+        setStartError((e as Error).message)
+        return
+      } finally {
+        setStarting(null)
+      }
+    }
     if (sessionId) return send(sessionId, outgoing)
     const session = await api.createSession()
     refreshSessions()
@@ -216,8 +231,17 @@ function ChatPage() {
             </ul>
           </div>
         )}
+        {(starting !== null || startError) && (
+          <p
+            role="status"
+            className={`mx-auto w-full max-w-3xl px-4 pt-3 text-sm md:px-8 ${startError ? 'text-danger' : 'text-ink-soft'}`}
+          >
+            {startError ??
+              `Starting the model on a rented GPU. This takes about a minute after a quiet spell (${starting} s so far).`}
+          </p>
+        )}
         <ChatBar
-          streaming={Boolean(draft && !draft.done)}
+          streaming={Boolean(draft && !draft.done) || starting !== null}
           disabledReason={blocked ?? (isShowcase ? DEMO_COMPOSER : undefined)}
           onSend={handleSend}
           onStop={conversation.stop}

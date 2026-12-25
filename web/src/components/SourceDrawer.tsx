@@ -2,6 +2,7 @@ import { LoaderCircle, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { api, type Citation, type PageText } from '../api'
 import { findPassage, strongestSentence } from '../lib/highlight'
+import { useImageSrc } from '../hooks/useImageSrc'
 
 interface Props {
   citation: Citation
@@ -46,6 +47,9 @@ export function SourceDrawer({ citation, answer = '', onClose }: Props) {
     return () => window.removeEventListener('keydown', onKey)
   }, [onClose])
 
+  const imageSrc = useImageSrc(
+    page?.kind === 'image' ? api.documentFileUrl(page.document_id) : null,
+  )
   const match = page ? findPassage(page.text, citation.text) : null
   const cited = page && match ? page.text.slice(match.start, match.end) : ''
   const strong = cited ? strongestSentence(cited, answer) : null
@@ -91,10 +95,10 @@ export function SourceDrawer({ citation, answer = '', onClose }: Props) {
               <p className="highlight">{citation.text}</p>
             </div>
           )}
-          {page?.kind === 'image' && (
+          {page?.kind === 'image' && imageSrc && (
             <>
               <img
-                src={api.documentFileUrl(page.document_id)}
+                src={imageSrc}
                 alt={`The cited image, ${page.filename}`}
                 className="mb-4 w-full rounded border border-rule bg-white"
               />
