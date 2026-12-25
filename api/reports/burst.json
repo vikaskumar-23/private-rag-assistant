@@ -1,0 +1,122 @@
+{
+  "generated_at": "2026-12-24T16:22:16+00:00",
+  "git_commit": "c96e0b8",
+  "machine": {
+    "os": "Windows-11",
+    "cpu": "Intel64 Family 6 Model 154 Stepping 3, GenuineIntel"
+  },
+  "gpu": "NVIDIA GeForce RTX 3060 Laptop GPU (6144 MiB)",
+  "prompts": 5,
+  "max_tokens": 256,
+  "load_before": {
+    "cpu_percent": 15.8,
+    "gpu_percent": 0.0,
+    "gpu_memory_used_mib": 1799.0,
+    "gpu_temperature_c": 67.25,
+    "gpu_sm_clock_mhz": 210.0
+  },
+  "models": [
+    {
+      "tag": "qwen3.5:4b-q4_K_M",
+      "tokens_per_s": 73.53,
+      "cooled_to_c": 73.0,
+      "gpu_before": {
+        "gpu_percent": 15.0,
+        "gpu_memory_used_mib": 5546.0,
+        "gpu_temperature_c": 72.5,
+        "gpu_sm_clock_mhz": 1425.0
+      },
+      "gpu_after": {
+        "gpu_percent": 90.0,
+        "gpu_memory_used_mib": 5554.0,
+        "gpu_temperature_c": 80.41,
+        "gpu_sm_clock_mhz": 1305.0
+      }
+    },
+    {
+      "tag": "qwen3.5:4b-q8_0",
+      "tokens_per_s": 25.99,
+      "cooled_to_c": 73.0,
+      "gpu_before": {
+        "gpu_percent": 22.0,
+        "gpu_memory_used_mib": 5663.0,
+        "gpu_temperature_c": 75.0,
+        "gpu_sm_clock_mhz": 667.0
+      },
+      "gpu_after": {
+        "gpu_percent": 22.0,
+        "gpu_memory_used_mib": 5676.0,
+        "gpu_temperature_c": 84.28,
+        "gpu_sm_clock_mhz": 1402.0
+      }
+    },
+    {
+      "tag": "ministral-3:3b-instruct-2512-q4_K_M",
+      "tokens_per_s": 98.87,
+      "cooled_to_c": 73.0,
+      "gpu_before": {
+        "gpu_percent": 81.0,
+        "gpu_memory_used_mib": 5351.0,
+        "gpu_temperature_c": 75.34,
+        "gpu_sm_clock_mhz": 1387.0
+      },
+      "gpu_after": {
+        "gpu_percent": 91.0,
+        "gpu_memory_used_mib": 5293.0,
+        "gpu_temperature_c": 81.91,
+        "gpu_sm_clock_mhz": 997.0
+      }
+    },
+    {
+      "tag": "ministral-3:3b-instruct-2512-q8_0",
+      "tokens_per_s": 35.51,
+      "cooled_to_c": 73.0,
+      "gpu_before": {
+        "gpu_percent": 99.0,
+        "gpu_memory_used_mib": 5673.0,
+        "gpu_temperature_c": 77.5,
+        "gpu_sm_clock_mhz": 1717.0
+      },
+      "gpu_after": {
+        "gpu_percent": 30.0,
+        "gpu_memory_used_mib": 5741.0,
+        "gpu_temperature_c": 83.88,
+        "gpu_sm_clock_mhz": 1845.0
+      }
+    },
+    {
+      "tag": "llama3.2:3b-instruct-q4_K_M",
+      "tokens_per_s": 108.27,
+      "cooled_to_c": 73.0,
+      "gpu_before": {
+        "gpu_percent": 9.0,
+        "gpu_memory_used_mib": 4587.0,
+        "gpu_temperature_c": 74.94,
+        "gpu_sm_clock_mhz": 1425.0
+      },
+      "gpu_after": {
+        "gpu_percent": 96.0,
+        "gpu_memory_used_mib": 4588.0,
+        "gpu_temperature_c": 81.53,
+        "gpu_sm_clock_mhz": 1215.0
+      }
+    },
+    {
+      "tag": "llama3.2:3b-instruct-q8_0",
+      "tokens_per_s": 62.13,
+      "cooled_to_c": 73.0,
+      "gpu_before": {
+        "gpu_percent": 10.0,
+        "gpu_memory_used_mib": 5587.0,
+        "gpu_temperature_c": 76.66,
+        "gpu_sm_clock_mhz": 1425.0
+      },
+      "gpu_after": {
+        "gpu_percent": 70.0,
+        "gpu_memory_used_mib": 5550.0,
+        "gpu_temperature_c": 83.28,
+        "gpu_sm_clock_mhz": 1530.0
+      }
+    }
+  ]
+}

@@ -1,9 +1,12 @@
-"""Builds a click-ready review page, one HTML file with everything loaded:
+"""Builds two click-ready review pages, each one HTML file with everything loaded:
 
-questions.html: the 78 test questions with the expected answer and the source passage; mark each
-Right, Wrong or ? (Right is preselected). The first two screens (30 questions, spread over the
-question types) are the short path. Only screens marked "I checked this screen" go into the
-download, which says "I checked N of 78". (Step 11 adds a second page, for answer labels.)
+- questions.html: the 78 test questions with the expected answer and the source passage; mark each
+  Right, Wrong or ? (Right is preselected). The first two screens (30 questions, spread over the
+  question types) are the short path.
+- answer-labels.html: 30 answers from the last evaluation with the passages the model saw; mark
+  whether each is supported and correct, to check the judge. The judge's verdict is not shown.
+
+Only screens marked "I checked this screen" go into the download, which says "I checked N of M".
 
     uv run python -m evals.review_pages C:/Users/VK/dev/_review
 """
@@ -17,9 +20,11 @@ from typing import Any
 
 from app.config import load_settings
 from app.rag.pdf import extract_page
+from evals.common import CORPUS_DIR, read_jsonl
+from evals.judge import answer_sha
+from evals.label_answers import _items
 
 PER_SCREEN = 15
-CORPUS_DIR = Path(__file__).parent / "corpus"
 EVALS_TESTSET = Path(__file__).parent / "testset.jsonl"
 TEMPLATE = (Path(__file__).parent / "review_template.html").read_text(encoding="utf-8")
 SHORT_PATH = 30
@@ -73,6 +78,21 @@ def question_items(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return items
 
 
+def answer_items(answers: dict[str, dict[str, Any]], count: int = 30) -> list[dict[str, Any]]:
+    picked = [a for a in answers.values() if not a["refused"]][:count]
+    return [
+        {
+            "id": a["id"],
+            "answer_sha": answer_sha(a["answer"]),
+            "question": a["question"],
+            "expected": a["reference"],
+            "answer": a["answer"],
+            "passages": a["passages"],
+        }
+        for a in picked
+    ]
+
+
 def render(kind: str, title: str, intro: str, items: list[dict[str, Any]]) -> str:
     data = json.dumps(items, ensure_ascii=False).replace("</", "<\\/")
     page = TEMPLATE.replace("__TITLE__", html.escape(title)).replace("__INTRO__", intro)
@@ -82,7 +102,7 @@ def render(kind: str, title: str, intro: str, items: list[dict[str, Any]]) -> st
 
 def main(out_dir: Path) -> None:
     out_dir.mkdir(parents=True, exist_ok=True)
-    rows = [json.loads(line) for line in EVALS_TESTSET.read_text(encoding="utf-8").splitlines()]
+    rows = read_jsonl(EVALS_TESTSET)
     questions = question_items(rows)
     intro = (
         f"The {len(questions)} test questions were drafted by an AI agent and have not yet been "
@@ -94,7 +114,18 @@ def main(out_dir: Path) -> None:
     (out_dir / "questions.html").write_text(
         render("questions", "Check the test questions", intro, questions), encoding="utf-8"
     )
-    print(f"wrote {out_dir / 'questions.html'}")
+    answers = answer_items(_items())
+    intro = (
+        f"{len(answers)} answers from the last evaluation, with the passages the model was given. "
+        "For each, mark whether every claim is <b>supported</b> by the passages and whether it "
+        "gives the key facts of the expected answer (<b>correct</b>). Both are preselected "
+        "<b>yes</b>; the automatic judge's verdict is hidden so it cannot sway you. The download "
+        "is the labels file: save it as <code>api/evals/judge_labels.jsonl</code>."
+    )
+    (out_dir / "answer-labels.html").write_text(
+        render("labels", "Label 30 answers", intro, answers), encoding="utf-8"
+    )
+    print(f"wrote {out_dir / 'questions.html'} and {out_dir / 'answer-labels.html'}")
 
 
 if __name__ == "__main__":
