@@ -122,3 +122,24 @@ def test_the_local_app_has_no_accounts(client):
         client.post("/api/auth/login", json={"email": "a@b.c", "password": PASSWORD}).status_code
         == 404
     )
+
+
+def test_limits_count_the_visitor_behind_the_site_proxy(accounts_client):
+    c = accounts_client
+    accounts = c.state.settings  # noqa: F841 - the app instance holds Accounts
+    a = c.app.state.accounts
+    from starlette.requests import Request
+
+    def req(headers):
+        return Request(
+            {
+                "type": "http",
+                "headers": [(k.encode(), v.encode()) for k, v in headers.items()],
+                "client": ("10.0.0.1", 1),
+            }
+        )
+
+    assert a.address(req({"x-vercel-forwarded-for": "203.0.113.5"})) != a.address(req({}))
+    assert a.address(req({"x-forwarded-for": "203.0.113.5, 10.0.0.9"})) == a.address(
+        req({"x-vercel-forwarded-for": "203.0.113.5"})
+    )

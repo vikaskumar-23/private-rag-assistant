@@ -16,6 +16,7 @@ from pathlib import Path
 import httpx
 
 SECRET_FACT = "The emergency door code for lab 7 is 4719."
+PASSWORD = "check password 123"
 
 
 def main(base: str) -> None:
@@ -29,7 +30,7 @@ def main(base: str) -> None:
     def account(name: str) -> tuple[httpx.Client, dict]:
         client = httpx.Client(base_url=base, timeout=150, headers=common)
         email = f"{name}-{uuid.uuid4().hex[:8]}@example.com"
-        r = client.post("/api/auth/signup", json={"email": email, "password": "check password 123"})
+        r = client.post("/api/auth/signup", json={"email": email, "password": PASSWORD})
         assert r.status_code == 201, r.text
         return client, {"Authorization": f"Bearer {r.json()['access_token']}"}
 
@@ -41,6 +42,17 @@ def main(base: str) -> None:
 
     a, ha = account("ann")
     b, hb = account("bob")
+    try:
+        run(a, ha, b, hb, pdf_bytes, base, common, check)
+    finally:
+        for client, headers in ((a, ha), (b, hb)):  # never leave test accounts behind
+            client.request(
+                "DELETE", "/api/auth/account", headers=headers, json={"password": PASSWORD}
+            )
+    print(f"{len(checks)} checks passed")
+
+
+def run(a, ha, b, hb, pdf_bytes, base, common, check) -> None:
     r = a.post(
         "/api/documents",
         headers=ha,
@@ -49,7 +61,7 @@ def main(base: str) -> None:
     check("A can upload", r.status_code == 201)
     doc = r.json()[0]["id"]
     a.post("/api/documents/process", headers=ha)
-    for _ in range(90):
+    for _ in range(240):  # processing waits for the GPU worker to boot after a quiet spell
         if a.get("/api/documents/process", headers=ha).json()["running"] is False:
             break
         time.sleep(2)
@@ -91,13 +103,9 @@ def main(base: str) -> None:
         data={"session_id": s, "content": "What is the emergency door code for lab 7?"},
     )
     check("B's question does not see A's text", "4719" not in answer.text)
-    for client, headers in ((a, ha), (b, hb)):
-        gone = client.request(
-            "DELETE", "/api/auth/account", headers=headers, json={"password": "check password 123"}
-        )
-        check("account deleted", gone.status_code == 204)
+    gone = a.request("DELETE", "/api/auth/account", headers=ha, json={"password": PASSWORD})
+    check("A's account deleted", gone.status_code == 204)
     check("A's token no longer works", a.get("/api/documents", headers=ha).status_code == 401)
-    print(f"{len(checks)} checks passed")
 
 
 if __name__ == "__main__":
