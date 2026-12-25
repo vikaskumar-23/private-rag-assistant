@@ -45,12 +45,19 @@ class PathSettings(_Section):
     data_dir: str
 
 
+class LimitSettings(_Section):
+    max_upload_mb: int
+    max_image_mb: int
+    max_audio_mb: int
+
+
 class Settings(_Section):
     ollama: OllamaSettings
     chunking: ChunkingSettings
     chat: ChatSettings
     paths: PathSettings
     cors_origins: list[str]
+    limits: LimitSettings
 
     @property
     def data_dir(self) -> Path:

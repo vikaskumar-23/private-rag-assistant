@@ -47,3 +47,22 @@ class Message(BaseModel):
     attachment_path: str | None
     citations: list[Citation] | None
     created_at: str
+
+
+class Document(BaseModel):
+    id: str
+    filename: str
+    pages: int | None
+    chunks: int
+    status: Literal["added", "processing", "ready", "failed"]
+    kind: Literal["pdf", "image"]
+    created_at: str
+
+
+class PageText(BaseModel):
+    document_id: str
+    filename: str
+    page: int
+    pages: int
+    text: str
+    kind: Literal["pdf", "image"] = "pdf"  # for an image, text is its description
