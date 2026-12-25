@@ -2,65 +2,23 @@
 
 import re
 from collections.abc import Callable
-from pathlib import Path
 
 import numpy as np
-import pypdfium2 as pdfium
 
 from app.config import ChunkingSettings
+from app.rag.pdf import (  # noqa: F401  (re-exported for existing callers)
+    PdfError,
+    clean_page,
+    extract_page,
+    extract_pages,
+    page_count,
+)
 from app.rag.types import ChunkRecord
 
 EmbedFn = Callable[[list[str]], list[list[float]]]
 
 # Split after . ! ? (optionally followed by a closing quote or bracket) before a capital or digit.
 _SENTENCE_END = re.compile(r"(?:(?<=[.!?])|(?<=[.!?][\"')\]]))\s+(?=[\"'(\[]?[A-Z0-9])")
-_LINE_HYPHEN = re.compile(r"(\w)-\n(?=[a-z])")
-
-
-class PdfError(ValueError):
-    """The file could not be read as a PDF."""
-
-
-def clean_page(raw: str) -> str:
-    # PDFium reports a hyphen at a line break as U+FFFE.
-    raw = raw.replace("\ufffe", "-").replace("\r\n", "\n").replace("\r", "\n")
-    text = _LINE_HYPHEN.sub(r"\1", raw)
-    lines = (" ".join(line.split()) for line in text.split("\n"))
-    return "\n".join(line for line in lines if line)
-
-
-def extract_pages(path: Path) -> list[str]:
-    """Text of each page, in order (index 0 is page 1). Image-only pages give ''."""
-    try:
-        pdf = pdfium.PdfDocument(path)
-    except pdfium.PdfiumError as exc:
-        raise PdfError(f"Could not read PDF: {exc}") from exc
-    try:
-        return [clean_page(page.get_textpage().get_text_range()) for page in pdf]
-    finally:
-        pdf.close()
-
-
-def extract_page(path: Path, page: int) -> tuple[str, int]:
-    """Text of one page (1-based) and the page count; IndexError if out of range."""
-    try:
-        pdf = pdfium.PdfDocument(path)
-    except pdfium.PdfiumError as exc:
-        raise PdfError(f"Could not read PDF: {exc}") from exc
-    try:
-        if not 1 <= page <= len(pdf):
-            raise IndexError(page)
-        return clean_page(pdf[page - 1].get_textpage().get_text_range()), len(pdf)
-    finally:
-        pdf.close()
-
-
-def page_count(path: Path) -> int:
-    pdf = pdfium.PdfDocument(str(path))
-    try:
-        return len(pdf)
-    finally:
-        pdf.close()
 
 
 def _flatten(text: str) -> str:
