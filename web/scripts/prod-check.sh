@@ -92,7 +92,8 @@ until_true "[...document.querySelectorAll('button')].some(b => b.innerText.inclu
 ok "answer with a citation"
 $B screenshot "$OUT/signed-in-answer-1440.png" > /dev/null
 js "[...document.querySelectorAll('button')].find(b => b.innerText.includes('(source:')).click(), true" > /dev/null
-until_true "!!document.querySelector('[aria-labelledby=source-heading]')" 20 || fail "citation did not open the source page"
+until_true "!!document.querySelector('[aria-labelledby=source-heading]') && !document.querySelector('[aria-labelledby=source-heading]').innerText.includes('Opening page')" 30 \
+  || fail "citation did not open the source page"
 $B screenshot "$OUT/signed-in-source-1440.png" > /dev/null
 ok "citation opens the source page"
 $B press Escape > /dev/null

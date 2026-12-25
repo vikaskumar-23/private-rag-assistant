@@ -15,7 +15,7 @@ export function AccountMenu({ onChange }: { onChange: () => void }) {
         <button
           type="button"
           onClick={() => void signOut().then(onChange)}
-          className="inline-flex items-center gap-1.5 rounded-md px-2 py-2 hover:bg-mist"
+          className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-md px-2 py-2 hover:bg-mist"
         >
           <LogOut aria-hidden className="size-4.5" />
           Sign out
@@ -28,7 +28,7 @@ export function AccountMenu({ onChange }: { onChange: () => void }) {
       <button
         type="button"
         onClick={() => setOpen(true)}
-        className="inline-flex items-center gap-1.5 rounded-md px-2 py-2 text-sm font-semibold hover:bg-mist"
+        className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-md px-2 py-2 text-sm font-semibold hover:bg-mist"
       >
         <LogIn aria-hidden className="size-4.5" />
         Sign in
