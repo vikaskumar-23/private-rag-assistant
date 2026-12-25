@@ -1,6 +1,9 @@
-"""Retrieval: vector search, BM25 keyword search and Reciprocal Rank Fusion."""
+"""Retrieval: vector search, BM25 keyword search, Reciprocal Rank Fusion, cross-encoder rerank."""
 
 import re
+import threading
+from dataclasses import replace
+from typing import Any
 
 import numpy as np
 from rank_bm25 import BM25Okapi
@@ -48,16 +51,39 @@ def rrf_fuse(rankings: list[list[str]], k: int) -> list[tuple[str, float]]:
     return sorted(scores.items(), key=lambda kv: kv[1], reverse=True)
 
 
+class Reranker:
+    """Cross-encoder that scores (query, passage) pairs; loaded on first use.
+
+    The app keeps it on the CPU so the chat model has the GPU to itself; evaluations on a
+    server may pass device="cuda"."""
+
+    def __init__(self, model_name: str, device: str = "cpu") -> None:
+        self.model_name = model_name
+        self.device = device
+        self._model: Any = None
+        self._lock = threading.Lock()
+
+    def score(self, query: str, texts: list[str]) -> list[float]:
+        with self._lock:
+            if self._model is None:
+                from sentence_transformers import CrossEncoder
+
+                self._model = CrossEncoder(self.model_name, device=self.device)
+        return [float(s) for s in self._model.predict([(query, t) for t in texts])]
+
+
 class Retriever:
     def __init__(
         self,
         store: VectorStore,
         embedder: Embedder,
         cfg: RetrievalSettings,
+        reranker: Any = None,
     ) -> None:
         self.store = store
         self.embedder = embedder
         self.cfg = cfg
+        self.reranker = reranker
         self._chunks: dict[str, ChunkRecord] = {}
         self._bm25 = BM25Index([])
 
@@ -87,4 +113,16 @@ class Retriever:
             for cid, score in ranked
             if (c := chunks.get(cid)) is not None
         ]
+        if self.cfg.rerank and self.reranker is not None and passages:
+            scores = self.reranker.score(query, [p.text for p in passages])
+            ranked_pairs = sorted(zip(passages, scores, strict=True), key=lambda ps: -ps[1])
+            passages = [replace(p, rerank_score=s) for p, s in ranked_pairs]
         return passages[: self.cfg.top_k]
+
+
+def should_refuse(passages: list[Passage], threshold: float | None) -> bool:
+    """Refuse before calling the model when nothing relevant was retrieved."""
+    if not passages:
+        return True
+    best = passages[0].rerank_score
+    return threshold is not None and best is not None and best < threshold

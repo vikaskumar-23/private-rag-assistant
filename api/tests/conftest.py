@@ -36,8 +36,9 @@ def client(settings, fake_ollama):
 
     from app.main import create_app
     from app.state import AppState
+    from tests.fakes import FakeReranker
 
-    state = AppState.create(settings, ollama=fake_ollama)
+    state = AppState.create(settings, ollama=fake_ollama, reranker=FakeReranker())
     with TestClient(create_app(state), headers={"X-PrivateRAG": "1"}) as test_client:
         test_client.state = state  # type: ignore[attr-defined]
         yield test_client

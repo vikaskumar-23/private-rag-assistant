@@ -6,7 +6,7 @@ from fastapi.responses import StreamingResponse
 
 from app import repo
 from app.deps import ConnDep, StateDep
-from app.schemas import Message, Session, SessionCreate
+from app.schemas import Message, Scope, Session, SessionCreate
 from app.services.chat import stream_answer
 from app.sse import with_heartbeat
 
@@ -39,6 +39,22 @@ def delete_session(session_id: str, conn: ConnDep) -> Response:
 def list_messages(session_id: str, conn: ConnDep) -> list[dict]:
     _require_session(conn, session_id)
     return repo.list_messages(conn, session_id)
+
+
+@router.get("/sessions/{session_id}/scope", response_model=Scope)
+def get_scope(session_id: str, conn: ConnDep) -> Scope:
+    _require_session(conn, session_id)
+    return Scope(document_ids=repo.get_scope(conn, session_id))
+
+
+@router.put("/sessions/{session_id}/scope", response_model=Scope)
+def set_scope(session_id: str, body: Scope, conn: ConnDep) -> Scope:
+    _require_session(conn, session_id)
+    unknown = [d for d in body.document_ids if repo.get_document(conn, d) is None]
+    if unknown:
+        raise HTTPException(422, f"Unknown document ids: {', '.join(unknown)}")
+    repo.set_scope(conn, session_id, body.document_ids)
+    return Scope(document_ids=repo.get_scope(conn, session_id))
 
 
 @router.post("/chat")
