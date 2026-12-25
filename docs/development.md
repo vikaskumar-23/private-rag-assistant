@@ -120,8 +120,13 @@ the environment: `modal deploy hosted/modal_app.py`.
   every measured cold start got a T4 within seconds. The wait (237 and 241 s) was the CUDA driver
   compiling Ollama's GPU kernels for the T4 at each start; reading the 3.2 GB of weights took 2-4 s.
   The image now compiles them once at build time on a T4 into `CUDA_CACHE_PATH` (48 MB): two true
-  cold starts then took 27 and 24 s. An L4 build step waited 12 minutes for a free L4, so there is
-  none; an L4 start may still compile its kernels (not measured). The page asks it to start and polls `/api/worker/status`, so no web
+  cold starts then took 27 and 24 s. The first answer after a start still took 38-49 s: the build
+  warm-up used tiny inputs, real questions need kernels for other sizes, and the boot loaded the chat
+  model with a smaller context than real chats (8192), forcing a reload. Warming with realistic sizes
+  and the same context, and loading the re-ranker during boot, brought it to 4 s (query embedding
+  24.9 -> 0.1 s, first token 9.0 -> 0.5 s); the GPU is ready after about 35 s. An L4 build step
+  waited 12 minutes for a free L4, so there is none; an L4 start may still compile its kernels (not
+  measured). The page asks it to start and polls `/api/worker/status`, so no web
   request (capped at 150 s by the host) waits through a cold start.
 - The site reaches the backend through a Vercel rewrite of `/api`, so the sign-in cookie is
   first-party.
