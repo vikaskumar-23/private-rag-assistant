@@ -25,11 +25,7 @@ CHAT_MODEL = "qwen3.5:4b-q4_K_M"
 EMBED_MODEL = "nomic-embed-text"
 RERANKER = "BAAI/bge-reranker-base"
 SAMPLES = ["postgresql-17-backup-and-restore.pdf", "irs-pub-15b.pdf", "nist-sp-800-63b-4.pdf"]
-WORKER_IDLE_S = 120
-# Daily cap on GPU time, worst case all on an L4. See docs/development.md, "What the hosted
-# copy can cost", for the arithmetic: a month at this cap plus an always-on web container stays
-# inside the $25 Modal limit.
-GPU_SECONDS_PER_DAY = 25 * 60
+WORKER_IDLE_S = 60  # a start takes ~25 s, and each start books its whole idle tail
 VOLUME_CAP_BYTES = 4_500_000_000
 
 
@@ -295,6 +291,7 @@ class Worker:
 def web():
     import os
     import sys
+    from datetime import UTC, datetime
 
     sys.path.insert(0, "/root/api")
     from fastapi import Request
@@ -312,6 +309,7 @@ def web():
         RemoteReranker,
         RemoteTranscriber,
         WorkerStatus,
+        gpu_seconds_per_day,
     )
     from hosted.storage import Storage
 
@@ -321,7 +319,7 @@ def web():
     settings = load_settings()
     settings.accounts.enabled = True
     settings.accounts.sample_dir = "/samples"
-    # Questions cost GPU time, which GPU_SECONDS_PER_DAY caps; this cap keeps the shares fair.
+    # Questions cost GPU time, which the daily GPU cap bounds; this cap keeps the shares fair.
     settings.accounts.server_questions_per_day = 100
     settings.cors_origins = [o for o in os.environ.get("PRAG_CORS_ORIGINS", "").split(",") if o]
     paths = settings.paths.model_copy(update={"data_dir": "/tmp/app"})
@@ -343,7 +341,11 @@ def web():
             saved("_accounts", False)
 
     status = WorkerStatus(
-        worker, idle_s=WORKER_IDLE_S, budget=GpuBudget(), limit_s=GPU_SECONDS_PER_DAY
+        worker,
+        idle_s=WORKER_IDLE_S,
+        budget=GpuBudget(),
+        # Daily GPU cap by UTC date; docs/development.md "What the hosted copy can cost".
+        limit_s=lambda: gpu_seconds_per_day(datetime.now(UTC).date()),
     )
     template = AppState.create(
         settings,

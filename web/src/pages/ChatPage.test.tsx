@@ -16,6 +16,7 @@ vi.mock('../hooks/useDocuments', () => ({
 }))
 vi.mock('../hooks/useSessions', () => ({ useSessions: () => ({ refresh: () => {} }) }))
 vi.mock('../lib/worker', () => ({
+  GpuLimitError: class extends Error {},
   waitForWorker: async () => {
     throw new Error('The model is taking too long to start. Try again in a minute.')
   },

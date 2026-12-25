@@ -6,10 +6,16 @@ same as on a laptop. Nothing here wakes the worker except a real model call or s
 
 import time
 from collections.abc import Callable, Iterator
+from datetime import date
 from pathlib import Path
 from typing import Any
 
 from app.rag.llm import ModelInfo, OllamaError, StreamPart
+
+
+def gpu_seconds_per_day(day: date) -> float:
+    """60 GPU minutes a day until 31 Dec 2026 (that month's credit is mostly unused), then 25."""
+    return 60 * 60 if day <= date(2026, 12, 31) else 25 * 60
 
 
 class GpuLimitError(OllamaError):
@@ -30,10 +36,11 @@ class WorkerStatus:
         idle_s: float = 120,
         clock: Callable[[], float] = time.time,
         budget: Any = None,  # AccountStore: gpu_today() and add_gpu()
-        limit_s: float = float("inf"),
+        limit_s: float | Callable[[], float] = float("inf"),  # a function: may change by date
     ):
         self.worker, self.idle_s, self.clock = worker, idle_s, clock
-        self.budget, self.limit_s = budget, limit_s
+        self.budget = budget
+        self.limit_s = limit_s if callable(limit_s) else lambda: limit_s
         self.last_used = -1e18
         self.starting: Any = None
         self.started_at = 0.0
@@ -49,7 +56,7 @@ class WorkerStatus:
         return booked + max(0.0, awake)
 
     def over_limit(self) -> bool:
-        return self.spent_s() >= self.limit_s
+        return self.spent_s() >= self.limit_s()
 
     def wake(self) -> None:
         """Call before sending the worker anything; raises GpuLimitError past today's limit."""
@@ -66,10 +73,11 @@ class WorkerStatus:
             raise GpuLimitError(self._limit_message())
 
     def _limit_message(self) -> str:
-        minutes = round(self.limit_s / 60)
+        minutes = round(self.limit_s() / 60)
         return (
             f"The GPU has been on for its {minutes} minutes today, the most this free copy allows."
-            " The recorded sample answers still work; ask again tomorrow."
+            " The recorded sample answers still work. Live answers return at 5:30 am India time"
+            " (midnight UTC)."
         )
 
     def start(self) -> None:
