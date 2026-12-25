@@ -11,7 +11,8 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from app import repo
-from app.rag.ingest import extract_pages, make_chunks, page_count
+from app.rag.ingest import extract_pages, make_chunks
+from app.rag.pdf import extract_pages_limited
 from app.rag.prompt import DESCRIBE_IMAGE
 from app.state import AppState
 
@@ -68,11 +69,15 @@ def ingest_document(state: AppState, document_id: str, progress: Progress | None
             if path.suffix == ".pdf":
                 progress.step = "read"
                 accounts = state.settings.accounts
-                if accounts.enabled and page_count(path) > accounts.max_pages:
-                    raise ValueError(f"more than {accounts.max_pages} pages")
-                # shortcut: no time or memory cap on parsing; add a subprocess with limits if
-                # hostile PDFs become a problem on the hosted copy.
-                pages = extract_pages(path)
+                if accounts.enabled:  # files from strangers: parse in a child with limits
+                    pages = extract_pages_limited(
+                        path,
+                        max_pages=accounts.max_pages,
+                        timeout_s=accounts.parse_timeout_s,
+                        memory_mb=accounts.parse_memory_mb,
+                    )
+                else:
+                    pages = extract_pages(path)
             else:
                 progress.step = "describe"
                 pages = [describe_image(state, path)]

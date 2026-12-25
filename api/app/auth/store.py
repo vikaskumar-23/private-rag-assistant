@@ -23,6 +23,11 @@ CREATE TABLE IF NOT EXISTS usage (
   signups    INTEGER NOT NULL DEFAULT 0,
   PRIMARY KEY (who, day)
 );
+CREATE TABLE IF NOT EXISTS gpu_time (  -- hosted copy: how long the GPU worker was awake each day
+  day      TEXT PRIMARY KEY,
+  seconds  REAL NOT NULL DEFAULT 0,
+  starts   INTEGER NOT NULL DEFAULT 0
+);
 """
 
 
@@ -90,6 +95,21 @@ class AccountStore:
             f"INSERT INTO usage (who, day, {column}) VALUES (?, ?, 1)"
             f" ON CONFLICT (who, day) DO UPDATE SET {column} = {column} + 1",
             (who, today()),
+        )
+
+    def gpu_today(self) -> tuple[float, int]:
+        """Seconds the GPU worker was awake today, and how often it started."""
+        row = self.conn.execute(
+            "SELECT seconds, starts FROM gpu_time WHERE day = ?", (today(),)
+        ).fetchone()
+        return (row[0], row[1]) if row else (0.0, 0)
+
+    def add_gpu(self, seconds: float, start: bool = False) -> None:
+        self.conn.execute(
+            "INSERT INTO gpu_time (day, seconds, starts) VALUES (?, ?, ?)"
+            " ON CONFLICT (day) DO UPDATE SET seconds = seconds + excluded.seconds,"
+            " starts = starts + excluded.starts",
+            (today(), seconds, int(start)),
         )
 
     def forget_old_addresses(self) -> None:

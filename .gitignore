@@ -38,3 +38,6 @@ Thumbs.db
 # Produced by the CI retrieval gate run
 api/reports/ci_retrieval.json
 !web/.env.showcase
+
+# Screenshots from web/scripts/prod-check.sh
+prod-check-out/

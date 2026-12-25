@@ -82,6 +82,8 @@ class AccountSettings(_Section):
     max_file_mb: int = 20
     max_account_mb: int = 50
     max_pages: int = 300  # per document
+    parse_timeout_s: float = 120  # per PDF; the 129-page sample takes a few seconds
+    parse_memory_mb: int = 1024  # address-space cap for the parsing child (Linux only)
     sample_dir: str | None = None  # prepared sample documents for signed-out visitors
 
 

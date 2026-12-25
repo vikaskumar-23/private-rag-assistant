@@ -24,6 +24,10 @@ EMBED_MODEL = "nomic-embed-text"
 RERANKER = "BAAI/bge-reranker-base"
 SAMPLES = ["postgresql-17-backup-and-restore.pdf", "irs-pub-15b.pdf", "nist-sp-800-63b-4.pdf"]
 WORKER_IDLE_S = 120
+# Daily cap on GPU time, worst case all on an L4. See docs/development.md, "What the hosted
+# copy can cost", for the arithmetic: a month at this cap plus an always-on web container stays
+# inside the $25 Modal limit.
+GPU_SECONDS_PER_DAY = 35 * 60
 VOLUME_CAP_BYTES = 4_500_000_000
 
 
@@ -110,12 +114,21 @@ volume = modal.Volume.from_name("privaterag-data", create_if_missing=True)
 secrets = [modal.Secret.from_name("privaterag-hosted")]
 
 
-@app.cls(image=image, gpu="T4", max_containers=1, scaledown_window=WORKER_IDLE_S, timeout=600)
+@app.cls(
+    image=image,
+    gpu=["T4", "L4"],  # an L4 only when no T4 is free
+    max_containers=1,
+    scaledown_window=WORKER_IDLE_S,
+    timeout=600,
+)
 @modal.concurrent(max_inputs=8)
 class Worker:
     @modal.enter()
     def start(self) -> None:
+        import subprocess
         import sys
+
+        booted = time.time()
 
         sys.path.insert(0, "/root/api")
         from app.config import load_settings
@@ -133,10 +146,13 @@ class Worker:
         self.client.chat(
             CHAT_MODEL, [{"role": "user", "content": "Say ok."}], options={"num_predict": 1}
         )
+        query = ["nvidia-smi", "--query-gpu=name", "--format=csv,noheader"]
+        self.gpu = subprocess.run(query, capture_output=True, text=True).stdout.strip()
+        print(f"worker ready on {self.gpu} after {time.time() - booted:.1f} s")
 
     @modal.method()
     def ping(self) -> str:
-        return "ready"
+        return self.gpu
 
     @modal.method()
     def list_models(self) -> list[dict]:
@@ -178,8 +194,8 @@ class Worker:
     max_containers=1,
     scaledown_window=300,
     timeout=600,
-    cpu=2,
-    memory=4096,
+    cpu=0.125,  # billed for the request when idle; bursts above it when busy
+    memory=(512, 3072),  # measured 356 MB in use; a hard limit so a leak cannot run up costs
 )
 @modal.concurrent(max_inputs=32)
 @modal.asgi_app()
@@ -192,40 +208,59 @@ def web():
     from fastapi.concurrency import run_in_threadpool
     from fastapi.responses import JSONResponse
 
+    from app.auth.store import AccountStore
     from app.config import load_settings
     from app.main import create_app
     from app.rag.llm import ModelInfo
     from app.state import AppState
-    from hosted.remote import RemoteOllama, RemoteReranker, RemoteTranscriber, WorkerStatus
+    from hosted.remote import (
+        GpuLimitError,
+        RemoteOllama,
+        RemoteReranker,
+        RemoteTranscriber,
+        WorkerStatus,
+    )
     from hosted.storage import Storage
 
     worker = Worker()
-    status = WorkerStatus(worker, idle_s=WORKER_IDLE_S)
     storage = Storage(Path("/vol"), Path("/tmp/live"), commit=volume.commit, reload=volume.reload)
 
     settings = load_settings()
     settings.accounts.enabled = True
     settings.accounts.sample_dir = "/samples"
-    # Measured on 25 Dec: about $0.14 for a 20-question session including the cold start and the
-    # idle tail, so 100 questions a day keeps a month well inside the $25 limit.
+    # Questions cost GPU time, which GPU_SECONDS_PER_DAY caps; this cap keeps the shares fair.
     settings.accounts.server_questions_per_day = 100
     settings.cors_origins = [o for o in os.environ.get("PRAG_CORS_ORIGINS", "").split(",") if o]
     paths = settings.paths.model_copy(update={"data_dir": "/tmp/app"})
     settings = settings.model_copy(update={"paths": paths})
-    template = AppState.create(
-        settings,
-        ollama=RemoteOllama(
-            worker, status, [ModelInfo(CHAT_MODEL, 3_300_000_000, "4.7B", "Q4_K_M", True, False)]
-        ),
-        reranker=RemoteReranker(worker),
-        transcriber=RemoteTranscriber(worker),
-    )
 
     def saved(user: str, chroma: bool) -> None:
         with storage.lock(user):
             storage.save(user, chroma=chroma)
 
     accounts_db = storage.open_live("_accounts") / "privaterag.sqlite"
+    gpu_log = AccountStore(accounts_db)
+
+    class GpuBudget:  # today's GPU time, kept with the accounts so a restart does not reset it
+        def gpu_today(self) -> tuple[float, int]:
+            return gpu_log.gpu_today()
+
+        def add_gpu(self, seconds: float, start: bool = False) -> None:
+            gpu_log.add_gpu(seconds, start)
+            saved("_accounts", False)
+
+    status = WorkerStatus(
+        worker, idle_s=WORKER_IDLE_S, budget=GpuBudget(), limit_s=GPU_SECONDS_PER_DAY
+    )
+    template = AppState.create(
+        settings,
+        ollama=RemoteOllama(
+            worker, status, [ModelInfo(CHAT_MODEL, 3_300_000_000, "4.7B", "Q4_K_M", True, False)]
+        ),
+        reranker=RemoteReranker(worker, status),
+        transcriber=RemoteTranscriber(worker, status),
+    )
+
     hosting = {
         "users_root": Path("/tmp/live"),
         "prepare_user": storage.open_live,
@@ -238,14 +273,19 @@ def web():
 
     @fastapi_app.post("/api/worker/start")
     def start_worker() -> dict:
-        status.start()
-        return {"state": status.state()}
+        try:
+            status.start()
+        except GpuLimitError as exc:
+            return {"state": "limit", "detail": str(exc)}
+        return {"state": status.state(), "gpu": status.gpu}
 
     @fastapi_app.get("/api/worker/status")
     def worker_status() -> dict:
         state = status.state()
+        if state == "asleep" and status.over_limit():
+            return {"state": "limit", "waited_s": 0}
         waited = time.time() - status.started_at if state == "starting" else 0
-        return {"state": state, "waited_s": round(waited)}
+        return {"state": state, "waited_s": round(waited), "gpu": status.gpu}
 
     @fastapi_app.middleware("http")
     async def save_after_writes(request: Request, call_next):
