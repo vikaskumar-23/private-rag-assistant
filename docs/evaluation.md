@@ -120,8 +120,8 @@ Keyword search alone nearly tied the app (59 against 60 of 63). One possible rea
 questions reuse the documents' own words; that is not established. To test it,
 [`api/evals/testset_reworded.jsonl`](../api/evals/testset_reworded.jsonl) asks the same 63 questions
 the way someone who has not read the document might, avoiding its distinctive terms where the meaning
-allows, with the same answers and gold pages. It was written and committed before any run, and was
-drafted with AI assistance; it has not yet been reviewed by a person.
+allows, with the same answers and gold pages. It was written by an AI agent and committed before any run;
+it has not yet been reviewed by a person.
 
 Reading rule, written before the run: if the app's setup finds the right page for more than 2 of the
 63 reworded questions beyond keyword search alone, hybrid search with re-ranking is justified by the
@@ -132,7 +132,8 @@ Result (second column of the table above): with reworded questions keyword searc
 59 to 27 of 63, while the app's setup found 47. That is 20 more, so by the rule hybrid search with
 re-ranking is justified; the original questions had favoured keywords. Two more things the table
 shows: meaning search with re-ranking but no keywords also found 47, and every setup scored lower on
-the reworded questions, so the original numbers are optimistic for people who ask in their own words.
+the reworded questions. For people who ask in their own words, 47 of 63 is the fairer number for the
+app than 60 of 63.
 
 ### Chunk size (fixed-size chunks, vector search)
 

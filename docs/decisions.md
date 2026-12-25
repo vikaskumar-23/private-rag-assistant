@@ -37,7 +37,8 @@ questions reuse the documents' own words, which suits keyword search; that is no
 second run with reworded questions tested it, with the reading rule fixed beforehand (see
 docs/evaluation.md): keywords alone fell to 27 of 63 while the app's setup found 47, so hybrid search
 with re-ranking stays. Meaning search with re-ranking but no keywords also found 47 there, so the
-keyword half earns its place on exact-term questions, not on reworded ones.
+keyword half earns its place on exact-term questions, not on reworded ones. The reworded set was
+written by an AI agent; 47 of 63 is the fairer number for people who ask in their own words.
 
 **Caveat.** The chunk size, search mode, reranker and refusal threshold were all chosen on the same
 63 questions they are measured on, so these numbers are optimistic. Cross-validating only the pick
