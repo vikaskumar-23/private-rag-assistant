@@ -2,14 +2,14 @@
 # Real-browser check of the hosted site. Signed out: the three samples are listed, sign-in is
 # offered, and nothing on the page or in the bundle points at a local server. Signed in (with a
 # throwaway account it creates and deletes): upload a PDF, process it, ask, open a citation,
-# sign out. Saves desktop and 390 px screenshots. Needs agent-browser and curl.
+# sign out. PRAG_CHECK_SIGNED_OUT_ONLY=1 stops before signing in. Saves desktop and 390 px screenshots. Needs agent-browser and curl.
 # Each network may create 3 accounts a day; past that, create a throwaway account elsewhere and
 # pass it as PRAG_CHECK_EMAIL and PRAG_CHECK_PASSWORD (it is still deleted at the end).
 # Usage: bash web/scripts/prod-check.sh [url] [screenshot folder]
 set -euo pipefail
 URL=${1:-https://privaterag-app.vercel.app}
 OUT=${2:-prod-check-out}
-PDF="$(cd "$(dirname "$0")/../.." && pwd)/api/evals/corpus/nist-sp-800-61r3.pdf"  # not one of the samples
+PDF="$(cd "$(dirname "$0")/../.." && pwd)/api/evals/corpus/postgresql-17-backup-and-restore.pdf"  # 17 pages; accounts get no samples
 B="agent-browser --session prod-check"
 EMAIL=${PRAG_CHECK_EMAIL:-"check-$(date +%s)-$RANDOM@example.com"}
 PASSWORD=${PRAG_CHECK_PASSWORD:-"check-$RANDOM-$RANDOM-pass"}
@@ -78,10 +78,15 @@ until_true "document.body.innerText.includes('Sign in')" 30 || fail "no Sign in 
 cold=$(date +%s)
 $B find label "Ask about your documents" fill "What is the minimum password length for single-factor authentication?" > /dev/null
 $B press Enter > /dev/null
-until_true "[...document.querySelectorAll('button')].some(b => b.innerText.includes('(source:'))" 480 \
+until_true "[...document.querySelectorAll('[data-answer=live] button')].some(b => b.innerText.includes('(source:'))" 480 \
   || fail "a cold first question got no cited answer"
 $B screenshot "$OUT/signed-out-cold-answer-1440.png" > /dev/null
-ok "signed out, from a sleeping GPU: cited answer after $(($(date +%s) - cold)) s"
+ok "signed out, from a sleeping GPU: live cited answer $(($(date +%s) - cold)) s after asking"
+
+if [ -n "${PRAG_CHECK_SIGNED_OUT_ONLY:-}" ]; then  # e.g. when today's sign-up limit is used up
+  echo "prod check passed (signed-out parts only); screenshots in $OUT"
+  exit 0
+fi
 
 # 4. Signed in on desktop: create the account, upload, process, ask, open a citation.
 $B set viewport 1440 900 > /dev/null
@@ -98,25 +103,30 @@ until_true "document.body.innerText.includes('Sign out')" 30 \
 ok "signed in ($submit)"
 
 $B upload 'section[aria-labelledby=docs-heading] input[type=file]' "$PDF" > /dev/null
-until_true "document.body.innerText.includes('nist-sp-800-61r3.pdf')" 60 || fail "upload not listed"
+until_true "document.body.innerText.includes('postgresql-17-backup-and-restore.pdf')" 60 || fail "upload not listed"
 $B find role button --name "Process documents" click > /dev/null
 # The first job of the day waits for a free GPU; the measured wait was about 4 minutes.
-until_true "[...document.querySelectorAll('section[aria-labelledby=docs-heading] ul > li')].some(li => li.innerText.includes('nist-sp-800-61r3') && li.innerText.includes('Ready ·'))" 420 \
+until_true "[...document.querySelectorAll('section[aria-labelledby=docs-heading] ul > li')].some(li => li.innerText.includes('postgresql-17') && li.innerText.includes('Ready ·'))" 420 \
   || fail "processing did not finish"
 ok "uploaded and processed"
 
-$B find label "Ask about your documents" fill "What does NIST SP 800-61 Revision 3 say incident response is part of?" > /dev/null
+$B find label "Ask about your documents" fill "Which tool makes a backup of a single PostgreSQL database?" > /dev/null
 $B press Enter > /dev/null
-until_true "[...document.querySelectorAll('button')].some(b => b.innerText.includes('(source:'))" 300 \
+until_true "[...document.querySelectorAll('[data-answer=live] button')].some(b => b.innerText.includes('(source:'))" 300 \
   || fail "no cited answer"
 ok "answer with a citation"
 $B screenshot "$OUT/signed-in-answer-1440.png" > /dev/null
-js "[...document.querySelectorAll('button')].find(b => b.innerText.includes('(source:')).click(), true" > /dev/null
+js "[...document.querySelectorAll('[data-answer=live] button')].find(b => b.innerText.includes('(source:')).click(), true" > /dev/null
 until_true "!!document.querySelector('[aria-labelledby=source-heading]') && !document.querySelector('[aria-labelledby=source-heading]').innerText.includes('Opening page')" 30 \
   || fail "citation did not open the source page"
 $B screenshot "$OUT/signed-in-source-1440.png" > /dev/null
 ok "citation opens the source page"
 $B press Escape > /dev/null
+$B eval "window.confirm = () => true" > /dev/null  # the page asks before deleting
+$B find role button --name "Remove postgresql-17-backup-and-restore.pdf" click > /dev/null
+until_true "!document.querySelector('section[aria-labelledby=docs-heading]').innerText.includes('postgresql-17')" 30 \
+  || fail "the document was not deleted"
+ok "document deleted"
 
 $B set viewport 390 900 > /dev/null
 sleep 1
@@ -124,7 +134,7 @@ $B screenshot "$OUT/signed-in-answer-390.png" > /dev/null
 
 $B set viewport 1440 900 > /dev/null
 $B find role button --name "Sign out" click > /dev/null
-until_true "document.body.innerText.includes('Sign in') && !document.body.innerText.includes('nist-sp-800-61r3')" 30 \
+until_true "document.body.innerText.includes('Sign in') && !document.body.innerText.includes('Sign out')" 30 \
   || fail "sign-out did not return to the samples"
 ok "signed out"
 echo "prod check passed; screenshots in $OUT"

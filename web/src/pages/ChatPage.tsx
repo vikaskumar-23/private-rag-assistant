@@ -12,7 +12,7 @@ import { useConversation, type Outgoing } from '../hooks/useConversation'
 import { useDocuments } from '../hooks/useDocuments'
 import { useSessions } from '../hooks/useSessions'
 import { chatBlockReason } from '../lib/documents'
-import { waitForWorker } from '../lib/worker'
+import { GpuLimitError, waitForWorker } from '../lib/worker'
 import { isRefusal } from '../lib/refusal'
 
 const DEMO_COMPOSER =
@@ -44,6 +44,7 @@ function ChatPage() {
   // Shown in the status line only for a sample-question click; a typed question goes back into
   // the box, which shows the reason itself.
   const [startErrorInStatus, setStartErrorInStatus] = useState(false)
+  const [limitReached, setLimitReached] = useState(false)
   const [fixtures, setFixtures] = useState<ShowcaseFixtures | null>(null)
   const [recorded, setRecorded] = useState<string | null>(null)
   const pendingSent = useRef(false)
@@ -118,6 +119,7 @@ function ChatPage() {
       } catch (e) {
         setStartError((e as Error).message)
         setStartErrorInStatus(fromSuggestion)
+        setLimitReached(e instanceof GpuLimitError)
         if (!fromSuggestion) throw e // the composer puts the question back and shows why
         return
       } finally {
@@ -162,7 +164,11 @@ function ChatPage() {
           {(messages.length > 0 || draft) && (
             <ol aria-label="Conversation" className="mx-auto max-w-3xl space-y-8 px-4 py-8 md:px-8">
               {messages.map((m) => (
-                <li key={m.id} className={m.role === 'user' ? 'pt-4 first:pt-0' : ''}>
+                <li
+                  key={m.id}
+                  className={m.role === 'user' ? 'pt-4 first:pt-0' : ''}
+                  data-answer={m.role === 'assistant' ? 'live' : undefined}
+                >
                   {m.role === 'user' ? (
                     <Question
                       content={m.content}
@@ -191,7 +197,7 @@ function ChatPage() {
                       imageUrl={draft.imageUrl}
                     />
                   </li>
-                  <li>
+                  <li data-answer="live">
                     {draft.answer ? (
                       <Answer
                         content={draft.answer}
@@ -263,6 +269,7 @@ function ChatPage() {
             answer={recordedReply.answer}
             citations={recordedReply.citations}
             recordedAt={fixtures.recorded_at}
+            liveReturnsAt={limitReached ? '5:30 am India time (midnight UTC)' : undefined}
             onOpenCitation={(c) => {
               setCitedAnswer(recordedReply.answer)
               setCitation(c)
