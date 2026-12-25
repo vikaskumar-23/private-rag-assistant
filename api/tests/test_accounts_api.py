@@ -143,3 +143,33 @@ def test_limits_count_the_visitor_behind_the_site_proxy(accounts_client):
     assert a.address(req({"x-forwarded-for": "203.0.113.5, 10.0.0.9"})) == a.address(
         req({"x-vercel-forwarded-for": "203.0.113.5"})
     )
+
+
+def test_accounts_have_document_and_size_limits(accounts_client, tmp_path):
+    c = accounts_client
+    c.state.settings.accounts.max_documents = 1
+    c.state.settings.accounts.max_file_mb = 1
+    ann = _signup(c, "ann@example.com")
+    assert _upload(c, ann, tmp_path).status_code == 201
+    second = _upload(c, ann, tmp_path, name="other.pdf")
+    assert second.status_code == 413 and "documents" in second.json()["detail"]
+    c.state.settings.accounts.max_documents = 5
+    big = tmp_path / "big.pdf"
+    big.write_bytes(b"%PDF-1.7\n" + b"0" * (2 * 2**20))
+    with big.open("rb") as fh:
+        response = c.post(
+            "/api/documents", headers=ann, files=[("files", ("big.pdf", fh, "application/pdf"))]
+        )
+    assert response.status_code == 413
+
+
+def test_documents_over_the_page_limit_are_refused_when_processed(accounts_client, tmp_path):
+    c = accounts_client
+    c.state.settings.accounts.max_pages = 1
+    ann = _signup(c, "ann@example.com")
+    pdf = make_pdf(tmp_path / "two.pdf", ["page one", "page two"])
+    with pdf.open("rb") as fh:
+        c.post("/api/documents", headers=ann, files=[("files", ("two.pdf", fh, "application/pdf"))])
+    c.post("/api/documents/process", headers=ann)
+    (doc,) = c.get("/api/documents", headers=ann).json()
+    assert doc["status"] == "failed"

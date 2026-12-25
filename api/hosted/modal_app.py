@@ -24,6 +24,7 @@ EMBED_MODEL = "nomic-embed-text"
 RERANKER = "BAAI/bge-reranker-base"
 SAMPLES = ["postgresql-17-backup-and-restore.pdf", "irs-pub-15b.pdf", "nist-sp-800-63b-4.pdf"]
 WORKER_IDLE_S = 120
+VOLUME_CAP_BYTES = 4_500_000_000
 
 
 def _python_deps() -> list[str]:
@@ -189,6 +190,7 @@ def web():
     sys.path.insert(0, "/root/api")
     from fastapi import Request
     from fastapi.concurrency import run_in_threadpool
+    from fastapi.responses import JSONResponse
 
     from app.config import load_settings
     from app.main import create_app
@@ -244,6 +246,10 @@ def web():
 
     @fastapi_app.middleware("http")
     async def save_after_writes(request: Request, call_next):
+        if request.method == "POST" and request.url.path == "/api/documents":
+            used = await run_in_threadpool(storage.total_bytes)
+            if used > VOLUME_CAP_BYTES:  # keep the Volume well inside the free storage
+                return JSONResponse({"detail": "The hosted copy is full. Try the samples."}, 507)
         response = await call_next(request)
         user = getattr(request.state, "user_id", None)
         path = request.url.path

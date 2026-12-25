@@ -55,6 +55,14 @@ def extract_page(path: Path, page: int) -> tuple[str, int]:
         pdf.close()
 
 
+def page_count(path: Path) -> int:
+    pdf = pdfium.PdfDocument(str(path))
+    try:
+        return len(pdf)
+    finally:
+        pdf.close()
+
+
 def _flatten(text: str) -> str:
     return " ".join(text.split())
 

@@ -81,6 +81,7 @@ class AccountSettings(_Section):
     max_documents: int = 20
     max_file_mb: int = 20
     max_account_mb: int = 50
+    max_pages: int = 300  # per document
     sample_dir: str | None = None  # prepared sample documents for signed-out visitors
 
 
