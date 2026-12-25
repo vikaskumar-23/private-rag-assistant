@@ -70,3 +70,18 @@ test('in the demo, adding and removing explain that it is a recording', () => {
   expect(screen.getByText(/already added in this demo/)).toBeInTheDocument()
   expect(screen.getByRole('button', { name: /Remove policy.pdf/ })).toBeDisabled()
 })
+
+test('a document left processing by a stopped server can be processed again', () => {
+  const process = vi.fn(noop)
+  render(
+    <DocumentsPanel
+      documents={[{ ...added, status: 'processing' }]}
+      progress={finished}
+      onProcess={process}
+      onUpload={noop}
+      onRemove={noop}
+    />,
+  )
+  fireEvent.click(screen.getByRole('button', { name: 'Process documents' }))
+  expect(process).toHaveBeenCalled()
+})
