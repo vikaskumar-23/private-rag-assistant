@@ -11,7 +11,9 @@ Cost guards: one container of each, short idle windows, per-account and per-addr
 limits and a server-wide daily cap (kept on the Volume, so they survive scaling to zero).
 """
 
+import os
 import subprocess
+import sys
 import time
 from pathlib import Path
 
@@ -49,6 +51,26 @@ def _start_ollama() -> None:
         except httpx.HTTPError:
             time.sleep(0.5)
     raise RuntimeError("Ollama did not start")
+
+
+def _warm_cuda_kernels(gpu: str) -> None:
+    """Build step on a GPU: run both models once so the CUDA driver compiles their kernels into
+    CUDA_CACHE_PATH, which is saved in the image. Without it every cold start spent about 220 s
+    compiling (measured: 73 s embed + 152 s chat model; 2.5 s + 3.7 s with the cache)."""
+    import httpx
+
+    _start_ollama()
+    base, long_prompt = "http://127.0.0.1:11434/api", "The policy says passwords matter. " * 150
+    httpx.post(f"{base}/embed", json={"model": EMBED_MODEL, "input": ["a"] * 32}, timeout=900)
+    for prompt in ("Say ok.", long_prompt):  # short and long prompts use different kernels
+        body = {
+            "model": CHAT_MODEL,
+            "prompt": prompt,
+            "stream": False,
+            "options": {"num_predict": 16},
+        }
+        httpx.post(f"{base}/generate", json=body, timeout=900).raise_for_status()
+    print(f"CUDA kernels compiled on {gpu}")
 
 
 def _download_models() -> None:
@@ -97,7 +119,11 @@ image = (
         "(ollama serve > /tmp/ollama.log 2>&1 &) && sleep 5"
         f" && ollama pull {CHAT_MODEL} && ollama pull {EMBED_MODEL}"
     )
+    .env({"CUDA_CACHE_PATH": "/models/cuda-cache", "CUDA_CACHE_MAXSIZE": str(4 * 2**30)})
     .pip_install(*(_python_deps() if modal.is_local() else []))  # read where pyproject is
+    .run_function(_warm_cuda_kernels, gpu="T4", kwargs={"gpu": "T4"})
+    # shortcut: no L4 step; a build waiting for a free L4 blocked the deploy for 12 min. The T4
+    # needed JIT, so this Ollama build likely ships newer-GPU kernels, e.g. L4 (not measured).
     .env({"HF_HOME": "/models/hf", "HF_HUB_DISABLE_XET": "1"})
     .run_function(_download_models)
     .add_local_dir(
@@ -112,6 +138,62 @@ image = (
 app = modal.App("privaterag")
 volume = modal.Volume.from_name("privaterag-data", create_if_missing=True)
 secrets = [modal.Secret.from_name("privaterag-hosted")]
+
+
+def _model_blobs() -> dict[str, list[Path]]:
+    """Ollama's weight files per model, from its manifests."""
+    import json
+
+    root = Path.home() / ".ollama" / "models"
+    blobs = {}
+    for name in (CHAT_MODEL, EMBED_MODEL):
+        model, _, tag = name.partition(":")
+        manifest = root / "manifests" / "registry.ollama.ai" / "library" / model / (tag or "latest")
+        layers = json.loads(manifest.read_text())["layers"]
+        blobs[name] = [root / "blobs" / layer["digest"].replace(":", "-") for layer in layers]
+    return blobs
+
+
+@app.function(image=image, gpu="T4", timeout=1200)
+def probe_boot() -> dict:
+    """Measurement only (`modal run hosted/modal_app.py::probe_boot`): load both models twice with
+    a large CUDA kernel cache, restarting Ollama in between. A fast second load means the boot
+    time is the CUDA driver compiling kernels, which a saved cache can skip."""
+    import httpx
+
+    sys.path.insert(0, "/root/api")
+    from app.rag.llm import OllamaClient
+
+    env = {**os.environ, "CUDA_CACHE_MAXSIZE": str(4 * 2**30), "CUDA_CACHE_PATH": "/tmp/cuda"}
+    out: dict = {}
+    for attempt in ("first", "second"):
+        log = open(f"/tmp/ollama-{attempt}.log", "w")  # noqa: SIM115
+        server = subprocess.Popen(["ollama", "serve"], stdout=log, stderr=log, env=env)
+        while True:
+            try:
+                httpx.get("http://127.0.0.1:11434/api/version", timeout=1)
+                break
+            except httpx.HTTPError:
+                time.sleep(0.5)
+        client = OllamaClient("http://127.0.0.1:11434", 600, "10m")
+        started = time.time()
+        client.embed(EMBED_MODEL, ["warm up"])
+        out[f"{attempt}_embed_s"] = round(time.time() - started, 1)
+        started = time.time()
+        client.chat(
+            CHAT_MODEL, [{"role": "user", "content": "Say ok."}], options={"num_predict": 1}
+        )
+        out[f"{attempt}_chat_s"] = round(time.time() - started, 1)
+        server.terminate()
+        server.wait()
+        time.sleep(2)
+    du = subprocess.run(["du", "-sm", "/tmp/cuda"], capture_output=True, text=True).stdout
+    out["cuda_cache_mb"] = du.split()[0] if du else "0"
+    print(out)
+    for line in Path("/tmp/ollama-first.log").read_text().splitlines():
+        if any(k in line for k in ("inference compute", "compute=", "library=", "started in")):
+            print(line[:300])
+    return out
 
 
 @app.cls(

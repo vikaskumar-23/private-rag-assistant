@@ -25,6 +25,8 @@ def main(site: str, runs: int, out: Path) -> None:
             if state == "limit":
                 raise SystemExit("the daily GPU limit is reached")
             time.sleep(10)
+        if run:  # the status guesses "asleep" from the idle window; let the container really stop
+            time.sleep(90)
         start = time.time()
         reply = client.post("/api/worker/start").json()
         while reply["state"] != "ready":

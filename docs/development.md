@@ -116,7 +116,12 @@ the environment: `modal deploy hosted/modal_app.py`.
 - **web** (CPU): the FastAPI app, no models. Each account's data is a local working copy saved to a
   small Modal Volume by `hosted/storage.py` (new versions, pointer file switched last).
 - **worker** (one T4, or an L4 when no T4 is free): Ollama, the re-ranker and Whisper, models baked
-  into the image. It scales to zero after 2 idle minutes. The page asks it to start and polls `/api/worker/status`, so no web
+  into the image. It scales to zero after 2 idle minutes. The L4 fallback did not shorten the wait:
+  every measured cold start got a T4 within seconds. The wait (237 and 241 s) was the CUDA driver
+  compiling Ollama's GPU kernels for the T4 at each start; reading the 3.2 GB of weights took 2-4 s.
+  The image now compiles them once at build time on a T4 into `CUDA_CACHE_PATH` (48 MB): two true
+  cold starts then took 27 and 24 s. An L4 build step waited 12 minutes for a free L4, so there is
+  none; an L4 start may still compile its kernels (not measured). The page asks it to start and polls `/api/worker/status`, so no web
   request (capped at 150 s by the host) waits through a cold start.
 - The site reaches the backend through a Vercel rewrite of `/api`, so the sign-in cookie is
   first-party.
