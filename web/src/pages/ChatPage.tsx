@@ -20,13 +20,13 @@ export function ChatRoute() {
   return <ChatPage key={sessionId ?? 'new'} />
 }
 
-/** Step 07: answers from your documents, with citations that open the source page. */
+/** Step 08: answers from your documents with citations; questions by voice or about an image. */
 function ChatPage() {
   const { sessionId } = useParams()
   const navigate = useNavigate()
   const location = useLocation()
   const { refresh: refreshSessions } = useSessions()
-  const { documents } = useDocuments()
+  const { documents, refresh: refreshDocuments } = useDocuments()
   const conversation = useConversation(sessionId, refreshSessions)
   const [models, setModels] = useState<ModelInfo[] | null>(null)
   const [model, setModel] = useState(() => localStorage.getItem(MODEL_KEY) ?? '')
@@ -76,6 +76,11 @@ function ChatPage() {
     endRef.current?.scrollIntoView({ block: 'end' })
   }, [conversation.messages, conversation.draft?.answer])
 
+  async function addPdfs(files: File[]) {
+    await api.uploadDocuments(files)
+    refreshDocuments()
+  }
+
   async function handleSend(message: Omit<Outgoing, 'model'>) {
     const outgoing: Outgoing = { ...message, ...(model ? { model } : {}) }
     if (sessionId) return send(sessionId, outgoing)
@@ -120,7 +125,11 @@ function ChatPage() {
                   data-state={m.role === 'assistant' ? 'done' : undefined}
                 >
                   {m.role === 'user' ? (
-                    <Question content={m.content} kind={m.kind} imageUrl={null} />
+                    <Question
+                      content={m.content}
+                      kind={m.kind}
+                      imageUrl={m.attachment_path ? api.attachmentUrl(m.attachment_path) : null}
+                    />
                   ) : (
                     <Answer
                       content={m.content}
@@ -137,7 +146,11 @@ function ChatPage() {
               {draft && (
                 <>
                   <li className="pt-4 first:pt-0">
-                    <Question content={draft.question.content} kind="text" imageUrl={null} />
+                    <Question
+                      content={draft.question.content}
+                      kind={draft.question.image ? 'image' : draft.question.kind}
+                      imageUrl={draft.imageUrl}
+                    />
                   </li>
                   <li data-answer="live" data-state={draft.done ? 'done' : 'streaming'}>
                     {draft.answer ? (
@@ -150,7 +163,9 @@ function ChatPage() {
                       />
                     ) : (
                       <p role="status" className="text-ink-soft">
-                        Searching your documents…
+                        {draft.question.image
+                          ? 'Looking at the image…'
+                          : 'Searching your documents…'}
                       </p>
                     )}
                   </li>
@@ -174,6 +189,8 @@ function ChatPage() {
           disabledReason={blocked ?? undefined}
           onSend={handleSend}
           onStop={conversation.stop}
+          onAddPdfs={addPdfs}
+          transcribe={async (audio, filename) => (await api.transcribe(audio, filename)).text}
         />
       </div>
       {citation && (
@@ -193,9 +210,9 @@ function EmptyChat({ modelError, blocked }: { modelError: string | null; blocked
     <div className="mx-auto max-w-xl px-6 py-16">
       <h1 className="text-xl font-semibold">Chat with your documents</h1>
       <p className="mt-3 leading-7 text-ink-soft">
-        Ask a question by typing. Every answer cites the page it came from; click a citation to see
-        the passage. If your documents don&apos;t say, it tells you instead of guessing. Everything
-        runs on this computer.
+        Ask a question by typing or speaking. Every answer cites the page it came from; click a
+        citation to see the passage. If your documents don&apos;t say, it tells you instead of
+        guessing. Everything runs on this computer.
       </p>
       {blocked && (
         <p className="mt-6 rounded-lg border border-rule bg-paper px-4 py-3">
