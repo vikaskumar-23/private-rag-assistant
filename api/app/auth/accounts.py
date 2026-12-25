@@ -28,12 +28,19 @@ def _secret(name: str) -> str:
 
 
 class Accounts:
-    def __init__(self, template: AppState) -> None:
+    """`hosting` is given by the hosted copy (hosted/modal_app.py) to keep data on a Volume:
+    users_root, prepare_user(user_id), saved(user_id, chroma), forget_user(user_id), store_path."""
+
+    def __init__(self, template: AppState, hosting: dict | None = None) -> None:
+        hosting = hosting or {}
+        self.hosting = hosting
         self.settings = template.settings
         cfg = self.settings.accounts
         self.token_secret = _secret("PRAG_TOKEN_SECRET")
         self.address_secret = _secret("PRAG_ADDRESS_SECRET")
-        self.store = AccountStore(self.settings.data_dir / "accounts.sqlite")
+        self.store = AccountStore(
+            hosting.get("store_path") or self.settings.data_dir / "accounts.sqlite"
+        )
         ollama = ModelLock(template.ollama)  # one model call at a time across all users
 
         def state_in(folder: Path) -> AppState:
@@ -45,8 +52,18 @@ class Accounts:
                 transcriber=template.transcriber,
             )
 
+        def user_state(folder: Path) -> AppState:
+            if prepare := hosting.get("prepare_user"):
+                prepare(folder.name)  # copy this user's saved data from the Volume
+            state = state_in(folder)
+            if saved := hosting.get("saved"):
+                state.on_change = lambda chroma: saved(folder.name, chroma)
+            return state
+
         root = self.settings.data_dir
-        self.users = VisitorStates(root / "users", state_in, delete_on_evict=False)
+        self.users = VisitorStates(
+            hosting.get("users_root") or root / "users", user_state, delete_on_evict=False
+        )
         sample = Path(cfg.sample_dir) if cfg.sample_dir else None
         self.visitors = VisitorStates(root / "visitors", state_in, sample=sample)
 
@@ -92,6 +109,7 @@ class Accounts:
         user = self.signed_in_user(request)
         if request.method == "POST" and request.url.path == "/api/chat":
             self._count_question(user["id"] if user else self.address(request), bool(user))
+        request.state.user_id = user["id"] if user else None
         if user:
             return self.users.get(user["id"])[0]
         if request.method != "GET" and _NEEDS_ACCOUNT.match(request.url.path):
