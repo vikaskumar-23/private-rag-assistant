@@ -17,6 +17,13 @@ chunking:
   min_chars: 200           # semantic: merge smaller pieces
   max_chars: 1200          # semantic: split larger pieces
 
+retrieval:
+  mode: hybrid             # vector | hybrid | keyword
+  k_vector: 20
+  k_bm25: 20
+  rrf_k: 60
+  top_k: 5
+
 chat:
   memory_messages: 6
   temperature: 0.2

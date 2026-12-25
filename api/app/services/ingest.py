@@ -2,7 +2,7 @@
 
 Each document goes pages -> chunks -> SQLite + ChromaDB. Progress is kept in memory so the page can
 show the steps; running it again only picks up documents that are new, failed, or left processing
-by a process that stopped.
+by a process that stopped. After a run the keyword index is rebuilt.
 """
 
 import base64
@@ -71,6 +71,7 @@ def process_documents(state: AppState, todo: list[dict]) -> None:
         with _RUNNING_LOCK:
             RUNNING.difference_update((db, d["id"]) for d in todo)
         progress.running, progress.step, progress.current = False, "ready", None
+        state.reload_index()
 
 
 def ingest_document(state: AppState, document_id: str, progress: Progress | None = None) -> bool:
