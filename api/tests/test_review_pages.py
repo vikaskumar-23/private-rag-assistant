@@ -1,6 +1,7 @@
 import json
 from collections import Counter
 
+from evals.common import read_jsonl
 from evals.review_pages import EVALS_TESTSET, best_sentence, render, short_path_order
 
 
@@ -12,7 +13,7 @@ def test_the_best_sentence_is_the_one_sharing_most_words():
 
 
 def test_the_short_path_is_30_questions_spread_over_the_types():
-    rows = [json.loads(line) for line in EVALS_TESTSET.read_text(encoding="utf-8").splitlines()]
+    rows = read_jsonl(EVALS_TESTSET)
     ordered = short_path_order(rows)
     assert sorted(r["id"] for r in ordered) == sorted(r["id"] for r in rows)
     first = Counter(r["type"] for r in ordered[:30])
