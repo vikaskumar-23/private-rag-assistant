@@ -1,0 +1,44 @@
+import { NavLink, Outlet, useLocation } from 'react-router'
+import { Logo } from './Logo'
+import { ThemeToggle } from './ThemeToggle'
+
+const tabClass = ({ isActive }: { isActive: boolean }) =>
+  `rounded-md px-2 py-2 sm:px-3 ${isActive ? 'bg-mist font-semibold text-ink' : 'text-ink-soft hover:bg-mist hover:text-ink'}`
+
+export function AppShell() {
+  const { pathname } = useLocation()
+  const onChat = !pathname.startsWith('/experiments')
+
+  return (
+    <div className="flex h-dvh flex-col">
+      <a
+        href="#main"
+        className="sr-only focus:not-sr-only focus:absolute focus:left-2 focus:top-2 focus:z-50 focus:rounded focus:bg-paper focus:px-3 focus:py-2"
+      >
+        Skip to content
+      </a>
+      <header className="flex items-center gap-1 border-b border-rule bg-paper px-2 py-1.5 sm:gap-2 sm:px-3 md:gap-4 md:px-4">
+        <span className="flex items-center gap-2 font-semibold">
+          <Logo className="size-6" />
+          <span className="hidden sm:inline">PrivateRAG</span>
+        </span>
+        <nav aria-label="Sections" className="flex gap-1 md:ml-4">
+          <NavLink to="/" className={() => tabClass({ isActive: onChat })}>
+            Chat
+          </NavLink>
+          <NavLink to="/experiments" className={tabClass}>
+            Experiments
+          </NavLink>
+        </nav>
+        <div className="ml-auto flex items-center gap-1">
+          <ThemeToggle />
+        </div>
+      </header>
+      <div className="relative flex min-h-0 flex-1">
+        <main id="main" className="flex min-w-0 flex-1 flex-col">
+          <Outlet />
+        </main>
+      </div>
+    </div>
+  )
+}
