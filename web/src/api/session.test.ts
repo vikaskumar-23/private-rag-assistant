@@ -1,4 +1,4 @@
-import { authHeaders, currentUser, refresh, signIn, signOut } from './session'
+import { authHeaders, currentUser, deleteAccount, refresh, signIn, signOut } from './session'
 
 const ok = (body: unknown) => new Response(JSON.stringify(body), { status: 200 })
 
@@ -33,4 +33,19 @@ test('refresh uses the cookie and signing out forgets the token', async () => {
 test('a failed refresh reports false instead of throwing', async () => {
   vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('{}', { status: 401 }))
   expect(await refresh()).toBe(false)
+})
+
+test('deleting the account with an expired token gets a fresh one first', async () => {
+  const fetchMock = vi
+    .spyOn(globalThis, 'fetch')
+    .mockResolvedValueOnce(new Response('{}', { status: 401 }))
+    .mockResolvedValueOnce(ok({ access_token: 'fresh', email: 'a@b.co' }))
+    .mockResolvedValueOnce(new Response(null, { status: 204 }))
+  await deleteAccount('correct horse')
+  expect(fetchMock.mock.calls.map((c) => c[0])).toEqual([
+    '/api/auth/account',
+    '/api/auth/refresh',
+    '/api/auth/account',
+  ])
+  expect(currentUser()).toBeNull()
 })
