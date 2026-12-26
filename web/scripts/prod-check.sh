@@ -2,7 +2,8 @@
 # Real-browser check of the hosted site. Signed out: the three samples are listed, sign-in is
 # offered, and nothing on the page or in the bundle points at a local server. Signed in (with a
 # throwaway account it creates and deletes): upload a PDF, process it, ask, open a citation,
-# sign out. PRAG_CHECK_SIGNED_OUT_ONLY=1 stops before signing in. Saves desktop and 390 px screenshots. Needs agent-browser and curl.
+# sign out; the page must also fit at 390 and 360 px. PRAG_CHECK_SIGNED_OUT_ONLY=1 stops before
+# signing in. Saves desktop and phone screenshots. Needs agent-browser and curl.
 # Each network may create 3 accounts a day; past that, create a throwaway account elsewhere and
 # pass it as PRAG_CHECK_EMAIL and PRAG_CHECK_PASSWORD (it is still deleted at the end).
 # Usage: bash web/scripts/prod-check.sh [url] [screenshot folder]
@@ -22,6 +23,19 @@ until_true() {
   local i
   for ((i = 0; i < $2; i += 3)); do [ "$(js "$1")" = "true" ] && return 0; sleep 3; done
   return 1
+}
+# Signed in on a phone: nothing may be wider than the screen, and each header button must be inside it.
+signed_in_fits() {
+  local px wide
+  for px in 390 360; do
+    $B set viewport "$px" 900 > /dev/null
+    sleep 1
+    wide=$(js "document.documentElement.scrollWidth > $px || [...document.querySelectorAll('header button, header a')].some(e => e.getBoundingClientRect().right > $px)")
+    [ "$wide" = "false" ] || fail "$px px signed in: the page is wider than the screen"
+    [ "$(js "!!document.querySelector('header button[title=\"Sign out\"]')")" = "true" ] || fail "$px px signed in: no Sign out button"
+    $B screenshot "$OUT/signed-in-$1-$px.png" > /dev/null
+  done
+  ok "signed in, $1: the page fits at 390 and 360 px"
 }
 cleanup() {
   $B close > /dev/null 2>&1 || true
@@ -101,6 +115,8 @@ $B find role button --name "$submit" click > /dev/null
 until_true "document.body.innerText.includes('Sign out')" 30 \
   || fail "not signed in: $(js "document.querySelector('dialog [role=alert]')?.innerText ?? ''")"
 ok "signed in ($submit)"
+signed_in_fits start
+$B set viewport 1440 900 > /dev/null
 
 $B upload 'section[aria-labelledby=docs-heading] input[type=file]' "$PDF" > /dev/null
 until_true "document.body.innerText.includes('postgresql-17-backup-and-restore.pdf')" 60 || fail "upload not listed"
@@ -128,9 +144,7 @@ until_true "!document.querySelector('section[aria-labelledby=docs-heading]').inn
   || fail "the document was not deleted"
 ok "document deleted"
 
-$B set viewport 390 900 > /dev/null
-sleep 1
-$B screenshot "$OUT/signed-in-answer-390.png" > /dev/null
+signed_in_fits answer
 
 $B set viewport 1440 900 > /dev/null
 $B find role button --name "Sign out" click > /dev/null
