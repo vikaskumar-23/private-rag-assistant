@@ -1,4 +1,15 @@
-import { authHeaders, currentUser, deleteAccount, refresh, signIn, signOut } from './session'
+import {
+  authHeaders,
+  currentUser,
+  deleteAccount,
+  googleClientId,
+  hasPassword,
+  LinkRequired,
+  refresh,
+  signIn,
+  signInWithGoogle,
+  signOut,
+} from './session'
 
 const ok = (body: unknown) => new Response(JSON.stringify(body), { status: 200 })
 
@@ -41,11 +52,41 @@ test('deleting the account with an expired token gets a fresh one first', async 
     .mockResolvedValueOnce(new Response('{}', { status: 401 }))
     .mockResolvedValueOnce(ok({ access_token: 'fresh', email: 'a@b.co' }))
     .mockResolvedValueOnce(new Response(null, { status: 204 }))
-  await deleteAccount('correct horse')
+  await deleteAccount({ password: 'correct horse' })
   expect(fetchMock.mock.calls.map((c) => c[0])).toEqual([
     '/api/auth/account',
     '/api/auth/refresh',
     '/api/auth/account',
   ])
   expect(currentUser()).toBeNull()
+})
+
+test('signing in with Google starts the same kind of session', async () => {
+  const body = { access_token: 'abc', email: 'a@b.co', has_password: false }
+  const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(ok(body))
+  await signInWithGoogle('google-token')
+  expect(JSON.parse(fetchMock.mock.calls[0]![1]!.body as string)).toEqual({
+    credential: 'google-token',
+  })
+  expect(authHeaders().Authorization).toBe('Bearer abc')
+  expect(hasPassword()).toBe(false)
+})
+
+test('Google sign-in tells a needed password apart from other refusals', async () => {
+  const refusal = (detail: unknown) => new Response(JSON.stringify({ detail }), { status: 409 })
+  vi.spyOn(globalThis, 'fetch')
+    .mockResolvedValueOnce(refusal({ code: 'link_required', message: 'exists' }))
+    .mockResolvedValueOnce(refusal({ code: 'email_taken', message: 'Another Google account.' }))
+  await expect(signInWithGoogle('t')).rejects.toBeInstanceOf(LinkRequired)
+  await expect(signInWithGoogle('t')).rejects.toThrow('Another Google account.')
+})
+
+test('no client id is the same as Google sign-in being off', async () => {
+  vi.spyOn(globalThis, 'fetch')
+    .mockResolvedValueOnce(ok({ google_client_id: 'client-1' }))
+    .mockResolvedValueOnce(new Response('{}', { status: 404 }))
+    .mockRejectedValueOnce(new TypeError('offline'))
+  expect(await googleClientId()).toBe('client-1')
+  expect(await googleClientId()).toBe('')
+  expect(await googleClientId()).toBe('')
 })

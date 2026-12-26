@@ -136,6 +136,16 @@ the environment: `modal deploy hosted/modal_app.py`.
   first-party.
 - Secrets (`PRAG_TOKEN_SECRET`, `PRAG_ADDRESS_SECRET`) live in the Modal Secret `privaterag-hosted`,
   never in the repository.
+- Sign in with Google: `GOOGLE_CLIENT_ID` in `modal_app.py` (public, there is no client secret; empty
+  turns the feature off). The site's address must be among the client's authorised JavaScript origins
+  in the Google Cloud console. `google-auth` is in its own dependency group, installed after the image's
+  GPU build step so that adding it did not run that step again.
+- `vercel.json` allows Google's sign-in script, frame and style file for the host
+  `privaterag-app.vercel.app` only; the showcase keeps the 'self'-only policy. Google's script also
+  writes inline styles for a stand-in it shows until its frame loads. They stay blocked, so the browser
+  console reports them; `web/src/index.css` styles the stand-in.
+- Stored for an account: email, password hash (none for a Google-only account), Google's account id
+  if Google is used, and when it was made. Google's token, name and picture are not stored.
 - Limits: 30 questions a day per account, 10 without an account per address, a server-wide daily cap,
   20 documents and 50 MB (documents and chat images) per account.
 - Signing out ends every session of the account, on all devices. Addresses are kept only as a keyed

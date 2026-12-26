@@ -41,6 +41,28 @@ data: {"message_id": 13, "citations": [{"n": 1, "document_id": "…", "filename"
 attached). On failure, for example when Ollama is not running, the stream ends with
 `event: error` and `data: {"detail": "…"}`; the user's message is kept.
 
+## Accounts (hosted copy only)
+
+With `accounts.enabled` off, as on your own computer, these routes do not exist.
+
+| Method | Path | Purpose |
+|---|---|---|
+| POST | `/api/auth/signup`, `/api/auth/login` | `{email, password}` in, a session out |
+| GET | `/api/auth/config` | `{google_client_id}`; empty means Google sign-in is off |
+| POST | `/api/auth/google` | `{credential}`, the ID token of Google's button, in; a session out. The first time it creates the account |
+| POST | `/api/auth/refresh`, `/api/auth/logout` | New access token from the cookie / end every session |
+| GET | `/api/auth/me` | `{email, has_password}` |
+| DELETE | `/api/auth/account` | `{password}`, or `{credential}`: a Google token at most 5 minutes old for the account's own Google id |
+
+A session is `{access_token, email, has_password}` plus an httpOnly refresh cookie.
+
+`POST /api/auth/google` answers 401 for a token that is not valid for this app, 403 if Google has not
+verified the email, 503 if Google's certificates cannot be fetched, and 409 with
+`detail: {code, message}` in two cases: `link_required` (a password account has this email: send the
+token again with `link_password`) and `email_taken` (the email belongs to another Google account).
+Ten failed attempts from one address in 15 minutes, of any kind, give 429. New accounts are limited to
+3 a day for each address, whichever way they are made.
+
 ## Cross-site protection
 
 The API has no login because it only listens on this machine. To stop other websites open in
