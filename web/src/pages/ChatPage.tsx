@@ -1,7 +1,8 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useLocation, useNavigate, useParams } from 'react-router'
-import { api, isHosted, type Citation, type ModelInfo } from '../api'
+import { api, isHosted, isShowcase, type Citation, type ModelInfo } from '../api'
 import { currentUser } from '../api/session'
+import type { RecordedQuestion, ShowcaseFixtures } from '../api/showcase'
 import { ChatBar } from '../components/ChatBar'
 import { Answer, Question } from '../components/MessageItem'
 import { ModelPicker } from '../components/ModelPicker'
@@ -14,6 +15,9 @@ import { useSessions } from '../hooks/useSessions'
 import { chatBlockReason } from '../lib/documents'
 import { waitForWorker } from '../lib/worker'
 import { isRefusal } from '../lib/refusal'
+
+const DEMO_COMPOSER =
+  'Typing and the microphone are off in this recording. Click a recorded question above.'
 
 const MODEL_KEY = 'privaterag.model'
 
@@ -35,6 +39,7 @@ function ChatPage() {
   const [modelError, setModelError] = useState<string | null>(null)
   const [citation, setCitation] = useState<Citation | null>(null)
   const [citedAnswer, setCitedAnswer] = useState('')
+  const [suggestions, setSuggestions] = useState<RecordedQuestion[]>([])
   const [starting, setStarting] = useState<number | null>(null)
   // The question from the moment it is asked until its answer starts (it waits for the GPU, or
   // for the new chat to be made).
@@ -70,6 +75,14 @@ function ChatPage() {
   useEffect(() => {
     if (model) localStorage.setItem(MODEL_KEY, model)
   }, [model])
+
+  useEffect(() => {
+    if (!isShowcase) return
+    void Promise.all([import('../api/showcase'), import('../showcase/fixtures.json')]).then(
+      ([showcase, json]) =>
+        setSuggestions(showcase.recordedQuestions(json.default as unknown as ShowcaseFixtures)),
+    )
+  }, [])
 
   // A first question typed on the new-chat screen arrives here after the session is created.
   // Sent from a timer so StrictMode's mount, unmount, mount cycle in development cannot
@@ -136,14 +149,16 @@ function ChatPage() {
 
   const { messages, draft, loading, loadError, sendError } = conversation
   const blocked = chatBlockReason(documents)
+  const asked = new Set(messages.filter((m) => m.role === 'user').map((m) => m.content))
+  const remaining = suggestions.filter((s) => !asked.has(s.content))
   const shown = draft ?? asking
   const empty = !loading && !loadError && messages.length === 0 && !shown
 
   return (
     <div className="flex min-h-0 flex-1">
       <div className="flex min-w-0 flex-1 flex-col">
-        {/* With a single model there is nothing to choose. */}
-        {models && models.length !== 1 && (
+        {/* The recording and the hosted copy leave nothing to choose. */}
+        {!isShowcase && models && models.length !== 1 && (
           <div className="border-b border-rule bg-paper px-4 py-1.5 keyboard-open:hidden md:px-8 md:py-3">
             <ModelPicker models={models} value={model} onChange={setModel} />
           </div>
@@ -165,7 +180,7 @@ function ChatPage() {
                 {loadError}
               </StatePanel>
             )}
-            {empty && <EmptyChat modelError={modelError} />}
+            {empty && <EmptyChat modelError={modelError} blocked={blocked !== null} />}
             {(messages.length > 0 || shown) && <h1 className="sr-only">Chat</h1>}
             {(messages.length > 0 || shown) && (
               <ol
@@ -244,14 +259,43 @@ function ChatPage() {
                 )}
               </ol>
             )}
-            {/* An empty chat has no end to follow: it starts at the top. */}
-            <div ref={empty ? null : endRef} />
+            {!blocked && remaining.length > 0 && !draft && !asking ? (
+              <div className="mx-auto w-full max-w-3xl px-4 pb-8 md:px-8">
+                {/* A conversation's view ends here, so the heading shows there is more below. An
+                    empty chat has no end to follow: it starts at the top. */}
+                <div ref={empty ? null : endRef}>
+                  <h2 className="mb-2 text-sm font-semibold text-ink-soft">Recorded questions</h2>
+                </div>
+                <ul className="flex flex-wrap gap-2">
+                  {remaining.map((s) => (
+                    <li key={s.content}>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          // The clicked button goes away; keep the focus in the conversation.
+                          regionRef.current?.focus({ preventScroll: true })
+                          void handleSend({
+                            content: s.content,
+                            kind: s.kind === 'voice' ? 'voice' : 'text',
+                          })
+                        }}
+                        className="rounded-full border border-rule bg-paper px-3 py-1.5 text-left text-sm hover:border-ink-soft"
+                      >
+                        {s.content}
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ) : (
+              <div ref={empty ? null : endRef} />
+            )}
           </div>
         </div>
 
         <ChatBar
           streaming={asking !== null || Boolean(draft && !draft.done)}
-          disabledReason={blocked ?? undefined}
+          disabledReason={blocked ?? (isShowcase ? DEMO_COMPOSER : undefined)}
           onSend={handleSend}
           onStop={() => {
             startRef.current?.abort()
@@ -273,7 +317,7 @@ function ChatPage() {
   )
 }
 
-function EmptyChat({ modelError }: { modelError: string | null }) {
+function EmptyChat({ modelError, blocked }: { modelError: string | null; blocked: boolean }) {
   return (
     <div className="mx-auto max-w-xl px-6 py-8 md:py-16">
       <h1 className="text-xl font-semibold">Chat with your documents</h1>
@@ -281,6 +325,12 @@ function EmptyChat({ modelError }: { modelError: string | null }) {
         Type or speak a question. Every answer cites its page; click a citation to see the passage.
         If your documents don&apos;t say, it tells you instead of guessing.
       </p>
+      {isShowcase && blocked && (
+        <p className="mt-3 leading-7">
+          Press <strong className="font-semibold">Process documents</strong> in the documents panel
+          (on a phone, behind the menu button), then pick a recorded question.
+        </p>
+      )}
       {isHosted && !currentUser() && (
         <p className="mt-3 leading-7">
           Try the samples: PostgreSQL 17 backups, US tax on employee benefits (IRS) and password

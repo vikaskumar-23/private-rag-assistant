@@ -1,11 +1,12 @@
 import { Menu, X } from 'lucide-react'
 import { useState } from 'react'
 import { NavLink, Outlet, useLocation } from 'react-router'
-import { isHosted } from '../api'
+import { isHosted, isShowcase } from '../api'
 import { DocumentsProvider } from '../hooks/useDocuments'
 import { SessionsProvider } from '../hooks/useSessions'
 import { Logo } from './Logo'
 import { AccountMenu } from './AccountMenu'
+import { ShowcaseBanner } from './ShowcaseBanner'
 import { Sidebar } from './Sidebar'
 import { ThemeToggle } from './ThemeToggle'
 
@@ -32,6 +33,7 @@ export function AppShell() {
           >
             Skip to content
           </a>
+          {isShowcase && <ShowcaseBanner />}
           <header className="flex items-center gap-1 border-b border-rule bg-paper px-2 py-1.5 sm:gap-2 sm:px-3 md:gap-4 md:px-4">
             {onChat && (
               <button
