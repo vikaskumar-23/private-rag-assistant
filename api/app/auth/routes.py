@@ -1,5 +1,6 @@
 """Signup, login, Google sign-in, refresh, logout and account deletion (only with accounts on)."""
 
+import threading
 import time
 from collections import defaultdict
 
@@ -20,6 +21,7 @@ router = APIRouter(prefix="/api/auth")
 COOKIE = "privaterag_refresh"
 FRESH_S = 300  # how old a Google token may be when it confirms deleting an account
 _failed_logins: dict[str, list[float]] = defaultdict(list)
+_new_google_account = threading.Lock()
 
 
 class Credentials(BaseModel):
@@ -143,13 +145,18 @@ def _google_account(
 
     user = accounts.or_catch_up(existing)
     if user is None:
-        limit = accounts.settings.accounts.signups_per_address_per_day
-        if store.take("signups", {address: limit}):
-            raise HTTPException(429, "Too many new accounts from this network today")
-        if created := store.create_user(identity.email, "", identity.sub):
-            return created
-        store.give_back("signups", address)
-        user = existing()  # made by another request in this moment
+        # One at a time, and look again: requests of one person at the same moment would each
+        # hold a sign-up, and the limit would refuse some of them.
+        with _new_google_account:
+            user = existing()
+            if user is None:
+                limit = accounts.settings.accounts.signups_per_address_per_day
+                if store.take("signups", {address: limit}):
+                    raise HTTPException(429, "Too many new accounts from this network today")
+                if created := store.create_user(identity.email, "", identity.sub):
+                    return created
+                store.give_back("signups", address)
+                user = existing()  # a password sign-up took the email in this moment
     if user and user["google_sub"] == identity.sub:
         return user
     if user is None or user["google_sub"]:

@@ -178,13 +178,21 @@ def test_another_google_account_cannot_take_over_a_linked_email(c):
     assert [u["google_sub"] for u in _users(c)] == ["google-sub-1"]
 
 
-def test_two_first_sign_ins_at_the_same_moment_make_one_account(c):
+def test_first_sign_ins_at_the_same_moment_make_one_account_and_use_one_sign_up(c, monkeypatch):
+    c.state.settings.accounts.signups_per_address_per_day = 1
+    store = c.app.state.accounts.store
+    create = store.create_user
+
+    def slow_create(*args):
+        time.sleep(0.1)  # the others arrive while the first one is still being made
+        return create(*args)
+
+    monkeypatch.setattr(store, "create_user", slow_create)
     with ThreadPoolExecutor(5) as pool:
         codes = list(pool.map(lambda _: _google(c, _token()).status_code, range(5)))
     assert codes == [200] * 5
     assert len(_users(c)) == 1
-    accounts = c.app.state.accounts
-    assert accounts.store._run("SELECT signups FROM usage")[0][0] == 1  # the others gave it back
+    assert store._run("SELECT signups FROM usage")[0][0] == 1
 
 
 def test_an_account_made_by_another_container_is_found(c):
