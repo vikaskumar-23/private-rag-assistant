@@ -3,6 +3,7 @@
 import threading
 import time
 
+from app.rag.embed import EmbeddingCache
 from app.rag.pdf import extract_page, extract_pages
 from tests.pdfs import make_pdf
 
@@ -26,6 +27,22 @@ def from_threads(work, count=8, seconds=1.0):
     for thread in threads:
         thread.join()
     return problems
+
+
+def test_each_thread_gets_the_vectors_it_asked_for(tmp_path):
+    cache = EmbeddingCache(tmp_path / "vectors.sqlite")
+    keys = [[f"{k}-{i}" for i in range(20)] for k in range(8)]
+    wanted = [{key: [float(k), float(i)] for i, key in enumerate(keys[k])} for k in range(8)]
+    for vectors in wanted:
+        cache.put_many(vectors)
+
+    def read_and_write(k):
+        cache.put_many(wanted[k])
+        return None if cache.get_many(keys[k]) == wanted[k] else "wrong or missing vectors"
+
+    problems = from_threads(read_and_write)
+    cache.close()
+    assert problems == []
 
 
 def test_pdf_pages_can_be_read_at_the_same_time(tmp_path):
