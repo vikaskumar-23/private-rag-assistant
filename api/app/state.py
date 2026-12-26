@@ -1,14 +1,17 @@
 """Long-lived objects shared by all requests, built once at startup."""
 
 import sqlite3
+import threading
 from contextlib import closing
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
 from app import db
 from app.config import Settings
+from app.rag.embed import Embedder, EmbeddingCache
 from app.rag.llm import OllamaClient
+from app.rag.vectors import VectorStore
 
 
 @dataclass
@@ -16,17 +19,54 @@ class AppState:
     settings: Settings
     ollama: Any  # OllamaClient, or a test double with the same methods
     db_path: Path
+    embedder: Embedder
+    store: VectorStore
+    process_lock: threading.Lock = field(default_factory=threading.Lock)
+    progress: Any = None  # services.ingest.Progress of the last "Process documents" run
 
     @classmethod
     def create(cls, settings: Settings, ollama: Any = None) -> "AppState":
-        settings.data_dir.mkdir(parents=True, exist_ok=True)
-        db_path = settings.data_dir / "privaterag.sqlite"
+        data_dir = settings.data_dir
+        for folder in ("uploads/images", "tmp"):
+            (data_dir / folder).mkdir(parents=True, exist_ok=True)
+        db_path = data_dir / "privaterag.sqlite"
         with closing(db.connect(db_path)) as conn:
             db.init_schema(conn)
         client = ollama or OllamaClient(
             settings.ollama.base_url, settings.ollama.timeout_s, settings.ollama.keep_alive
         )
-        return cls(settings=settings, ollama=client, db_path=db_path)
+        gpu = settings.ollama.num_gpu
+        embedder = Embedder(
+            client,
+            settings.ollama.embed_model,
+            EmbeddingCache(data_dir / "embedding_cache.sqlite"),
+            options=None if gpu is None else {"num_gpu": gpu},
+        )
+        state = cls(
+            settings=settings,
+            ollama=client,
+            db_path=db_path,
+            embedder=embedder,
+            store=VectorStore(data_dir / "chroma", "chunks"),
+        )
+        from app.services.ingest import Progress
+
+        state.progress = Progress()
+        return state
+
+    @property
+    def uploads_dir(self) -> Path:
+        return self.settings.data_dir / "uploads"
+
+    @property
+    def images_dir(self) -> Path:
+        return self.uploads_dir / "images"
 
     def connect(self) -> sqlite3.Connection:
         return db.connect(self.db_path)
+
+    def close(self) -> None:
+        """Release files held open, so this state's data folder can be deleted."""
+        self.store.close()
+        if self.embedder.cache is not None:
+            self.embedder.cache.close()

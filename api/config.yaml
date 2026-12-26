@@ -30,3 +30,8 @@ paths:
 cors_origins:
   - http://localhost:5181
   - http://127.0.0.1:5181
+
+limits:
+  max_upload_mb: 50
+  max_image_mb: 10
+  max_audio_mb: 25
