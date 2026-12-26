@@ -97,6 +97,7 @@ done
 $B set viewport 1440 900 > /dev/null
 $B open "$URL/" > /dev/null
 until_true "document.body.innerText.includes('Sign in')" 30 || fail "no Sign in button"
+until_true "document.querySelector('main textarea')?.disabled === false" 60 || fail "the question box stayed off"
 cold=$(date +%s)
 $B find label "Ask about your documents" fill "What is the minimum password length for single-factor authentication?" > /dev/null
 $B press Enter > /dev/null
