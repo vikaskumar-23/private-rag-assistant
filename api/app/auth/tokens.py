@@ -15,7 +15,7 @@ class InvalidToken(Exception):
 @dataclass(frozen=True)
 class TokenUser:
     id: str
-    version: int  # bumped on logout-everywhere and account deletion, which voids old tokens
+    version: int  # bumped on sign-out, which voids every token issued before
 
 
 def issue_token(user: TokenUser, kind: TokenType, secret: str, ttl: timedelta) -> str:

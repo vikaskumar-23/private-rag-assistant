@@ -13,13 +13,14 @@ interface DocumentsValue {
 const DocumentsContext = createContext<DocumentsValue | null>(null)
 
 /** Shared document list. While documents are being processed it re-reads the list and the
- * progress every second, so the panel and the chat both see when everything is ready. */
+ * progress a second after the last read ended, so the panel and the chat both see when everything is ready. */
 export function DocumentsProvider({ children }: { children: ReactNode }) {
   const [documents, setDocuments] = useState<DocumentInfo[]>([])
   const [progress, setProgress] = useState<ProcessProgress | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [version, setVersion] = useState(0)
+  const [reads, setReads] = useState(0) // reads that have ended
 
   useEffect(() => {
     let cancelled = false
@@ -33,7 +34,11 @@ export function DocumentsProvider({ children }: { children: ReactNode }) {
         },
         (e: Error) => !cancelled && setError(e.message),
       )
-      .finally(() => !cancelled && setLoading(false))
+      .finally(() => {
+        if (cancelled) return
+        setLoading(false)
+        setReads((n) => n + 1)
+      })
     return () => {
       cancelled = true
     }
@@ -44,9 +49,10 @@ export function DocumentsProvider({ children }: { children: ReactNode }) {
   const busy = Boolean(progress?.running) || documents.some((d) => d.status === 'processing')
   useEffect(() => {
     if (!busy) return
-    const timer = window.setInterval(refresh, 1000)
-    return () => window.clearInterval(timer)
-  }, [busy, refresh])
+    // Not an interval: a new read cancels the one in flight, so slow replies would never arrive.
+    const timer = window.setTimeout(refresh, 1000)
+    return () => window.clearTimeout(timer)
+  }, [busy, reads, refresh])
 
   const process = useCallback(async () => {
     setProgress(await api.processDocuments())

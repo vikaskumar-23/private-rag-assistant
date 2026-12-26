@@ -1,10 +1,13 @@
-"""Reproduce every reported number from the committed corpus and test set.
+"""Rerun the main evaluation from the committed corpus and test set.
 
     uv run python -m evals.reproduce                 # retrieval, answers, benchmark, docs tables
     uv run python -m evals.reproduce --skip-benchmark
 
 Needs Ollama running with the models listed in config.yaml. The benchmark alone takes a
 couple of hours on a 6 GB laptop GPU.
+
+Not run by this; each has its own command (python -m evals.<name>) and report: selection_cv,
+judge_agreement, burst_speed, measure_latency, run_extra and run_images.
 """
 
 import argparse

@@ -75,7 +75,11 @@ def variant_settings(
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--device", default="cpu", help="where the re-ranker runs (cpu or cuda)")
+    parser.add_argument(
+        "--device",
+        default="cpu",
+        help="where the re-ranker runs; cuda needs a CUDA build of PyTorch (this project pins CPU)",
+    )
     parser.add_argument("--where", required=True, help="the machine, for the report")
     parser.add_argument("--only", nargs="*", help="variant ids to run (default: all)")
     parser.add_argument("--resume", action="store_true", help="keep variants already measured")

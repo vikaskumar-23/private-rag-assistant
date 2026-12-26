@@ -6,6 +6,7 @@ does not use any of this (accounts.enabled is false there).
 
 import os
 import re
+from collections.abc import Callable
 from datetime import timedelta
 from pathlib import Path
 
@@ -29,7 +30,8 @@ def _secret(name: str) -> str:
 
 class Accounts:
     """`hosting` is given by the hosted copy (hosted/modal_app.py) to keep data on a Volume:
-    users_root, prepare_user(user_id), saved(user_id, chroma), forget_user(user_id), store_path."""
+    users_root, prepare_user(user_id), saved(user_id, chroma), forget_user(user_id), store_path,
+    catch_up() (read accounts that another container saved, during a redeploy)."""
 
     def __init__(self, template: AppState, hosting: dict | None = None) -> None:
         hosting = hosting or {}
@@ -82,14 +84,26 @@ class Accounts:
             claims = read_token(token, kind, self.token_secret)  # type: ignore[arg-type]
         except InvalidToken:
             raise HTTPException(401, "Please sign in again") from None
-        user = self.store.get(claims.id)
-        if (
-            user is None
-            or user["id"] != claims.id  # never serve an account the token was not issued for
-            or user["token_version"] != claims.version
-        ):
+
+        def matching() -> dict | None:
+            user = self.store.get(claims.id)
+            # Never serve an account the token was not issued for.
+            if user and user["id"] == claims.id and user["token_version"] == claims.version:
+                return user
+            return None
+
+        user = self.or_catch_up(matching)
+        if user is None:
             raise HTTPException(401, "Please sign in again")
         return user
+
+    def or_catch_up(self, find: Callable[[], dict | None]) -> dict | None:
+        """Look again after reading what another container saved, if nothing is found."""
+        found = find()
+        if found is None and (catch_up := self.hosting.get("catch_up")):
+            catch_up()
+            found = find()
+        return found
 
     @staticmethod
     def _who(user: dict) -> TokenUser:
@@ -129,10 +143,9 @@ class Accounts:
 
     def _count_question(self, who: str, signed_in: bool) -> None:
         cfg = self.settings.accounts
-        if self.store.count("server") >= cfg.server_questions_per_day:
-            raise HTTPException(429, "The hosted copy has answered all it can today. Try tomorrow.")
         limit = cfg.questions_per_day if signed_in else cfg.signed_out_questions_per_day
-        if self.store.count(who) >= limit:
+        full = self.store.take("questions", {"server": cfg.server_questions_per_day, who: limit})
+        if full == "server":
+            raise HTTPException(429, "The hosted copy has answered all it can today. Try tomorrow.")
+        if full:
             raise HTTPException(429, f"You have asked {limit} questions today. Try tomorrow.")
-        self.store.add(who)
-        self.store.add("server")

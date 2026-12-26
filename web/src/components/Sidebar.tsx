@@ -6,6 +6,7 @@ import { currentUser } from '../api/session'
 import { useDocuments } from '../hooks/useDocuments'
 import { useSessions } from '../hooks/useSessions'
 import { groupByDay } from '../lib/format'
+import { AccountDetails } from './AccountMenu'
 import { DocumentsPanel } from './DocumentsPanel'
 
 /** Left panel: your documents first, then the earlier chats, kept quiet. */
@@ -15,6 +16,7 @@ export function Sidebar({ open }: { open: boolean }) {
   const { sessionId } = useParams()
   const navigate = useNavigate()
   const [ollamaUp, setOllamaUp] = useState<boolean | null>(null)
+  const [deleteError, setDeleteError] = useState<string | null>(null)
 
   useEffect(() => {
     if (isShowcase) return
@@ -26,7 +28,13 @@ export function Sidebar({ open }: { open: boolean }) {
 
   async function handleDelete(id: string, title: string) {
     if (!window.confirm(`Delete the chat "${title}"? This cannot be undone.`)) return
-    await remove(id)
+    setDeleteError(null)
+    try {
+      await remove(id)
+    } catch (e) {
+      setDeleteError((e as Error).message)
+      return
+    }
     if (id === sessionId) navigate('/')
   }
 
@@ -75,6 +83,11 @@ export function Sidebar({ open }: { open: boolean }) {
           </NavLink>
         </div>
         {error && <p className="mt-2 text-sm text-danger">Chats could not be loaded: {error}</p>}
+        {deleteError && (
+          <p role="alert" className="mt-2 text-sm text-danger">
+            The chat was not deleted: {deleteError}
+          </p>
+        )}
         {!error && sessions.length === 0 && (
           <p className="mt-2 text-sm text-ink-soft">Earlier chats will appear here</p>
         )}
@@ -110,6 +123,12 @@ export function Sidebar({ open }: { open: boolean }) {
           </section>
         ))}
       </section>
+
+      {isHosted && currentUser() && (
+        <div className="mt-auto flex items-center justify-between gap-2 border-t border-rule px-4 py-2 text-sm lg:hidden">
+          <AccountDetails onDone={() => window.location.assign('/')} />
+        </div>
+      )}
 
       {!isShowcase && !isHosted && ollamaUp !== null && (
         <p className="mt-auto flex items-center gap-2 border-t border-rule px-4 py-3 text-sm text-ink-soft">

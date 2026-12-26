@@ -17,7 +17,9 @@ _AUDIO_SUFFIXES = {".webm", ".ogg", ".oga", ".wav", ".mp3", ".m4a", ".mp4", ".fl
 @router.post("/transcribe", response_model=Transcript)
 def transcribe(state: StateDep, audio: Annotated[UploadFile, File()]) -> dict:
     suffix = Path(audio.filename or "").suffix.lower()
-    if not (audio.content_type or "").startswith("audio/") and suffix not in _AUDIO_SUFFIXES:
+    if suffix not in _AUDIO_SUFFIXES:  # the name comes from outside: never part of a path
+        suffix = ""
+    if not (audio.content_type or "").startswith("audio/") and not suffix:
         raise HTTPException(400, "Upload an audio file (webm, ogg, wav, mp3, m4a or flac)")
     data = read_limited(audio, state.settings.limits.max_audio_mb)
     if not data:

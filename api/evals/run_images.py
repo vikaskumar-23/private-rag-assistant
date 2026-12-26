@@ -58,7 +58,11 @@ def main() -> None:
     import base64
 
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--device", default="cpu", help="where the re-ranker runs (cpu or cuda)")
+    parser.add_argument(
+        "--device",
+        default="cpu",
+        help="where the re-ranker runs; cuda needs a CUDA build of PyTorch (this project pins CPU)",
+    )
     parser.add_argument("--where", required=True)
     args = parser.parse_args()
     settings = load_settings()

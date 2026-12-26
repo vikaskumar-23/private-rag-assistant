@@ -1,6 +1,7 @@
 """Accounts mode (the hosted copy): signup, login, isolation between accounts, limits."""
 
 import uuid
+from concurrent.futures import ThreadPoolExecutor
 
 import pytest
 from fastapi.testclient import TestClient
@@ -184,3 +185,49 @@ def test_a_token_never_opens_another_account(accounts_client, monkeypatch):
     monkeypatch.setattr(store, "get", lambda user_id: wrong)
     assert client.get("/api/auth/me", headers=ann).status_code == 401
     assert client.get("/api/auth/me", headers=bob).status_code == 200
+
+
+def test_a_page_of_an_unprocessed_pdf_is_read_within_the_limits(accounts_client, tmp_path):
+    c = accounts_client
+    ann = _signup(c, "ann@example.com")
+    document = _upload(c, ann, tmp_path).json()[0]
+    page = f"/api/documents/{document['id']}/pages"
+    assert c.get(f"{page}/1", headers=ann).json()["text"] == "The notice period is 30 days."
+    assert c.get(f"{page}/2", headers=ann).status_code == 404
+    c.state.settings.accounts.max_pages = 0  # so this PDF is over the limit
+    assert c.get(f"{page}/1", headers=ann).status_code == 413
+
+
+def _files_on_disk(client) -> list:
+    return list((client.state.settings.data_dir / "users").rglob("*.pdf"))
+
+
+def _pdfs(count: int, kb: int) -> list:
+    body = b"%PDF-1.7\n" + b"0" * (kb * 1024)
+    return [("files", (f"{n}.pdf", body, "application/pdf")) for n in range(count)]
+
+
+def test_one_request_cannot_pass_the_account_size_cap(accounts_client):
+    c = accounts_client
+    c.state.settings.accounts.max_account_mb = 1
+    ann = _signup(c, "ann@example.com")
+    refused = c.post("/api/documents", headers=ann, files=_pdfs(6, 900))
+    assert refused.status_code == 413
+    assert _files_on_disk(c) == [] and c.get("/api/documents", headers=ann).json() == []
+    assert c.post("/api/documents", headers=ann, files=_pdfs(1, 900)).status_code == 201
+    assert c.post("/api/documents", headers=ann, files=_pdfs(1, 200)).status_code == 413
+    assert len(_files_on_disk(c)) == 1
+
+
+def test_parallel_uploads_cannot_pass_the_account_size_cap(accounts_client):
+    c = accounts_client
+    c.state.settings.accounts.max_account_mb = 1
+    ann = _signup(c, "ann@example.com")
+    with ThreadPoolExecutor(6) as pool:
+        uploads = [
+            pool.submit(c.post, "/api/documents", headers=ann, files=_pdfs(1, 900))
+            for _ in range(6)
+        ]
+        codes = sorted(u.result().status_code for u in uploads)
+    assert codes == [201] + [413] * 5
+    assert len(_files_on_disk(c)) == 1

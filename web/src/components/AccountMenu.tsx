@@ -10,15 +10,18 @@ export function AccountMenu({ onChange }: { onChange: () => void }) {
   if (user)
     return (
       <div className="flex items-center gap-2 text-sm">
-        <span className="hidden max-w-48 truncate text-ink-soft sm:inline">{user}</span>
-        <DeleteAccount onDone={onChange} />
+        {/* Narrower screens have no room here: the sidebar shows these instead. */}
+        <div className="hidden items-center gap-2 lg:flex">
+          <AccountDetails onDone={onChange} />
+        </div>
         <button
           type="button"
           onClick={() => void signOut().then(onChange)}
-          className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-md px-2 py-2 hover:bg-mist"
+          title="Sign out"
+          className="inline-flex size-11 items-center justify-center gap-1.5 whitespace-nowrap rounded-md hover:bg-mist sm:size-auto sm:px-2 sm:py-2"
         >
           <LogOut aria-hidden className="size-4.5" />
-          Sign out
+          <span className="sr-only sm:not-sr-only">Sign out</span>
         </button>
       </div>
     )
@@ -136,6 +139,17 @@ function SignInDialog({ onClose, onDone }: { onClose: () => void; onDone: () => 
   )
 }
 
+/** Whose account this is, and the way to delete it. */
+export function AccountDetails({ onDone }: { onDone: () => void }) {
+  const user = useSyncExternalStore(subscribe, currentUser)
+  return (
+    <>
+      <span className="min-w-0 max-w-48 truncate text-ink-soft">{user}</span>
+      <DeleteAccount onDone={onDone} />
+    </>
+  )
+}
+
 function DeleteAccount({ onDone }: { onDone: () => void }) {
   async function remove() {
     const password = window.prompt(
@@ -153,7 +167,7 @@ function DeleteAccount({ onDone }: { onDone: () => void }) {
     <button
       type="button"
       onClick={() => void remove()}
-      className="rounded-md px-2 py-2 text-sm text-ink-soft hover:bg-mist hover:text-danger"
+      className="whitespace-nowrap rounded-md px-2 py-2 text-sm text-ink-soft hover:bg-mist hover:text-danger"
     >
       Delete account
     </button>

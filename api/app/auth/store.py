@@ -51,6 +51,7 @@ class AccountStore:
         self.conn.row_factory = sqlite3.Row
         self.conn.execute("PRAGMA journal_mode = WAL")
         self.conn.executescript(SCHEMA)
+        self._forget_old_addresses()
 
     def close(self) -> None:
         with self._lock:
@@ -93,12 +94,31 @@ class AccountStore:
         rows = self._run(f"SELECT {column} FROM usage WHERE who = ? AND day = ?", (who, today()))
         return rows[0][0] if rows else 0
 
-    def add(self, who: str, column: str = "questions") -> None:
+    def take(self, column: str, limits: dict[str, int]) -> str | None:
+        """Count one for every name if all are still under their limits; otherwise return the one
+        that is not. In one step, so parallel requests cannot all pass the check first."""
+        assert column in ("questions", "signups")
+        with self._lock, self.conn:
+            self.conn.execute("BEGIN")
+            self._forget_old_addresses()
+            for who, limit in limits.items():
+                row = self.conn.execute(
+                    f"SELECT {column} FROM usage WHERE who = ? AND day = ?", (who, today())
+                ).fetchone()
+                if (row[0] if row else 0) >= limit:
+                    return who
+            for who in limits:
+                self.conn.execute(
+                    f"INSERT INTO usage (who, day, {column}) VALUES (?, ?, 1)"
+                    f" ON CONFLICT (who, day) DO UPDATE SET {column} = {column} + 1",
+                    (who, today()),
+                )
+        return None
+
+    def give_back(self, column: str, who: str) -> None:
         assert column in ("questions", "signups")
         self._run(
-            f"INSERT INTO usage (who, day, {column}) VALUES (?, ?, 1)"
-            f" ON CONFLICT (who, day) DO UPDATE SET {column} = {column} + 1",
-            (who, today()),
+            f"UPDATE usage SET {column} = {column} - 1 WHERE who = ? AND day = ?", (who, today())
         )
 
     def gpu_today(self) -> tuple[float, int]:
@@ -114,6 +134,6 @@ class AccountStore:
             (today(), seconds, int(start)),
         )
 
-    def forget_old_addresses(self) -> None:
-        cutoff = (datetime.now(UTC) - timedelta(days=2)).strftime("%Y-%m-%d")
-        self._run("DELETE FROM usage WHERE who LIKE 'addr:%' AND day < ?", (cutoff,))
+    def _forget_old_addresses(self) -> None:  # keeps today and yesterday
+        cutoff = (datetime.now(UTC) - timedelta(days=1)).strftime("%Y-%m-%d")
+        self.conn.execute("DELETE FROM usage WHERE who LIKE 'addr:%' AND day < ?", (cutoff,))

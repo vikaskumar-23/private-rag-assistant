@@ -8,8 +8,10 @@ import pytest
 
 from app.auth.store import AccountStore
 from app.rag.embed import EmbeddingCache
+from app.rag.pdf import extract_page, extract_pages
 from app.rag.retrieve import Reranker
 from hosted.remote import WorkerStatus
+from tests.pdfs import make_pdf
 
 
 def from_threads(work, count=8, seconds=1.0):
@@ -58,10 +60,10 @@ def test_counts_and_deletions_from_threads_do_not_disturb_each_other(store):
     def ask_or_delete(k):
         if k % 2:
             user = store.create_user(f"gone{k}@b.co", "hash")
-            store.add(user["id"])
+            store.take("questions", {user["id"]: 10**9})
             store.delete(user["id"])
             return "a deleted account is still there" if store.get(user["id"]) else None
-        store.add(f"user{k}")
+        store.take("questions", {f"user{k}": 10**9})
         asked[k] += 1
         return None if store.count(f"user{k}") == asked[k] else "wrong count"
 
@@ -130,3 +132,16 @@ def test_the_reranker_scores_one_request_at_a_time():
     reranker = Reranker("unused")
     reranker._model = Model()
     assert from_threads(lambda k: reranker.score("q", ["a"]) != [0.0], seconds=0.2) == []
+
+
+def test_pdf_pages_can_be_read_at_the_same_time(tmp_path):
+    texts = [f"This is page {n}" for n in range(1, 5)]
+    pdf = make_pdf(tmp_path / "four.pdf", texts)
+
+    def read(k):
+        if k == 0:
+            return None if extract_pages(pdf) == texts else "wrong pages"
+        n = k % 4
+        return None if extract_page(pdf, n + 1) == (texts[n], 4) else f"wrong page {n + 1}"
+
+    assert from_threads(read) == []

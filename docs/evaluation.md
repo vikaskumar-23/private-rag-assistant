@@ -183,7 +183,7 @@ report afterwards from the launch command. The "time to full answer" figures her
 the GPU figures are in the next section.
 
 **The judge is generous by construction.** The judge (`qwen3.5:4b-q8_0`) belongs to the same model
-family as the answer model (`qwen3.5:4b-q4_K_M`), so it may favour answers in its own style. Its
+family as the answer model (`qwen3.5:4b-q4_K_M`), so it may favour answers in its own style.
 A second AI model marked 30 of the 55 answers without seeing the judge's verdicts; they agreed on 27. No person has checked these marks. Read faithfulness and correctness as upper estimates.
 
 **Why some answerable questions were refused.** Of the 8 false refusals (out of 63), 1 came from
@@ -247,8 +247,9 @@ answer at a time.
 
 Labels go to [`api/evals/judge_labels.jsonl`](../api/evals/judge_labels.jsonl). Each stores a hash
 of the answer text it was written for, and agreement only counts labels whose answer is unchanged
-in the current report, so regenerating answers cannot silently reuse stale labels. Until 30
-labels exist, the judge-based numbers above should be read as unvalidated.
+in the current report, so regenerating answers cannot silently reuse stale labels.
+Without this file, agreement is computed from the second AI model's marks in
+[`judge_labels_second_ai.jsonl`](../api/evals/judge_labels_second_ai.jsonl).
 
 ## Model benchmark
 

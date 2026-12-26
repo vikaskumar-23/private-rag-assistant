@@ -52,7 +52,7 @@ limits:
   max_image_mb: 10
   max_audio_mb: 25
 
-# Evaluation (evals/). Run everything with: uv run python -m evals.reproduce
+# Evaluation (evals/). Run the main evaluation with: uv run python -m evals.reproduce
 eval:
   depth: 10                # ranks are measured over the top 10 passages (hit@1, hit@5, MRR@10)
   setups:

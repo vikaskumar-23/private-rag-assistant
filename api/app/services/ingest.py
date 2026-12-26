@@ -86,16 +86,7 @@ def ingest_document(state: AppState, document_id: str, progress: Progress | None
                 raise FileNotFoundError(document_id)
             if path.suffix == ".pdf":
                 progress.step = "read"
-                accounts = state.settings.accounts
-                if accounts.enabled:  # files from strangers: parse in a child with limits
-                    pages = extract_pages_limited(
-                        path,
-                        max_pages=accounts.max_pages,
-                        timeout_s=accounts.parse_timeout_s,
-                        memory_mb=accounts.parse_memory_mb,
-                    )
-                else:
-                    pages = extract_pages(path)
+                pages = read_pages(state, path)
             else:
                 progress.step = "describe"
                 pages = [describe_image(state, path)]
@@ -128,6 +119,19 @@ def ingest_document(state: AppState, document_id: str, progress: Progress | None
                 log.exception("Could not remove the chunks of document %s", document_id)
             repo.finish_document(conn, document_id, pages=0, status="failed")
             return False
+
+
+def read_pages(state: AppState, path: Path) -> list[str]:
+    accounts = state.settings.accounts
+    if not accounts.enabled:
+        return extract_pages(path)
+    # Files from strangers: parse in a child process with limits.
+    return extract_pages_limited(
+        path,
+        max_pages=accounts.max_pages,
+        timeout_s=accounts.parse_timeout_s,
+        memory_mb=accounts.parse_memory_mb,
+    )
 
 
 def describe_image(state: AppState, path: Path) -> str:

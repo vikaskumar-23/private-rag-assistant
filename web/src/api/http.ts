@@ -30,17 +30,22 @@ export function createHttpClient(baseUrl: string, options: HttpOptions = {}): Ap
   // websites cannot post to the local API.
   const APP_HEADER = { 'X-PrivateRAG': '1' }
 
-  async function request<T>(path: string, init?: RequestInit): Promise<T> {
-    let response: Response
+  /** Every call goes through here, so an expired token is replaced for all of them. */
+  async function send(target: string, init?: RequestInit): Promise<Response> {
     const unsafe = init?.method && init.method !== 'GET'
-    const send = () =>
-      fetch(url(path), {
+    const once = () =>
+      fetch(target, {
         ...init,
         headers: { ...init?.headers, ...extra(), ...(unsafe ? APP_HEADER : {}) },
       })
+    const response = await once()
+    return response.status === 401 && (await options.onUnauthorized?.()) ? once() : response
+  }
+
+  async function request<T>(path: string, init?: RequestInit): Promise<T> {
+    let response: Response
     try {
-      response = await send()
-      if (response.status === 401 && (await options.onUnauthorized?.())) response = await send()
+      response = await send(url(path), init)
     } catch {
       throw new ApiError(0, `Cannot reach the PrivateRAG API at ${baseUrl || 'this site'}.`)
     }
@@ -80,12 +85,7 @@ export function createHttpClient(baseUrl: string, options: HttpOptions = {}): Ap
       if (input.image) form.set('image', input.image)
       let response: Response
       try {
-        response = await fetch(url('/api/chat'), {
-          method: 'POST',
-          body: form,
-          signal,
-          headers: { ...extra(), ...APP_HEADER },
-        })
+        response = await send(url('/api/chat'), { method: 'POST', body: form, signal })
       } catch {
         if (signal?.aborted) return
         throw new ApiError(0, `Cannot reach the PrivateRAG API at ${baseUrl}. Is it running?`)
@@ -117,7 +117,7 @@ export function createHttpClient(baseUrl: string, options: HttpOptions = {}): Ap
     attachmentUrl: (path) => url(`/api/attachments/${path.split('/').pop()}`),
     imageSrc: async (src) => {
       if (!options.headers) return src
-      const response = await fetch(src, { headers: extra() })
+      const response = await send(src)
       if (!response.ok) throw new ApiError(response.status, await errorMessage(response))
       return URL.createObjectURL(await response.blob())
     },

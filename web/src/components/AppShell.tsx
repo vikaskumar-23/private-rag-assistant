@@ -11,7 +11,7 @@ import { Sidebar } from './Sidebar'
 import { ThemeToggle } from './ThemeToggle'
 
 const tabClass = ({ isActive }: { isActive: boolean }) =>
-  `rounded-md px-3 py-2 ${isActive ? 'bg-mist font-semibold text-ink' : 'text-ink-soft hover:bg-mist hover:text-ink'}`
+  `rounded-md px-2 py-2 sm:px-3 ${isActive ? 'bg-mist font-semibold text-ink' : 'text-ink-soft hover:bg-mist hover:text-ink'}`
 
 export function AppShell() {
   const [menuOpen, setMenuOpen] = useState(false)

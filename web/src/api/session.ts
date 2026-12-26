@@ -80,12 +80,15 @@ export async function signOut() {
 }
 
 export async function deleteAccount(password: string) {
-  const response = await fetch('/api/auth/account', {
-    method: 'DELETE',
-    headers: { 'Content-Type': 'application/json', 'X-PrivateRAG': '1', ...authHeaders() },
-    body: JSON.stringify({ password }),
-    credentials: 'same-origin',
-  })
+  const send = () =>
+    fetch('/api/auth/account', {
+      method: 'DELETE',
+      headers: { 'Content-Type': 'application/json', 'X-PrivateRAG': '1', ...authHeaders() },
+      body: JSON.stringify({ password }),
+      credentials: 'same-origin',
+    })
+  let response = await send()
+  if (response.status === 401 && (await refresh())) response = await send()
   if (!response.ok) throw new Error(await detail(response))
   set(null)
 }

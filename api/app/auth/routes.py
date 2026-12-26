@@ -44,15 +44,13 @@ def _signed_in(response: Response, request: Request, accounts: Accounts, user: d
 def signup(body: Credentials, request: Request, response: Response) -> dict:
     accounts = _accounts(request)
     address = accounts.address(request)
-    if (
-        accounts.store.count(address, "signups")
-        >= accounts.settings.accounts.signups_per_address_per_day
-    ):
+    limit = accounts.settings.accounts.signups_per_address_per_day
+    if accounts.store.take("signups", {address: limit}):
         raise HTTPException(429, "Too many new accounts from this network today")
     user = accounts.store.create_user(body.email, hash_password(body.password))
     if user is None:
+        accounts.store.give_back("signups", address)
         raise HTTPException(409, "An account with this email already exists")
-    accounts.store.add(address, "signups")
     return _signed_in(response, request, accounts, user)
 
 
@@ -63,7 +61,7 @@ def login(body: Credentials, request: Request, response: Response) -> dict:
     recent = [t for t in _failed_logins[address] if time.time() - t < 900]
     if len(recent) >= 10:
         raise HTTPException(429, "Too many attempts. Wait 15 minutes.")
-    user = accounts.store.by_email(body.email)
+    user = accounts.or_catch_up(lambda: accounts.store.by_email(body.email))
     if not verify_password(user["password_hash"] if user else None, body.password) or not user:
         _failed_logins[address] = [*recent, time.time()]
         raise HTTPException(401, "Wrong email or password")
@@ -80,7 +78,14 @@ def refresh(request: Request, response: Response) -> dict:
 
 
 @router.post("/logout", status_code=204)
-def logout(response: Response) -> Response:
+def logout(request: Request, response: Response) -> Response:
+    """Ends every session of the account, so a copied token or cookie stops working too."""
+    accounts = _accounts(request)
+    try:
+        user = accounts.user_from(request.cookies.get(COOKIE, ""), "refresh")
+        accounts.store.bump_version(user["id"])
+    except HTTPException:
+        pass  # no session left to end
     response.delete_cookie(COOKIE, path="/api/auth")
     response.status_code = 204
     return response
