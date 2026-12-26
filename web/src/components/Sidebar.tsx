@@ -1,10 +1,12 @@
 import { MessageSquarePlus, Trash2 } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { NavLink, useNavigate, useParams } from 'react-router'
-import { api } from '../api'
+import { api, isHosted, isShowcase } from '../api'
+import { currentUser } from '../api/session'
 import { useDocuments } from '../hooks/useDocuments'
 import { useSessions } from '../hooks/useSessions'
 import { groupByDay } from '../lib/format'
+import { AccountDetails } from './AccountMenu'
 import { DocumentsPanel } from './DocumentsPanel'
 
 /** Left panel: your documents first, then the earlier chats, kept quiet. */
@@ -17,6 +19,7 @@ export function Sidebar({ open }: { open: boolean }) {
   const [deleteError, setDeleteError] = useState<string | null>(null)
 
   useEffect(() => {
+    if (isShowcase) return
     api.health().then(
       (h) => setOllamaUp(h.ollama),
       () => setOllamaUp(false),
@@ -53,6 +56,13 @@ export function Sidebar({ open }: { open: boolean }) {
           await api.deleteDocument(d.id)
           docs.refresh()
         }}
+        demoReason={
+          isShowcase
+            ? 'Sample documents are already added in this demo.'
+            : isHosted && !currentUser()
+              ? 'Sign in to add your own files. You can ask about the samples without an account.'
+              : undefined
+        }
       />
       {docs.error && (
         <p className="px-4 text-sm text-danger">Documents could not be loaded: {docs.error}</p>
@@ -97,14 +107,16 @@ export function Sidebar({ open }: { open: boolean }) {
                   >
                     {s.title}
                   </NavLink>
-                  <button
-                    type="button"
-                    onClick={() => handleDelete(s.id, s.title)}
-                    className="absolute right-1 top-1/2 -translate-y-1/2 rounded p-1.5 text-ink-soft hover:text-danger focus-visible:opacity-100 md:opacity-0 md:group-hover:opacity-100"
-                  >
-                    <Trash2 aria-hidden className="size-4.5" />
-                    <span className="sr-only">Delete chat {s.title}</span>
-                  </button>
+                  {!isShowcase && (
+                    <button
+                      type="button"
+                      onClick={() => handleDelete(s.id, s.title)}
+                      className="absolute right-1 top-1/2 -translate-y-1/2 rounded p-1.5 text-ink-soft hover:text-danger focus-visible:opacity-100 md:opacity-0 md:group-hover:opacity-100"
+                    >
+                      <Trash2 aria-hidden className="size-4.5" />
+                      <span className="sr-only">Delete chat {s.title}</span>
+                    </button>
+                  )}
                 </li>
               ))}
             </ul>
@@ -112,7 +124,13 @@ export function Sidebar({ open }: { open: boolean }) {
         ))}
       </section>
 
-      {ollamaUp !== null && (
+      {isHosted && currentUser() && (
+        <div className="mt-auto flex items-center justify-between gap-2 border-t border-rule px-4 py-2 text-sm lg:hidden">
+          <AccountDetails onDone={() => window.location.assign('/')} />
+        </div>
+      )}
+
+      {!isShowcase && !isHosted && ollamaUp !== null && (
         <p className="mt-auto flex items-center gap-2 border-t border-rule px-4 py-3 text-sm text-ink-soft">
           <span
             aria-hidden
