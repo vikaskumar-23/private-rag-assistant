@@ -1,3 +1,4 @@
+from dataclasses import replace
 from types import SimpleNamespace
 
 from fastapi.testclient import TestClient
@@ -140,6 +141,21 @@ def test_scoped_chat_answers_from_passages_with_page_citations(client, fake_olla
     assert prompt.startswith("Passages:") and "page 2" in prompt
     saved = client.get(f"/api/sessions/{session_id}/messages").json()[-1]
     assert [c["n"] for c in saved["citations"]] == [1, 2]
+
+
+def test_the_model_and_the_source_view_get_the_passages_with_their_neighbours(
+    client, fake_ollama, tmp_path
+):
+    session_id = _scoped_session(client, tmp_path)
+    client.state.retriever.with_neighbours = lambda found: [
+        replace(p, text=f"The lines before. {p.text}") for p in found
+    ]
+    fake_ollama.reply = "Probation is 15 days [1]."
+
+    _, events = _chat(client, session_id, "What is the notice period during probation?")
+
+    assert "The lines before." in fake_ollama.chat_calls[-1]["messages"][-1]["content"]
+    assert events[-1][1]["citations"][0]["text"].startswith("The lines before.")
 
 
 def test_chat_without_a_scope_searches_every_document(client, fake_ollama, tmp_path):
