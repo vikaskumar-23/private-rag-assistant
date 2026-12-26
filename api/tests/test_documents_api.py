@@ -104,6 +104,7 @@ def test_delete_removes_chunks_vectors_and_file(client: TestClient, tmp_path: Pa
     state = client.state
     assert state.store.count() == 0
     assert not list((state.settings.data_dir / "uploads").glob("*.pdf"))
+    assert state.retriever.retrieve("notice period", document_ids=None) == []
     assert client.delete(f"/api/documents/{doc['id']}").status_code == 404
 
 
@@ -128,6 +129,8 @@ def test_images_become_searchable_documents(client: TestClient, fake_ollama) -> 
     assert page["kind"] == "image" and "0.952" in page["text"]
     image = client.get(f"/api/documents/{doc['id']}/file")
     assert image.status_code == 200 and image.headers["content-type"] == "image/png"
+    passages = client.state.retriever.retrieve("hit rate chart", document_ids=None)
+    assert passages[0].document_id == doc["id"]
 
 
 def test_unknown_file_types_are_rejected(client: TestClient) -> None:
