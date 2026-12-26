@@ -9,6 +9,14 @@ ollama:
   keep_alive: 10m
   num_gpu: null            # 0 = CPU only (no GPU, or the GPU is busy); null = let Ollama decide
 
+chunking:
+  strategy: fixed          # fixed | semantic | recursive; chosen by evals/run_retrieval.py
+  size: 400                # characters (fixed); best of the size sweep
+  overlap: 75              # characters (fixed)
+  breakpoint_percentile: 90  # semantic: split where neighbour distance is in the top 10%
+  min_chars: 200           # semantic: merge smaller pieces
+  max_chars: 1200          # semantic: split larger pieces
+
 chat:
   memory_messages: 6
   temperature: 0.2
