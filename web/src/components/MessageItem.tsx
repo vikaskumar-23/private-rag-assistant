@@ -72,7 +72,8 @@ export function Answer({ content, citations, refused, streaming, onOpenCitation 
     <div>
       <h2 className="sr-only">Answer</h2>
       <div className="prose-answer max-w-[68ch] leading-7" aria-busy={streaming}>
-        <Markdown components={components}>
+        {/* No images: text in a document could otherwise make the browser call another site. */}
+        <Markdown components={components} disallowedElements={['img']}>
           {linkCitations(content, new Set(byNumber.keys()))}
         </Markdown>
         {streaming && (
