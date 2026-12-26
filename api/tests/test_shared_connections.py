@@ -2,6 +2,7 @@
 
 import threading
 import time
+from types import SimpleNamespace
 
 import pytest
 
@@ -9,6 +10,7 @@ from app.auth.store import AccountStore
 from app.rag.embed import EmbeddingCache
 from app.rag.pdf import extract_page, extract_pages
 from app.rag.retrieve import Reranker
+from hosted.remote import WorkerStatus
 from tests.pdfs import make_pdf
 
 
@@ -82,6 +84,36 @@ def test_each_thread_gets_the_vectors_it_asked_for(tmp_path):
     problems = from_threads(read_and_write)
     cache.close()
     assert problems == []
+
+
+def test_many_open_pages_asking_for_the_worker_start_it_once():
+    """Pages poll the status while others start the worker; both change the same fields."""
+    starts: list[float] = []
+
+    class ModalTimeout(Exception):
+        pass
+
+    ModalTimeout.__name__ = "TimeoutError"
+
+    def get(timeout=None):
+        time.sleep(0.001)  # Modal answers over the network
+        if time.monotonic() - starts[0] < 0.2:
+            raise ModalTimeout
+        return "T4"
+
+    def spawn():
+        starts.append(time.monotonic())
+        time.sleep(0.005)
+        return SimpleNamespace(get=get)
+
+    status = WorkerStatus(SimpleNamespace(ping=SimpleNamespace(spawn=spawn)))
+
+    def poll(k):
+        status.start()
+        return "asleep right after a start" if status.state() == "asleep" else None
+
+    assert from_threads(poll, seconds=0.5) == []
+    assert len(starts) == 1
 
 
 def test_the_reranker_scores_one_request_at_a_time():
