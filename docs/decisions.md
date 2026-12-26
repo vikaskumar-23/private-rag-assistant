@@ -126,6 +126,25 @@ search or an extension) or relational data in Chroma (no transactions, no cascad
 is keeping two stores in step: the same chunk id is used in both, deleting a document deletes
 from both and rebuilds BM25, and the retriever ignores any vector whose chunk row is gone.
 
+## Sign in with Google on the hosted copy
+
+**Context.** The hosted copy has password accounts without an email check. Visitors wanted a way in
+without one more password. The version on your own computer has no accounts and stays offline.
+
+**Choice.** Google's own button gives the browser an ID token; the API checks it with Google's library
+(signature, audience, issuer, expiry, verified email) and then starts the same session as a password
+login. One route both signs in and signs up.
+
+- An account is found by Google's id for the person (`sub`), never by the email alone. Because nobody
+  checks the email of a password account, one with the same email is linked only after its password.
+- A Google-only account is deleted with a new Google token (at most 5 minutes old) for the same id, as
+  others are with their password: a session alone never deletes.
+- `users.google_sub` is added at start-up with `ALTER TABLE`, and `password_hash` stays `NOT NULL`
+  with an empty value for Google-only accounts, so no table is rebuilt and no live row rewritten.
+
+**Cost.** One dependency (`google-auth`, hosted copy only), and the hosted page loads a script from
+Google when the sign-in dialog opens. A lost Google account cannot be recovered here either.
+
 ## Telemetry and privacy
 
 Chroma's anonymized telemetry and the Hugging Face hub telemetry are switched off in
