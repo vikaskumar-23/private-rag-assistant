@@ -112,7 +112,7 @@ export function ChatBar({
       (f) => f.type.startsWith('audio/') || /\.(webm|m4a|wav|mp3|ogg|flac)$/i.test(f.name),
     )
     if (pdfs.length) {
-      setBusy('Adding to this chat…')
+      setBusy('Adding your documents…')
       try {
         await onAddPdfs(pdfs)
       } catch (e) {
@@ -162,7 +162,7 @@ export function ChatBar({
             {kind === 'voice' && (
               <span className="inline-flex items-center gap-1.5 rounded-md bg-mist px-2 py-1">
                 <AudioLines aria-hidden className="size-4.5" />
-                Transcribed from voice. Edit it before sending if needed.
+                From your voice. Check it before sending
               </span>
             )}
           </div>
@@ -201,7 +201,7 @@ export function ChatBar({
             disabled={disabled}
             aria-label="Ask about your documents"
             aria-describedby={hintId}
-            placeholder={image ? 'Ask about this image…' : 'Ask about your documents…'}
+            placeholder={image ? 'Ask about this image…' : 'Ask a question…'}
             className="max-h-[200px] min-h-10 flex-1 resize-none bg-transparent px-1 py-2 leading-6 placeholder:text-sm placeholder:text-ink-soft focus:outline-none md:placeholder:text-base disabled:cursor-not-allowed"
           />
 
@@ -257,7 +257,7 @@ export function ChatBar({
 
         <p
           id={hintId}
-          className="mt-1.5 flex min-h-5 items-center gap-1.5 text-sm text-ink-soft"
+          className={`mt-1.5 flex min-h-5 items-center gap-1.5 text-sm text-ink-soft ${busy || status || disabledReason ? '' : 'max-md:sr-only max-md:min-h-0'}`}
           aria-live="polite"
         >
           {busy ? (

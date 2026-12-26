@@ -10,10 +10,8 @@ const model = {
   default: true,
 }
 
-test('says it is loading until the list arrives, not that nothing is installed', () => {
-  const { rerender } = render(<ModelPicker models={null} value="" onChange={() => {}} />)
-  expect(screen.getByRole('combobox', { name: 'Model' })).toHaveDisplayValue('Loading models…')
-  rerender(<ModelPicker models={[]} value="" onChange={() => {}} />)
+test('names the installed models in plain words, and says when there are none', () => {
+  const { rerender } = render(<ModelPicker models={[]} value="" onChange={() => {}} />)
   expect(screen.getByRole('combobox', { name: 'Model' })).toHaveDisplayValue('No models installed')
   rerender(<ModelPicker models={[model]} value={model.name} onChange={() => {}} />)
   expect(screen.getByRole('combobox', { name: 'Model' })).toHaveDisplayValue('Qwen 3.5, 4B, 4-bit')

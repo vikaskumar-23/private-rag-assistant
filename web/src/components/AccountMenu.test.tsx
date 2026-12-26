@@ -8,7 +8,9 @@ test('signed out: the dialog signs in with email and password and says a lost pa
   const signIn = vi.spyOn(session, 'signIn').mockResolvedValue(undefined)
   render(<AccountMenu onChange={() => {}} />)
   fireEvent.click(screen.getByRole('button', { name: 'Sign in' }))
-  expect(screen.getByText(/cannot be recovered/)).toBeInTheDocument()
+  expect(
+    screen.getByText(/rented server.*sample or public.*cannot be recovered/),
+  ).toBeInTheDocument()
   fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'a@b.co' } })
   fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'correct horse' } })
   fireEvent.click(screen.getByRole('button', { name: 'Sign in to your account' }))

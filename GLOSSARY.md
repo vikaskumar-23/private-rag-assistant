@@ -4,12 +4,12 @@ The words PrivateRAG uses, in code, interface and docs, with one meaning each.
 
 | Term | Meaning |
 |---|---|
-| Document | A PDF the user uploaded. |
+| Document | A PDF or an image the user added. An image counts as one page. |
 | Page | One page of a document, numbered from 1 in PDF order (not the printed page label). |
 | Chunk | A short piece of one page's text; the unit that is searched and cited. A chunk never spans two pages. |
 | Chat (session) | One conversation: its messages and its scope. |
 | Message | One question or one answer in a chat. A question is typed, spoken (voice) or asked about an image. |
-| Scope | The documents a chat may answer from. An empty scope means a normal chat without documents. |
+| Scope | The documents a chat may answer from. An empty scope means every document. A chat is plain, without passages, only when there are no documents at all. |
 | Passage | A chunk returned by retrieval for a question, shown to the model with a number. |
 | Citation | A `[n]` marker in an answer that points to passage n, and so to one document and page. |
 | Source drawer | The panel that shows a cited page with the cited passage highlighted. |
@@ -19,7 +19,7 @@ The words PrivateRAG uses, in code, interface and docs, with one meaning each.
 | Refusal | The fixed reply "I couldn't find this in your documents." given instead of an answer. |
 | Refusal threshold | The rerank score below which the app refuses without asking the model. |
 | Grounded answer | An answer written only from the passages, with citations. |
-| Indexing | Turning an uploaded document into chunks that can be searched. A document is processing, ready or failed. |
+| Processing (indexing) | Turning an added document into chunks that can be searched, started with Process documents. A document is added, processing, ready or failed. |
 | Transcript | The text of a spoken question, editable before it is sent. |
 | Test set | The fixed questions, reference answers and gold pages used for evaluation. |
 | Gold page | The page that contains a question's answer. |
@@ -31,6 +31,7 @@ The words PrivateRAG uses, in code, interface and docs, with one meaning each.
 | Correct | An answer that states the key facts of the reference answer. |
 | False refusal | A refusal to an answerable question. |
 | Judge | The local model that marks answers faithful and correct. |
-| Judge agreement | How often the judge's marks match a person's marks on the same answers. |
+| Judge agreement | How often the judge's marks match other marks on the same answers; so far a second AI model's, not a person's. |
 | Report | A JSON file in `api/reports/` written by an evaluation script. |
 | Showcase | The public, recorded demo build that runs without a backend. |
+| Hosted copy (live copy) | The real app on rented servers, with accounts, for sample or public files. The only version that is fully private is the one on your own computer. |

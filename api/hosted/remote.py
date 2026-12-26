@@ -81,8 +81,7 @@ class WorkerStatus:
         minutes = round(self.limit_s() / 60)
         return (
             f"The GPU has been on for its {minutes} minutes today, the most this free copy allows."
-            " The recorded sample answers still work. Live answers return at 5:30 am India time"
-            " (midnight UTC)."
+            " Answers return at 5:30 am India time (midnight UTC)."
         )
 
     def start(self) -> None:

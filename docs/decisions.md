@@ -76,7 +76,7 @@ is faster (108.3 cool start, 29.8 sustained), so it is the choice when speed mat
 8-bit Qwen build was slightly more correct (83.3%) but did not fit in the free VRAM (63% of it on the
 GPU), which raised its median time to first token from 0.18 s to 1.7 s. Speeds were re-measured on a
 quiet machine; the ranking did not change, so neither did the choice. Caveat: the judge is also a
-Qwen 3.5 model and may favour Qwen answers; human labels are needed to confirm the ranking.
+Qwen 3.5 model and may favour Qwen answers, and no person has checked its marks.
 
 Model tags pulled from the Ollama library (December 2026): `qwen3.5:4b-q4_K_M`,
 `qwen3.5:4b-q8_0`, `ministral-3:3b-instruct-2512-q4_K_M`, `ministral-3:3b-instruct-2512-q8_0`,
@@ -94,9 +94,10 @@ not delay the first visible token.
 **Choice.** `qwen3.5:4b-q8_0` with temperature 0, a fixed rubric and JSON-schema output
 (`faithful`, `correct`, `reason`).
 
-**Evidence.** Not trusted blindly: its verdicts are to be checked against 30 answers labelled by a
-person (`evals/label_answers.py`); until then the agreement is reported as not validated. It is the
-8-bit build of the same family as the default answer model, which can favour that family's style.
+**Evidence.** A second AI model, not a person, marked 30 of its answers without seeing the verdicts;
+they agreed on 27 (`evals/judge_labels_second_ai.jsonl`). The judge is the 8-bit build of the same
+family as the default answer model, which can favour that family's style. A person's marks can be
+added with `evals/label_answers.py` and then take precedence.
 
 ## Why SSE rather than WebSockets
 
@@ -148,6 +149,6 @@ Google when the sign-in dialog opens. A lost Google account cannot be recovered 
 ## Telemetry and privacy
 
 Chroma's anonymized telemetry and the Hugging Face hub telemetry are switched off in
-`app/__init__.py`. The only network access is the one-time download of the reranker and
+`app/__init__.py`. On your own computer the only network access is the one-time download of the reranker and
 Whisper weights; after that the app works offline. The API binds to localhost, and
 state-changing requests need an `X-PrivateRAG` header so other websites cannot post to it.

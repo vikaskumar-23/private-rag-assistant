@@ -2,21 +2,22 @@
 
 PrivateRAG is three processes on one machine: a React app in the browser, a FastAPI service,
 and Ollama. The API talks to nothing except Ollama on `localhost` (model weights for the
-reranker and Whisper are downloaded once on first use and then read from disk).
+reranker and Whisper are downloaded once on first use and then read from disk). The live copy runs
+the same backend on rented servers, with accounts; see [the hosted copy](development.md#the-hosted-copy).
 
 ```mermaid
 flowchart LR
   subgraph Browser["React app (web/)"]
-    Chat["Chat page"]
-    Docs["Documents page"]
-    Res["Results page"]
+    Chat["Chat"]
+    Docs["Documents panel"]
+    Res["Experiments page"]
   end
   subgraph API["FastAPI (api/app)"]
     RChat["POST /api/chat (SSE)"]
-    RDocs["/api/documents"]
+    RDocs["/api/documents, /api/documents/process"]
     RAsr["POST /api/transcribe"]
     RRes["GET /api/results"]
-    ING["services/ingest: extract, chunk, embed"]
+    ING["services/ingest: read or describe, chunk, embed"]
     RET["rag/retrieve: BM25 + vector, RRF, rerank"]
     GEN["rag/prompt: grounded prompt, citations, refusal"]
     ASR["speech: faster-whisper (CPU)"]
@@ -52,7 +53,9 @@ flowchart LR
 | `app/db.py`, `app/repo.py` | SQLite schema and every SQL statement |
 | `app/routers/*` | HTTP only: validation, status codes, streaming responses |
 | `app/services/chat.py` | One message in, a streamed and persisted answer out (modes `chat`, `rag`, `vision`) |
-| `app/services/ingest.py` | Background indexing of an uploaded PDF |
+| `app/services/ingest.py` | Background processing of added PDFs and images (Process documents) and its progress |
+| `app/uploads.py`, `app/security.py`, `app/sse.py` | File type checks, the cross-site header, event formatting |
+| `app/auth/*` | Accounts, off by default: password and Google sign-in, sessions, daily limits |
 | `app/rag/ingest.py` | PDF text per page, fixed-size and semantic chunking |
 | `app/rag/embed.py` | Embeddings through Ollama with an on-disk cache |
 | `app/rag/vectors.py` | ChromaDB collection wrapper |
@@ -60,6 +63,7 @@ flowchart LR
 | `app/rag/prompt.py` | Grounded prompt, citation parsing, refusal detection |
 | `app/rag/llm.py` | Minimal Ollama HTTP client (streaming chat, embeddings, model list) |
 | `app/speech.py` | faster-whisper transcription |
+| `hosted/*` | The live copy on Modal: web function, GPU worker, saved copies, GPU time limit |
 | `evals/*` | Retrieval comparison, answer evaluation with a local judge, model benchmark, CI gate |
 
 ## Answering a question
@@ -75,8 +79,8 @@ sequenceDiagram
   A-->>W: event: meta
   alt image attached
     A->>O: vision model (image + question)
-  else documents in scope
-    A->>R: question + scope
+  else the chat has documents
+    A->>R: question + scope (all documents unless the chat has a scope)
     R->>O: embed the question
     R->>R: vector top 20 + BM25 top 20, fuse with RRF, rerank, keep top 5
     alt best rerank score below threshold
@@ -121,6 +125,7 @@ partial answer is still saved.
 
 `web/` is a Vite + React + TypeScript (strict) app styled with Tailwind. All backend access
 goes through the `ApiClient` interface in `web/src/api/`: `http.ts` implements it over HTTP
-(`VITE_API_BASE_URL`), and `showcase.ts` implements it from recorded fixtures for the public
-demo build (`VITE_SHOWCASE=1`), where the Results page reads the committed reports bundled at
-build time.
+(`VITE_API_BASE_URL`), and `showcase.ts` implements it from recorded answers for the public
+showcase build (`VITE_SHOWCASE=1`), where the Experiments page reads the committed reports bundled
+at build time. The live copy (`VITE_HOSTED=1`) uses `http.ts` with an account session and plays no
+recordings.

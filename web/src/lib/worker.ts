@@ -1,6 +1,3 @@
-/** Today's GPU minutes are used up (the count resets at midnight UTC). */
-export class GpuLimitError extends Error {}
-
 interface WaitOptions {
   intervalMs?: number
   timeoutMs?: number
@@ -24,9 +21,9 @@ export async function waitForWorker(
   const started = Date.now()
   while (status.state !== 'ready') {
     if (status.state === 'limit')
-      throw new GpuLimitError(
+      throw new Error(
         status.detail ??
-          'The GPU has been on for its daily limit. Live answers return at 5:30 am India time (midnight UTC).',
+          'The GPU has been on for its daily limit. Answers return at 5:30 am India time (midnight UTC).',
       )
     // It was asked to start, so asleep means that this start failed.
     if (status.state === 'asleep')

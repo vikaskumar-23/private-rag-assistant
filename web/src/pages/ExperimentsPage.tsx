@@ -75,8 +75,8 @@ function Stage({
 }: {
   n: number
   title: string
-  verdict: string
-  children: ReactNode
+  verdict: ReactNode
+  children?: ReactNode
   details?: ReactNode
 }) {
   const id = `stage-${n}`
@@ -100,7 +100,7 @@ function Stage({
         {details && (
           <details className="mt-3">
             <summary className="cursor-pointer text-sm font-semibold text-ink-soft">
-              Show details
+              Details
             </summary>
             <div className="mt-2 text-sm">{details}</div>
           </details>
@@ -135,7 +135,6 @@ export function ExperimentsView({ results }: { results: Results }) {
   const refusedByModel = unanswerable.filter((i) => i.refused && !i.refused_before_model).length
   const thresholds = Object.entries(t?.by_reranker ?? {})
   const used = thresholds.find(([name]) => name === app.reranker)
-  const small = thresholds.find(([name]) => name !== app.reranker)
   const agreement = a.judge_agreement
   const cool = new Map(burst?.models.map((m) => [m.tag, m.tokens_per_s]))
   const extra = results.extra_comparisons
@@ -144,6 +143,14 @@ export function ExperimentsView({ results }: { results: Results }) {
   const rewordedKeyword = reworded?.variants.find((v) => v.id === 'keyword')
   const rewordedApp = reworded?.variants.find((v) => v.id === 'app')
   const images = results.images
+  const extraVerdict =
+    "Nothing found the right page more often than the app's setup, so it stays." +
+    (keywordOnly && extra
+      ? ` Keywords alone came close (${keywordOnly.hits_at_5} against ${extra.variants.find((v) => v.id === 'app')?.hits_at_5} of ${extra.questions}, too close to call).`
+      : '') +
+    (reworded && rewordedKeyword && rewordedApp
+      ? ` With the questions reworded, keywords alone fell to ${rewordedKeyword.hits_at_5} and the app found ${rewordedApp.hits_at_5} of ${reworded.questions}: the fairer number for people who ask in their own words.`
+      : '')
 
   const overall = [
     {
@@ -162,7 +169,7 @@ export function ExperimentsView({ results }: { results: Results }) {
       meta:
         agreement && agreement.n > 0
           ? agreement.labelled_by === 'second_ai'
-            ? `of answers, by a local judge; a second AI agreed on ${Math.round(agreement.overall * agreement.n)} of ${agreement.n} of its marks, no person has checked them`
+            ? 'of answers, marked by a local AI judge, not a person'
             : `of answers, checked against ${agreement.n} labelled by a person`
           : 'of answers, by a local judge that has not been checked yet',
     },
@@ -182,9 +189,8 @@ export function ExperimentsView({ results }: { results: Results }) {
     <div className="mx-auto max-w-5xl px-4 py-8 md:px-8">
       <h1 className="text-2xl font-semibold">Experiments</h1>
       <p className="mt-1 max-w-[75ch] text-ink-soft">
-        We tried several ways to do each step and kept what answered more questions. Every number
-        comes from a script in the repository, run on {a.questions} questions about {r.corpus.pages}{' '}
-        pages of {r.corpus.documents} public PDFs.
+        Several ways to do each step, tested on {a.questions} questions about {r.corpus.pages} pages
+        of {r.corpus.documents} public PDFs. A gap of one or two questions is within noise.
       </p>
 
       <section aria-label="Overall" className="mt-6 grid grid-cols-2 gap-3 lg:grid-cols-5">
@@ -198,9 +204,29 @@ export function ExperimentsView({ results }: { results: Results }) {
       </section>
       <details className="mt-3">
         <summary className="cursor-pointer text-sm font-semibold text-ink-soft">
-          Show details: refusals and answer time
+          How to read these numbers
         </summary>
         <div className="mt-2 max-w-[75ch] space-y-2 text-sm text-ink-soft">
+          <p>
+            Right page: a passage from the page that answers the question is among the 5 the model
+            reads. Every number comes from a script in the repository.
+          </p>
+          <p>
+            The numbers are optimistic: all choices were made on these same questions. An AI agent
+            drafted the questions, and a second AI, not a person, checked them against the source
+            pages.
+          </p>
+          <p>
+            The judge is a local model from the same family as the answer model.
+            {agreement && agreement.n > 0 && agreement.labelled_by === 'second_ai' && (
+              <>
+                {' '}
+                A second AI agreed on {Math.round(agreement.overall * agreement.n)} of {agreement.n}{' '}
+                of its marks, no person has checked them, and the judge passed two unsupported
+                claims that the second AI caught.
+              </>
+            )}
+          </p>
           {items.length > 0 && (
             <p>
               Of the {refusedWrong} mistaken refusals,{' '}
@@ -211,7 +237,7 @@ export function ExperimentsView({ results }: { results: Results }) {
           )}
           {lat && (
             <p>
-              Typical time to a full answer on the laptop GPU, questions asked back to back:{' '}
+              Typical full answer on the laptop GPU, questions back to back:{' '}
               {seconds(lat.total_ms.p50)} (slowest 1 in 20: {seconds(lat.total_ms.p95)}). About{' '}
               {seconds(lat.rerank_ms.p50)} of it is the re-ranker on the CPU.
               {a.device === 'cpu' && ` CPU only: ${seconds(a.latency_ms.p50)} typical.`}
@@ -273,7 +299,7 @@ export function ExperimentsView({ results }: { results: Results }) {
         <Stage
           n={2}
           title="Search for passages"
-          verdict={`Adding keyword search (BM25) to meaning search found ${hits(hybrid) - hits(vector)} more pages: within noise on its own, but it gives the re-ranker better candidates.`}
+          verdict={`Adding keyword search (BM25) found ${hits(hybrid) - hits(vector)} more pages: within noise, but it gives the re-ranker better candidates.`}
         >
           <Bars
             options={[
@@ -286,7 +312,7 @@ export function ExperimentsView({ results }: { results: Results }) {
         <Stage
           n={3}
           title="Re-rank the passages"
-          verdict={`Re-ranking the hybrid results raised it from ${hits(hybrid)} to ${hits(app)} of ${n}, the biggest step among these three.${lat ? ` It costs about ${seconds(lat.rerank_ms.p50)} per answer on a laptop CPU.` : ''}${keywordOnly ? ` Keywords alone found ${keywordOnly.hits_at_5} of ${n} in the extra run below, too close to call against the app's ${hits(app)}.` : ''}`}
+          verdict={`Re-ranking the hybrid results raised it from ${hits(hybrid)} to ${hits(app)} of ${n}, the biggest step among these three.${lat ? ` It costs about ${seconds(lat.rerank_ms.p50)} per answer on a laptop CPU.` : ''}`}
         >
           <Bars
             options={[
@@ -307,7 +333,7 @@ export function ExperimentsView({ results }: { results: Results }) {
           <Stage
             n={4}
             title="Write the answer"
-            verdict="Qwen 3.5 (4B, 4-bit) answered the most test questions correctly among the models that fit fully on the laptop GPU. The next best was within noise of it, and faster."
+            verdict="Qwen 3.5 (4B, 4-bit) answered the most test questions correctly among the models that fit fully on the laptop GPU. The next best was within noise, and faster."
             details={
               <>
                 <table className="w-full tabular-nums">
@@ -335,9 +361,8 @@ export function ExperimentsView({ results }: { results: Results }) {
                   </tbody>
                 </table>
                 <p className="mt-2 text-ink-soft">
-                  Speeds on this laptop ({b.gpu}): from the GPU&apos;s idle temperature, and after
-                  minutes of back-to-back questions when the GPU throttles. They describe this
-                  laptop, not the models.
+                  Speeds describe this laptop ({b.gpu}), not the models: from the GPU&apos;s idle
+                  temperature, and after minutes of back-to-back questions, when it throttles.
                 </p>
               </>
             }
@@ -359,11 +384,13 @@ export function ExperimentsView({ results }: { results: Results }) {
           <Stage
             n={5}
             title={'Know when to say "I couldn\'t find this"'}
-            verdict={`Two layers refuse. If even the best passage scores below a threshold, it refuses before asking the model: in the answer run the threshold stopped ${stoppedByThreshold} of the ${unanswerable.length} unanswerable questions, and the model refused the other ${refusedByModel} itself, so all ${refusedRight} were refused. Tested on held-out questions, the larger re-ranker's threshold alone refused ${count(used[1].cross_validated.correct_refusal, a.unanswerable)} of ${a.unanswerable}, and ${count(used[1].cross_validated.false_refusal, a.answerable)} of ${a.answerable} answerable ones by mistake${small ? `; the small re-ranker's refused ${count(small[1].cross_validated.false_refusal, a.answerable)} by mistake` : ''}.`}
+            verdict={`A score threshold stopped ${stoppedByThreshold} of the ${unanswerable.length} unanswerable questions before the model was asked, and the model refused the other ${refusedByModel}.`}
             details={
               <p className="text-ink-soft">
-                5-fold cross-validation: the threshold is chosen on four fifths of the questions and
-                tested on the rest, so these rates are not tuned on the questions they report.
+                The bars and the {count(used[1].cross_validated.correct_refusal, a.unanswerable)} of{' '}
+                {a.unanswerable} unanswerable questions the threshold alone refused come from 5-fold
+                cross-validation: it is chosen on four fifths of the questions and tested on the
+                rest.
               </p>
             }
           >
@@ -382,39 +409,54 @@ export function ExperimentsView({ results }: { results: Results }) {
           <Stage
             n={6}
             title="More comparisons"
-            verdict={`Run again on ${extra.where}, quality only; the app's own setup is included so the rows compare fairly. Nothing beat it by more than two questions, so it stays.${keywordOnly ? ` Keywords alone came within one question of it (${keywordOnly.hits_at_5} against ${extra.variants.find((v) => v.id === 'app')?.hits_at_5} of ${extra.questions}), too close to call` : ''}${reworded && rewordedKeyword && rewordedApp ? `. With the same questions reworded the way a newcomer would ask, keywords alone fell to ${rewordedKeyword.hits_at_5} and the app found ${rewordedApp.hits_at_5}: the original questions had favoured keywords, and by the rule written before that run hybrid search with re-ranking stays. The reworded set was written by an AI agent; for people who ask in their own words, ${rewordedApp.hits_at_5} of ${reworded.questions} is the fairer number for the app.` : '.'}`}
-          >
-            <Bars
-              options={extra.variants.map((v) => ({
-                name: v.name,
-                hits: v.hits_at_5,
-                of: extra.questions,
-                used: v.id === 'app',
-              }))}
-            />
-            {reworded && (
+            verdict={extraVerdict}
+            details={
               <>
-                <h3 className="mt-5 text-sm font-semibold">
-                  The same questions, reworded the way a newcomer would ask (written by an AI agent)
-                </h3>
                 <Bars
-                  options={reworded.variants.map((v) => ({
+                  options={extra.variants.map((v) => ({
                     name: v.name,
                     hits: v.hits_at_5,
-                    of: reworded.questions,
+                    of: extra.questions,
                     used: v.id === 'app',
                   }))}
                 />
+                {reworded && (
+                  <>
+                    <h3 className="mt-5 text-sm font-semibold">
+                      The same questions, reworded the way a newcomer would ask (written by an AI
+                      agent)
+                    </h3>
+                    <Bars
+                      options={reworded.variants.map((v) => ({
+                        name: v.name,
+                        hits: v.hits_at_5,
+                        of: reworded.questions,
+                        used: v.id === 'app',
+                      }))}
+                    />
+                  </>
+                )}
+                <p className="mt-3 text-ink-soft">
+                  Quality only, run on {extra.where}.
+                  {reworded && ' The rule for reading the reworded run was written before it.'}
+                </p>
               </>
-            )}
-          </Stage>
+            }
+          />
         )}
 
         {images && (
           <Stage
             n={extra ? 7 : 6}
             title="Images as documents"
-            verdict={`${images.images} pages with tables were turned into images and described by the local vision model. Questions found the right image in the top 5 for ${images.hits_at_5} of ${images.questions}. With only ${images.images} images to choose from this is an easy test: it shows the descriptions carry the tables' text, not that image search matches text search. Run on ${images.where}; not part of the 63-question results.`}
+            verdict={`The local vision model described ${images.images} pages with tables, turned into images, and their descriptions were searched like any other passage.`}
+            details={
+              <p className="text-ink-soft">
+                With so few images to choose from this is an easy test: it shows the descriptions
+                carry the tables&apos; text, not that image search matches text search. Run on{' '}
+                {images.where}; not part of the {n}-question results.
+              </p>
+            }
           >
             <Bars
               options={[
@@ -429,15 +471,6 @@ export function ExperimentsView({ results }: { results: Results }) {
           </Stage>
         )}
       </div>
-
-      <p className="mt-8 max-w-[75ch] border-l-2 border-rule pl-3 text-sm text-ink-soft">
-        Right page means a passage from the page that answers the question is among the 5 passages
-        the model reads. A gap of one or two questions out of {n} is within noise. All choices were
-        made on these same questions, which were drafted by an AI agent and checked against the
-        source pages by a second AI, not by a person, so the numbers are optimistic. The judge that
-        marks answers is a local model from the same family as the answer model, and it passed two
-        unsupported extra claims that the second AI caught.
-      </p>
     </div>
   )
 }
