@@ -1,0 +1,138 @@
+from fastapi.testclient import TestClient
+
+from tests.sse import parse_sse
+
+
+def _new_session(client: TestClient) -> str:
+    response = client.post("/api/sessions", json={})
+    assert response.status_code == 201
+    return response.json()["id"]
+
+
+def _chat(client: TestClient, session_id: str, content: str, **extra: str):
+    response = client.post(
+        "/api/chat", data={"session_id": session_id, "content": content, **extra}
+    )
+    return response, parse_sse(response.text) if response.status_code == 200 else []
+
+
+def test_health_reports_ollama_status(client: TestClient, fake_ollama) -> None:
+    assert client.get("/health").json() == {"status": "ok", "ollama": True}
+    fake_ollama.up = False
+    assert client.get("/health").json()["ollama"] is False
+
+
+def test_models_lists_chat_models_only_and_flags_the_default(client: TestClient) -> None:
+    models = client.get("/api/models").json()
+    assert [m["name"] for m in models] == ["qwen3.5:4b-q4_K_M", "llama3.2:3b-instruct-q4_K_M"]
+    assert [m["default"] for m in models] == [True, False]
+
+
+def test_sessions_create_list_delete(client: TestClient) -> None:
+    session_id = _new_session(client)
+    assert [s["id"] for s in client.get("/api/sessions").json()] == [session_id]
+    assert client.delete(f"/api/sessions/{session_id}").status_code == 204
+    assert client.get("/api/sessions").json() == []
+    assert client.delete(f"/api/sessions/{session_id}").status_code == 404
+
+
+def test_plain_chat_streams_tokens_and_saves_both_messages(client: TestClient) -> None:
+    session_id = _new_session(client)
+
+    response, events = _chat(client, session_id, "Say hello")
+
+    assert response.headers["content-type"].startswith("text/event-stream")
+    kinds = [e for e, _ in events]
+    assert kinds[0] == "meta" and kinds[-1] == "done"
+    assert "".join(d["t"] for e, d in events if e == "token") == "Hello there."
+    done = events[-1][1]
+    assert done["mode"] == "chat" and done["refused"] is False and done["citations"] == []
+    history = client.get(f"/api/sessions/{session_id}/messages").json()
+    assert [(m["role"], m["content"]) for m in history] == [
+        ("user", "Say hello"),
+        ("assistant", "Hello there."),
+    ]
+
+
+def test_first_message_becomes_session_title(client: TestClient) -> None:
+    session_id = _new_session(client)
+    _chat(client, session_id, "What is the notice period for resignation in the policy? " * 3)
+    (session,) = client.get("/api/sessions").json()
+    assert session["title"].startswith("What is the notice period")
+    assert len(session["title"]) <= 60
+
+
+def test_history_is_sent_to_the_model(client: TestClient, fake_ollama) -> None:
+    session_id = _new_session(client)
+    _chat(client, session_id, "first")
+    _chat(client, session_id, "second")
+    messages = fake_ollama.chat_calls[-1]["messages"]
+    contents = [m["content"] for m in messages if m["role"] != "system"]
+    assert contents == ["first", "Hello there.", "second"]
+
+
+def test_requested_model_is_used(client: TestClient, fake_ollama) -> None:
+    session_id = _new_session(client)
+    _chat(client, session_id, "hi", model="llama3.2:3b-instruct-q4_K_M")
+    assert fake_ollama.chat_calls[-1]["model"] == "llama3.2:3b-instruct-q4_K_M"
+
+
+def test_ollama_failure_streams_error_and_keeps_user_message(client: TestClient, fake_ollama):
+    fake_ollama.error = "Ollama is not reachable at http://fake-ollama. Is it running?"
+    session_id = _new_session(client)
+
+    _, events = _chat(client, session_id, "hello?")
+
+    assert events[-1] == ("error", {"detail": fake_ollama.error})
+    history = client.get(f"/api/sessions/{session_id}/messages").json()
+    assert [m["role"] for m in history] == ["user"]
+
+
+def test_partial_answer_is_saved_when_generation_fails(client: TestClient, fake_ollama) -> None:
+    fake_ollama.reply = "one two three four"
+    fake_ollama.fail_after = 2
+    fake_ollama.error = "out of memory"
+    session_id = _new_session(client)
+
+    _, events = _chat(client, session_id, "count")
+
+    assert events[-1][0] == "error"
+    history = client.get(f"/api/sessions/{session_id}/messages").json()
+    assert history[-1]["role"] == "assistant"
+    assert history[-1]["content"] == "one two "
+
+
+def test_unknown_session_is_404(client: TestClient) -> None:
+    response, _ = _chat(client, "missing", "hi")
+    assert response.status_code == 404
+
+
+def test_blank_message_is_rejected(client: TestClient) -> None:
+    session_id = _new_session(client)
+    response, _ = _chat(client, session_id, "   ")
+    assert response.status_code == 422
+
+
+def test_num_gpu_setting_is_passed_to_ollama(client: TestClient, fake_ollama) -> None:
+    client.state.settings.ollama.num_gpu = 0
+    session_id = _new_session(client)
+    _chat(client, session_id, "hi")
+    assert fake_ollama.chat_calls[-1]["options"]["num_gpu"] == 0
+
+
+def test_num_gpu_is_omitted_by_default(client: TestClient, fake_ollama) -> None:
+    session_id = _new_session(client)
+    _chat(client, session_id, "hi")
+    assert "num_gpu" not in fake_ollama.chat_calls[-1]["options"]
+
+
+def test_state_changing_requests_need_the_app_header(client) -> None:
+    response = client.post("/api/sessions", json={}, headers={"X-PrivateRAG": ""})
+    assert response.status_code == 403
+    assert client.get("/api/sessions", headers={"X-PrivateRAG": ""}).status_code == 200
+
+
+def test_half_a_character_is_a_wrong_input_not_a_crash(client: TestClient) -> None:
+    json = {"Content-Type": "application/json"}
+    body = rb'{"title": "\ud800"}'  # valid JSON, but no text that can be stored
+    assert client.post("/api/sessions", content=body, headers=json).status_code == 422
