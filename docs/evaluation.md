@@ -138,6 +138,30 @@ shows: meaning search with re-ranking but no keywords also found 47, and every s
 the reworded questions. For people who ask in their own words, 47 of 63 is the fairer number for the
 app than 60 of 63.
 
+### A public question set (rules fixed before the run)
+
+The tables above use six documents and questions made for this project. This test uses questions
+from outside it: the English part of [ViDoRe V3 HR](https://huggingface.co/datasets/vidore/vidore_v3_hr)
+(CC BY 4.0, [paper](https://arxiv.org/abs/2601.08620)), 14 European Commission reports with 1,110
+pages and 318 questions. People marked which pages answer each question. 193 questions have at least one page
+with the whole answer; the others need several pages. Every question comes with a reference answer.
+
+The rules, committed before the first run (`evals/run_hr.py`):
+
+1. A random split with a fixed seed: 118 questions choose the settings, 200 only report.
+2. Search is scored by "a marked page is in the top 5" and nDCG@10. A search setup other than the
+   app's joins the answer test only if it finds at least 5 more of the 118 questions.
+3. Answers compare the app with setups that give the model more text around each match: one or two
+   neighbouring chunks on each side, or chunks of 800 or 1,200 characters. A judge model of another
+   family (`gemma4:31b`) grades each answer against the reference.
+4. The most correct answers win. Setups within 2 questions of the best count as equal, and the one that
+   sends the least text wins.
+5. The winner and the unchanged app then run once on the 200 questions. That result is published
+   whatever it shows.
+
+What it cannot show: none of these questions is unanswerable, so refusals are measured on the other
+sets only; and the judge is a model, not a person.
+
 ### Chunk size (fixed-size chunks, vector search)
 
 <!-- results:sweep -->

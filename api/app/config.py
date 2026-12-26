@@ -42,6 +42,7 @@ class RetrievalSettings(_Section):
     rerank: bool
     reranker_model: str
     refusal_threshold: float | None
+    neighbours: int = 0
 
 
 class ChatSettings(_Section):

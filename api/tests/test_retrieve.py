@@ -4,6 +4,7 @@ import pytest
 
 from app.config import RetrievalSettings
 from app.rag.embed import Embedder
+from app.rag.ingest import chunk_fixed
 from app.rag.retrieve import BM25Index, Reranker, Retriever, rrf_fuse, should_refuse, tokenize
 from app.rag.types import ChunkRecord, Passage
 from app.rag.vectors import VectorStore
@@ -122,3 +123,50 @@ def test_keyword_mode_uses_bm25_only(tmp_path: Path) -> None:
 def test_reranker_runs_on_the_cpu_unless_told_otherwise() -> None:
     assert Reranker("m").device == "cpu"
     assert Reranker("m", device="cuda").device == "cuda"
+
+
+def _page_retriever(neighbours: int, page: str) -> tuple[Retriever, list[ChunkRecord]]:
+    chunks = [
+        ChunkRecord(f"doc:3:{i}", "doc", 3, i, text)
+        for i, text in enumerate(chunk_fixed(page, 60, 15))
+    ]
+    other_page = ChunkRecord("doc:4:0", "doc", 4, 0, "The next page.")
+    retriever = Retriever(None, None, _cfg(neighbours=neighbours))
+    retriever.reload([*chunks, other_page])
+    return retriever, chunks
+
+
+def _found(chunk: ChunkRecord, score: float = 1.0) -> Passage:
+    return Passage(chunk.id, chunk.document_id, chunk.page, chunk.text, score, score)
+
+
+PAGE = " ".join(f"word{i} costs {i * 7} euro." for i in range(40))
+
+
+def test_neighbours_extend_a_passage_without_repeating_the_overlap() -> None:
+    retriever, chunks = _page_retriever(2, PAGE)
+    [wide] = retriever.with_neighbours([_found(chunks[5])])
+    assert wide.text in PAGE  # exactly the page's own words, so the source view can mark them
+    assert wide.text.startswith(chunks[3].text) and wide.text.endswith(chunks[7].text)
+    assert (wide.chunk_id, wide.page) == (chunks[5].id, 3)
+
+
+def test_neighbours_stay_on_the_page_and_zero_changes_nothing() -> None:
+    retriever, chunks = _page_retriever(2, PAGE)
+    [first] = retriever.with_neighbours([_found(chunks[0])])
+    assert first.text.startswith(chunks[0].text) and first.text in PAGE
+    [last] = retriever.with_neighbours([_found(chunks[-1])])
+    assert last.text.endswith(chunks[-1].text) and "next page" not in last.text
+    off, _ = _page_retriever(0, PAGE)
+    assert off.with_neighbours([_found(chunks[5])]) == [_found(chunks[5])]
+
+
+def test_passages_that_touch_become_one_at_the_better_place() -> None:
+    retriever, chunks = _page_retriever(1, PAGE)
+    # 4 and 10 are apart; 7 with its neighbours (6 to 8) touches both (3 to 5 and 9 to 11)
+    wide = retriever.with_neighbours([_found(chunks[i]) for i in (10, 4, 7)])
+    assert [p.chunk_id for p in wide] == [chunks[10].id]
+    assert wide[0].text in PAGE
+    assert wide[0].text.startswith(chunks[3].text) and wide[0].text.endswith(chunks[11].text)
+    apart = retriever.with_neighbours([_found(chunks[10]), _found(chunks[4])])
+    assert [p.chunk_id for p in apart] == [chunks[10].id, chunks[4].id]

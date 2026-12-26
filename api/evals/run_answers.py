@@ -49,7 +49,9 @@ def answer_one(
     """The app's answer path for one question, timed from question to full answer."""
     start = time.perf_counter()
     passages = retriever.retrieve(q["question"], document_ids=None)
+    gold_rank = first_hit_rank(passages, q["gold"]) if q["gold"] else None
     refused_early = should_refuse(passages, retriever.cfg.refusal_threshold)
+    passages = retriever.with_neighbours(passages)
     if refused_early:
         answer = NOT_FOUND
     else:
@@ -69,7 +71,7 @@ def answer_one(
             "refused": refused,
             "refused_before_model": refused_early,
             "top_rerank_score": passages[0].rerank_score if passages else None,
-            "gold_rank": first_hit_rank(passages, q["gold"]) if q["gold"] else None,
+            "gold_rank": gold_rank,
             "citations": [
                 {"n": c["n"], "doc": c["document_id"], "page": c["page"]} for c in citations
             ],

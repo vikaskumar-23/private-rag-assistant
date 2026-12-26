@@ -76,6 +76,7 @@ def main() -> None:
         row: dict[str, Any] = {"retrieve_ms": retrieve_ms, "rerank_ms": reranker.last_ms}
         if should_refuse(passages, settings.retrieval.refusal_threshold):
             return {**row, "refused_before_model": True, "total_ms": retrieve_ms}
+        passages = retriever.with_neighbours(passages)
         result = generate(client, model, build_messages(question, [], passages), options)
         stats = result["stats"]
         return {
