@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
 # Real-browser check of the hosted site. Signed out: the three samples are listed, sign-in is
-# offered, and nothing on the page or in the bundle points at a local server. Signed in (with a
-# throwaway account it creates and deletes): upload a PDF, process it, ask, open a citation,
-# sign out; the page must also fit at 390 and 360 px. PRAG_CHECK_SIGNED_OUT_ONLY=1 stops before
-# signing in. Saves desktop and phone screenshots. Needs agent-browser and curl.
+# offered, nothing on the page or in the bundle points at a local server, and Experiments has its
+# reports. Signed in (with a throwaway account it creates and deletes): upload a PDF, process it,
+# ask, open a citation, sign out; the page must also fit at 390 and 360 px.
+# PRAG_CHECK_SIGNED_OUT_ONLY=1 stops before signing in. Saves desktop and phone screenshots. Needs
+# agent-browser and curl.
 # Each network may create 3 accounts a day; past that, create a throwaway account elsewhere and
 # pass it as PRAG_CHECK_EMAIL and PRAG_CHECK_PASSWORD (it is still deleted at the end).
 # Usage: bash web/scripts/prod-check.sh [url] [screenshot folder]
@@ -76,6 +77,10 @@ signed_out() {
 }
 signed_out 1440
 signed_out 390
+$B open "$URL/experiments" > /dev/null
+until_true "document.body.innerText.includes('Found the right page')" 30 \
+  || fail "Experiments shows no results: $(js "document.querySelector('main')?.innerText ?? ''")"
+ok "Experiments shows its reports"
 
 # 3. A first visitor on a sleeping GPU: signed out, a sample question, it must end in a cited
 # answer. Waits (up to 6 min) for the worker to fall asleep first; the status route never wakes it.
