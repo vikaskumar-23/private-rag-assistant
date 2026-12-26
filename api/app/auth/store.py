@@ -3,6 +3,7 @@
 import hashlib
 import hmac
 import sqlite3
+import threading
 import uuid
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -43,18 +44,27 @@ def address_key(address: str, secret: str) -> str:
 class AccountStore:
     def __init__(self, path: Path) -> None:
         path.parent.mkdir(parents=True, exist_ok=True)
+        # Requests run in several threads and share this one connection. Without the lock, one
+        # thread can read the row of another thread's query: another person's account.
+        self._lock = threading.Lock()
         self.conn = sqlite3.connect(path, check_same_thread=False, isolation_level=None)
         self.conn.row_factory = sqlite3.Row
         self.conn.execute("PRAGMA journal_mode = WAL")
         self.conn.executescript(SCHEMA)
 
     def close(self) -> None:
-        self.conn.close()
+        with self._lock:
+            self.conn.close()
+
+    def _run(self, sql: str, values: tuple = ()) -> list[sqlite3.Row]:
+        """Run one statement and read all its rows before another thread may start one."""
+        with self._lock:
+            return self.conn.execute(sql, values).fetchall()
 
     def create_user(self, email: str, password_hash: str) -> dict[str, Any] | None:
         user_id = str(uuid.uuid4())
         try:
-            self.conn.execute(
+            self._run(
                 "INSERT INTO users (id, email, password_hash, created_at) VALUES (?, ?, ?, ?)",
                 (user_id, email.strip().lower(), password_hash, datetime.now(UTC).isoformat()),
             )
@@ -63,35 +73,29 @@ class AccountStore:
         return self.get(user_id)
 
     def get(self, user_id: str) -> dict[str, Any] | None:
-        row = self.conn.execute("SELECT * FROM users WHERE id = ?", (user_id,)).fetchone()
-        return dict(row) if row else None
+        rows = self._run("SELECT * FROM users WHERE id = ?", (user_id,))
+        return dict(rows[0]) if rows else None
 
     def by_email(self, email: str) -> dict[str, Any] | None:
-        row = self.conn.execute(
-            "SELECT * FROM users WHERE email = ?", (email.strip().lower(),)
-        ).fetchone()
-        return dict(row) if row else None
+        rows = self._run("SELECT * FROM users WHERE email = ?", (email.strip().lower(),))
+        return dict(rows[0]) if rows else None
 
     def bump_version(self, user_id: str) -> None:
-        self.conn.execute(
-            "UPDATE users SET token_version = token_version + 1 WHERE id = ?", (user_id,)
-        )
+        self._run("UPDATE users SET token_version = token_version + 1 WHERE id = ?", (user_id,))
 
     def delete(self, user_id: str) -> None:
-        with self.conn:
+        with self._lock, self.conn:
             self.conn.execute("BEGIN")
             self.conn.execute("DELETE FROM users WHERE id = ?", (user_id,))
             self.conn.execute("DELETE FROM usage WHERE who = ?", (user_id,))
 
     def count(self, who: str, column: str = "questions") -> int:
-        row = self.conn.execute(
-            f"SELECT {column} FROM usage WHERE who = ? AND day = ?", (who, today())
-        ).fetchone()
-        return row[0] if row else 0
+        rows = self._run(f"SELECT {column} FROM usage WHERE who = ? AND day = ?", (who, today()))
+        return rows[0][0] if rows else 0
 
     def add(self, who: str, column: str = "questions") -> None:
         assert column in ("questions", "signups")
-        self.conn.execute(
+        self._run(
             f"INSERT INTO usage (who, day, {column}) VALUES (?, ?, 1)"
             f" ON CONFLICT (who, day) DO UPDATE SET {column} = {column} + 1",
             (who, today()),
@@ -99,13 +103,11 @@ class AccountStore:
 
     def gpu_today(self) -> tuple[float, int]:
         """Seconds the GPU worker was awake today, and how often it started."""
-        row = self.conn.execute(
-            "SELECT seconds, starts FROM gpu_time WHERE day = ?", (today(),)
-        ).fetchone()
-        return (row[0], row[1]) if row else (0.0, 0)
+        rows = self._run("SELECT seconds, starts FROM gpu_time WHERE day = ?", (today(),))
+        return (rows[0][0], rows[0][1]) if rows else (0.0, 0)
 
     def add_gpu(self, seconds: float, start: bool = False) -> None:
-        self.conn.execute(
+        self._run(
             "INSERT INTO gpu_time (day, seconds, starts) VALUES (?, ?, ?)"
             " ON CONFLICT (day) DO UPDATE SET seconds = seconds + excluded.seconds,"
             " starts = starts + excluded.starts",
@@ -114,4 +116,4 @@ class AccountStore:
 
     def forget_old_addresses(self) -> None:
         cutoff = (datetime.now(UTC) - timedelta(days=2)).strftime("%Y-%m-%d")
-        self.conn.execute("DELETE FROM usage WHERE who LIKE 'addr:%' AND day < ?", (cutoff,))
+        self._run("DELETE FROM usage WHERE who LIKE 'addr:%' AND day < ?", (cutoff,))
