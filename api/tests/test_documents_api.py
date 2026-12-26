@@ -148,6 +148,16 @@ def test_unknown_file_types_are_rejected(client: TestClient) -> None:
     assert response.status_code == 400
 
 
+def test_processing_tells_the_state_when_its_index_changed(
+    client: TestClient, tmp_path: Path
+) -> None:
+    calls = []
+    client.state.on_change = lambda chroma: calls.append(chroma)
+    _upload(client, make_pdf(tmp_path / "policy.pdf", POLICY))
+    _process(client)
+    assert calls == [True]  # the hosted copy saves the new index after processing
+
+
 def test_a_store_failure_fails_that_document_and_the_run_goes_on(client, tmp_path, monkeypatch):
     first = _upload(client, make_pdf(tmp_path / "a.pdf", POLICY)).json()[0]["id"]
     _upload(client, make_pdf(tmp_path / "b.pdf", POLICY))

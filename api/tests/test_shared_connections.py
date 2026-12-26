@@ -3,6 +3,9 @@
 import threading
 import time
 
+import pytest
+
+from app.auth.store import AccountStore
 from app.rag.embed import EmbeddingCache
 from app.rag.pdf import extract_page, extract_pages
 from app.rag.retrieve import Reranker
@@ -28,6 +31,41 @@ def from_threads(work, count=8, seconds=1.0):
     for thread in threads:
         thread.join()
     return problems
+
+
+@pytest.fixture
+def store(tmp_path):
+    store = AccountStore(tmp_path / "accounts.sqlite")
+    yield store
+    store.close()
+
+
+def test_each_thread_reads_its_own_account(store):
+    ids = [store.create_user(f"u{k}@b.co", "hash")["id"] for k in range(8)]
+
+    def read(k):
+        by_id, by_email = store.get(ids[k]), store.by_email(f"u{k}@b.co")
+        if by_id is None or by_email is None:
+            return "account not found"
+        return None if by_id["id"] == by_email["id"] == ids[k] else "another account's row"
+
+    assert from_threads(read) == []
+
+
+def test_counts_and_deletions_from_threads_do_not_disturb_each_other(store):
+    asked = [0] * 8
+
+    def ask_or_delete(k):
+        if k % 2:
+            user = store.create_user(f"gone{k}@b.co", "hash")
+            store.take("questions", {user["id"]: 10**9})
+            store.delete(user["id"])
+            return "a deleted account is still there" if store.get(user["id"]) else None
+        store.take("questions", {f"user{k}": 10**9})
+        asked[k] += 1
+        return None if store.count(f"user{k}") == asked[k] else "wrong count"
+
+    assert from_threads(ask_or_delete) == []
 
 
 def test_each_thread_gets_the_vectors_it_asked_for(tmp_path):

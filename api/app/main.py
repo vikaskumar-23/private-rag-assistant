@@ -37,4 +37,12 @@ def create_app(state: AppState | None = None) -> FastAPI:
     app.include_router(documents.router)
     app.include_router(transcribe.router)
     app.include_router(results.router)
+    if state.settings.accounts.enabled:  # the hosted copy only
+        from app.auth import routes as auth_routes
+        from app.auth.accounts import Accounts
+        from app.deps import get_state
+
+        app.state.accounts = Accounts(state, getattr(state, "hosting", None))
+        app.dependency_overrides[get_state] = app.state.accounts.state_for
+        app.include_router(auth_routes.router)
     return app
