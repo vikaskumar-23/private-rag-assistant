@@ -135,7 +135,7 @@ image = (
         API_DIR,
         "/root/api",
         copy=True,
-        ignore=["data", ".venv", "**/__pycache__", "tests", "reports", ".pytest_cache"],
+        ignore=["data", ".venv", "**/__pycache__", "tests", ".pytest_cache"],
     )
     .run_function(_build_samples)
 )
