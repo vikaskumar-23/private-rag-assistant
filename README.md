@@ -10,6 +10,8 @@ of public documents (drafted by an AI agent and checked against the source pages
 
 **Live showcase:** [privaterag-showcase.vercel.app](https://privaterag-showcase.vercel.app) (a recorded demo; the app itself runs offline on your machine)
 
+**Live copy:** [privaterag-app.vercel.app](https://privaterag-app.vercel.app) (runs on a rented server, so use sample or public files; the GPU sleeps when idle, so the first answer can take about a minute)
+
 ![Chat with a cited answer and the source page open](docs/images/chat.png)
 
 ## What it does

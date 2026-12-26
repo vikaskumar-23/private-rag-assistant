@@ -1,10 +1,10 @@
 import { render, screen } from '@testing-library/react'
 import { ShowcaseBanner } from './ShowcaseBanner'
 
-test('without a public repository there is no link and no clone instruction', () => {
+test('without a public repository there is no source link and no clone instruction', () => {
   render(<ShowcaseBanner repoUrl="" />)
   expect(screen.getByText(/this is a recorded demo/i)).toBeInTheDocument()
-  expect(screen.queryByRole('link')).not.toBeInTheDocument()
+  expect(screen.queryByRole('link', { name: /source/i })).not.toBeInTheDocument()
   expect(screen.queryByText(/clone/i)).not.toBeInTheDocument()
 })
 
@@ -14,5 +14,13 @@ test('with a public repository the banner links to it', () => {
   expect(screen.getByRole('link', { name: /source/i })).toHaveAttribute(
     'href',
     'https://github.com/example/privaterag',
+  )
+})
+
+test('the recorded demo links to the live copy', () => {
+  render(<ShowcaseBanner repoUrl="" />)
+  expect(screen.getByRole('link', { name: 'Try the live copy' })).toHaveAttribute(
+    'href',
+    'https://privaterag-app.vercel.app',
   )
 })
