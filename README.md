@@ -177,7 +177,10 @@ Each choice, the alternatives and the evidence are in [docs/decisions.md](docs/d
   and was drafted by an AI agent and checked against the source pages by a second AI model, not by a
   person. One expected answer (q061) was corrected after that check; the app had refused q061, so no
   score changed. Treat a gap of one or two questions as noise.
-- The chunking, search mode, reranker and refusal threshold were all chosen on the same 63 answerable
+- The answers above were measured with a rerank-score limit that refused before the model was asked. The app no longer uses
+  it, because it refused 41 of 63 reworded questions ([why](docs/decisions.md#refusal-threshold)). Without it the app answers more
+  everyday questions and is wrong more often.
+- The chunking, search mode, reranker and that limit were all chosen on the same 63 answerable
   questions they are reported on, so the final numbers are optimistic. Cross-validating the pick
   among the four setups gives the same hit@5 (0.952), because the reranked setup wins on every fold;
   chunk size and reranker were not cross-validated. For the

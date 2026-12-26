@@ -57,9 +57,18 @@ more reliable.
 **Options.** Prompt only; a threshold on the best rerank score (cross-encoder scores are
 comparable across questions, unlike RRF scores).
 
-**Choice.** Refuse before calling the model when the best bge rerank score is below 0.5925 (`retrieval.refusal_threshold`).
+**Choice.** Prompt only: the model decides (`retrieval.refusal_threshold: null`). Until 27 December 2026 the app also
+refused before calling the model when the best bge rerank score was below 0.5925.
 
-**Evidence.** Chosen by maximising balanced accuracy on the 15 unanswerable and 63 answerable questions (`reports/threshold.json`). Held-out (5-fold) rates: 66.7% correct refusals and 6.3% false refusals for bge, versus 73.3% and 19.0% for MiniLM's best threshold. A threshold only applies to the reranker it was tuned for, because score scales differ.
+**Why it changed.** The limit was tuned on questions that use the documents' own words. A user asked "what was the best map
+0.5 score we were able to achieve?" about a report that answers it, and was refused. On the 63 reworded questions the limit
+stopped 41, and in 28 of those 41 the right page was already among the five passages. With the limit off, the model answered
+28 of the 41: 19 right, 3 partly right and 6 wrong (marked by an AI model, not by a person), and declined the other 13. Of the
+11 unanswerable test questions the limit used to stop, the model declined 10 with the fixed sentence and answered the
+other by saying that the documents do not give the number. The price: 6 wrong answers that used to be refusals, and a model
+call for every off-topic question.
+
+**How the old limit was chosen.** By maximising balanced accuracy on the 15 unanswerable and 63 answerable questions (`reports/threshold.json`). Held-out (5-fold) rates: 66.7% correct refusals and 6.3% false refusals for bge, versus 73.3% and 19.0% for MiniLM's best threshold. A threshold only applies to the reranker it was tuned for, because score scales differ.
 
 ## Default chat model
 

@@ -87,4 +87,6 @@ def _normalise(text: str) -> str:
 
 
 def is_refusal(answer: str) -> bool:
-    return _normalise(answer).startswith(_normalise(NOT_FOUND))
+    """The fixed sentence at the start, or anywhere in an answer that cites nothing."""
+    text, sentence = _normalise(answer), _normalise(NOT_FOUND)
+    return text.startswith(sentence) or (sentence in text and not _MARKER.search(answer))

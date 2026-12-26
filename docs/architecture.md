@@ -83,7 +83,7 @@ sequenceDiagram
     A->>R: question + scope (all documents unless the chat has a scope)
     R->>O: embed the question
     R->>R: vector top 20 + BM25 top 20, fuse with RRF, rerank, keep top 5
-    alt best rerank score below threshold
+    alt no passage found
       A-->>W: "I couldn't find this in your documents." (model not called)
     else
       A->>O: grounded prompt + last messages
@@ -97,9 +97,9 @@ sequenceDiagram
   A-->>W: event: done {citations, refused, mode}
 ```
 
-Refusal happens in two layers: before the model (rerank score below the threshold chosen on
-the test set) and in the prompt (the model is told to reply with the fixed sentence when the
-passages do not contain the answer). The chat service detects that sentence and drops any
+The model decides whether the passages answer the question: the prompt tells it to reply with the
+fixed sentence when they do not. A limit on the rerank score before the model is possible
+(`refusal_threshold`) but off, because it refused too many everyday questions. The chat service detects that sentence and drops any
 citations from a refusal.
 
 ## Data

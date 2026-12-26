@@ -150,13 +150,14 @@ app than 60 of 63.
 
 ### Refusal threshold
 
-Before calling the model, the app refuses when the best rerank score is below a threshold. The
-threshold is the one that maximises balanced accuracy (the mean of the correct-refusal rate on
+The app no longer uses this threshold (since 27 December 2026): it refused too many everyday questions, see
+[decisions](decisions.md#refusal-threshold). The answer run below was made while it was on. It refused before calling the
+model when the best rerank score was below a threshold. The threshold is the one that maximises balanced accuracy (the mean of the correct-refusal rate on
 the 15 unanswerable questions and the answer rate on the 63 answerable ones). Because it is
 tuned on the same test set, `reports/threshold.json` also reports 5-fold cross-validated rates:
 the threshold is chosen on four folds and measured on the fifth.
 
-The threshold is only the first of two refusal layers. In the answer run below, it stopped 11 of
+The threshold was only the first of two refusal layers. In the answer run below, it stopped 11 of
 the 15 unanswerable questions before the model was called, and the model refused the other 4
 itself because the prompt tells it to say so when the passages do not answer the question; that
 is how all 15 were refused. The cross-validated threshold rate (10 of 15) is lower than 11 of 15

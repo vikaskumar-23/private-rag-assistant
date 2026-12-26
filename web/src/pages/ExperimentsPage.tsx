@@ -384,11 +384,13 @@ export function ExperimentsView({ results }: { results: Results }) {
           <Stage
             n={5}
             title={'Know when to say "I couldn\'t find this"'}
-            verdict={`A score threshold stopped ${stoppedByThreshold} of the ${unanswerable.length} unanswerable questions before the model was asked, and the model refused the other ${refusedByModel}.`}
+            verdict={`In this test, a score threshold stopped ${stoppedByThreshold} of the ${unanswerable.length} unanswerable questions before the model was asked, and the model refused the other ${refusedByModel}.`}
             details={
               <p className="text-ink-soft">
-                The bars and the {count(used[1].cross_validated.correct_refusal, a.unanswerable)} of{' '}
-                {a.unanswerable} unanswerable questions the threshold alone refused come from 5-fold
+                The app no longer uses the threshold: it also refused 41 of the 63 reworded
+                questions, so now the model decides. The bars and the{' '}
+                {count(used[1].cross_validated.correct_refusal, a.unanswerable)} of {a.unanswerable}{' '}
+                unanswerable questions the threshold alone refused come from 5-fold
                 cross-validation: it is chosen on four fifths of the questions and tested on the
                 rest.
               </p>
