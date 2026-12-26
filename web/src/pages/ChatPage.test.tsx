@@ -24,7 +24,6 @@ vi.mock('../hooks/useDocuments', () => ({
 }))
 vi.mock('../hooks/useSessions', () => ({ useSessions: () => ({ refresh: () => {} }) }))
 vi.mock('../lib/worker', () => ({
-  GpuLimitError: class extends Error {},
   waitForWorker: vi.fn(),
 }))
 
@@ -46,7 +45,6 @@ const pageAt = (path: string) => (
 )
 const page = pageAt('/')
 const question = 'What is the minimum password length?'
-const sample = 'What is the minimum password length for single-factor authentication?'
 const conversation = () => within(screen.getByRole('region', { name: 'Conversation' }))
 const box = () => screen.getByRole('textbox', { name: /ask about your documents/i })
 
@@ -127,21 +125,8 @@ test('the first question stays in view on the page of the new chat', async () =>
   expect(screen.queryByText(/loading the conversation/i)).not.toBeInTheDocument()
 })
 
-test('sample questions scroll with the conversation and give way to the recorded answer', async () => {
-  neverReady()
+test('the hosted copy offers no ready-made questions, only what the samples are about', async () => {
   render(page)
-  await userEvent.click(await conversation().findByRole('button', { name: sample }))
-  expect(screen.queryByText('Sample questions')).not.toBeInTheDocument()
-  expect(conversation().getByRole('region', { name: 'Recorded answer' })).toBeInTheDocument()
-  expect(conversation().getAllByText(sample)).toHaveLength(1)
-})
-
-test('if a sample question cannot be sent, the reason is shown under it', async () => {
-  vi.mocked(waitForWorker).mockResolvedValue()
-  vi.mocked(api.createSession).mockRejectedValueOnce(new Error('Too many chats.'))
-  render(page)
-  await userEvent.click(await screen.findByRole('button', { name: sample }))
-  expect(await conversation().findByText('Too many chats.')).toBeInTheDocument()
-  expect(conversation().getByRole('region', { name: 'Recorded answer' })).toBeInTheDocument()
-  expect(conversation().getByText('Sample questions')).toBeInTheDocument()
+  expect(await conversation().findByText(/try the samples: postgresql/i)).toBeInTheDocument()
+  expect(conversation().queryByRole('button')).not.toBeInTheDocument()
 })

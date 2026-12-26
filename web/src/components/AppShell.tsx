@@ -6,7 +6,7 @@ import { DocumentsProvider } from '../hooks/useDocuments'
 import { SessionsProvider } from '../hooks/useSessions'
 import { Logo } from './Logo'
 import { AccountMenu } from './AccountMenu'
-import { HostedBanner, ShowcaseBanner } from './ShowcaseBanner'
+import { ShowcaseBanner } from './ShowcaseBanner'
 import { Sidebar } from './Sidebar'
 import { ThemeToggle } from './ThemeToggle'
 
@@ -34,7 +34,6 @@ export function AppShell() {
             Skip to content
           </a>
           {isShowcase && <ShowcaseBanner />}
-          {isHosted && <HostedBanner />}
           <header className="flex items-center gap-1 border-b border-rule bg-paper px-2 py-1.5 sm:gap-2 sm:px-3 md:gap-4 md:px-4">
             {onChat && (
               <button
@@ -54,7 +53,10 @@ export function AppShell() {
                 </span>
               </button>
             )}
-            <span className="flex items-center gap-2 font-semibold">
+            {/* The narrowest phones (320 px) have no room for the logo beside the menu button. */}
+            <span
+              className={`flex items-center gap-2 font-semibold ${onChat ? 'max-[359px]:hidden' : ''}`}
+            >
               <Logo className="size-6" />
               <span className="hidden sm:inline">PrivateRAG</span>
             </span>

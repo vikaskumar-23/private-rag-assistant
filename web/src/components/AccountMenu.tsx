@@ -50,7 +50,7 @@ export function AccountMenu({ onChange }: { onChange: () => void }) {
         onClick={() => setOpen(true)}
         className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-md px-2 py-2 text-sm font-semibold hover:bg-mist"
       >
-        <LogIn aria-hidden className="size-4.5" />
+        <LogIn aria-hidden className="size-4.5 max-[359px]:hidden" />
         Sign in
       </button>
       {open && <SignInDialog onClose={() => setOpen(false)} onDone={onChange} />}
@@ -154,8 +154,8 @@ function SignInDialog({ onClose, onDone }: { onClose: () => void; onDone: () => 
     <Dialog title={text.title} onClose={onClose}>
       <p className="mt-2 text-sm text-ink-soft">
         {mode === 'link'
-          ? 'An account with this email already exists. Type its password once; from then on you can sign in with Google.'
-          : "An account keeps your files apart from other people's, but they are stored on a rented server. There is no email check and a lost password cannot be recovered."}
+          ? 'This email already has an account. Type its password once; after that, Google signs you in.'
+          : "Your files are stored on a rented server, apart from other people's: use sample or public files only. There is no email check, and a lost password cannot be recovered."}
       </p>
       <form onSubmit={submit} className="mt-4 grid gap-3">
         {mode !== 'link' && (
@@ -218,7 +218,8 @@ function SignInDialog({ onClose, onDone }: { onClose: () => void; onDone: () => 
             }}
           >
             <p className="mt-4 border-t border-rule pb-3 pt-4 text-sm text-ink-soft">
-              Or use Google, only to sign you in. We store your Google account id and email.
+              Google only signs you in. We store your Google account id and email. A lost Google
+              account cannot be recovered.
             </p>
           </GoogleButton>
         </>
@@ -244,7 +245,7 @@ function DeleteAccount({ onDone }: { onDone: () => void }) {
   async function remove() {
     if (!hasPassword()) return setOpen(true)
     const password = window.prompt(
-      'Delete your account with every document and chat in it? Type your password to confirm.',
+      'Delete your account, documents and chats? Type your password to confirm.',
     )
     if (!password) return
     try {
@@ -289,8 +290,8 @@ function DeleteWithGoogle({ onClose, onDone }: { onClose: () => void; onDone: ()
   return (
     <Dialog title="Delete your account" onClose={onClose}>
       <p className="mb-4 mt-2 text-sm text-ink-soft">
-        Choose the Google account you sign in with. This deletes your account at once, with every
-        document and chat in it.
+        Choose the Google account you sign in with. Your account, documents and chats are deleted at
+        once.
       </p>
       <GoogleButton
         onCredential={(credential) => void remove(credential)}

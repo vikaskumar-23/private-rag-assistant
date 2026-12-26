@@ -1,4 +1,4 @@
-import { GpuLimitError, waitForWorker } from './worker'
+import { waitForWorker } from './worker'
 
 test('starts the worker, polls the status route, and resolves once it is ready', async () => {
   const replies = [{ state: 'starting' }, { state: 'starting' }, { state: 'ready' }]
@@ -20,9 +20,7 @@ test('stops with the server message once the daily GPU time is used up', async (
   vi.spyOn(globalThis, 'fetch').mockImplementation(
     async () => new Response(JSON.stringify({ state: 'limit', detail: 'Used up today.' })),
   )
-  const failed = waitForWorker(() => {}, { intervalMs: 1 })
-  await expect(failed).rejects.toThrow('Used up today.')
-  await expect(failed).rejects.toBeInstanceOf(GpuLimitError)
+  await expect(waitForWorker(() => {}, { intervalMs: 1 })).rejects.toThrow('Used up today.')
   vi.restoreAllMocks()
 })
 

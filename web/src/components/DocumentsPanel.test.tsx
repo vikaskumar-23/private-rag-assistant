@@ -53,10 +53,10 @@ test('the steps of the last run are shown with their counts', () => {
   )
   expect(screen.getByText('36 pages')).toBeInTheDocument()
   expect(screen.getAllByText('595 passages').length).toBeGreaterThan(0)
-  expect(screen.getByRole('button', { name: 'Process documents' })).toBeDisabled()
+  expect(screen.queryByRole('button', { name: 'Process documents' })).not.toBeInTheDocument()
 })
 
-test('in the demo, adding and removing explain that it is a recording', () => {
+test('the samples can be processed but not added to or removed', () => {
   render(
     <DocumentsPanel
       documents={[added]}
@@ -64,11 +64,13 @@ test('in the demo, adding and removing explain that it is a recording', () => {
       onProcess={noop}
       onUpload={noop}
       onRemove={noop}
-      demoReason="Sample documents are already added in this demo."
+      samplesOnly
     />,
   )
-  expect(screen.getByText(/already added in this demo/)).toBeInTheDocument()
-  expect(screen.getByRole('button', { name: /Remove policy.pdf/ })).toBeDisabled()
+  expect(screen.getByRole('heading', { name: 'Sample documents' })).toBeInTheDocument()
+  expect(screen.getAllByRole('button')).toEqual([
+    screen.getByRole('button', { name: 'Process documents' }),
+  ])
 })
 
 test('a document left processing by a stopped server can be processed again', () => {

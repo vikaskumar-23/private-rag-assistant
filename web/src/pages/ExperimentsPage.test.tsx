@@ -28,7 +28,7 @@ test('it says which layer refused the unanswerable questions', () => {
   render(<ExperimentsView results={results} />)
   expect(
     screen.getByText(
-      /the threshold stopped 11 of the 15 unanswerable questions.*the model refused the other 4/,
+      /threshold stopped 11 of the 15 unanswerable questions.*the model refused the other 4/,
     ),
   ).toBeInTheDocument()
 })
@@ -121,8 +121,9 @@ test('labels from a second AI are never called a person check', () => {
     },
   }
   render(<ExperimentsView results={labelled} />)
+  expect(screen.getByText(/marked by a local AI judge, not a person/)).toBeInTheDocument()
   expect(
-    screen.getByText(/a second AI agreed on 27 of 30 of its marks, no person/),
+    screen.getByText(/A second AI agreed on 27 of 30 of its marks, no person/),
   ).toBeInTheDocument()
   expect(screen.queryByText(/labelled by a person/)).not.toBeInTheDocument()
 })

@@ -14,7 +14,7 @@ const doc = (status: DocumentInfo['status']): DocumentInfo => ({
 test('chat waits until every document is processed', () => {
   expect(chatBlockReason([])).toMatch(/Add a PDF or an image/)
   expect(chatBlockReason([doc('ready'), doc('added')])).toMatch(/Process documents/)
-  expect(chatBlockReason([doc('processing')])).toMatch(/being processed/)
+  expect(chatBlockReason([doc('processing')])).toMatch(/Processing your documents/)
   expect(chatBlockReason([doc('failed')])).toMatch(/could not be read/)
   expect(chatBlockReason([doc('ready'), doc('failed')])).toBeNull()
 })

@@ -72,15 +72,6 @@ export function recordedQuestions(f: ShowcaseFixtures): RecordedQuestion[] {
   }))
 }
 
-/** The recorded answer to one of the sample questions, or null if it was not recorded. */
-export function recordedAnswer(
-  f: ShowcaseFixtures,
-  content: string,
-): { answer: string; citations: Citation[] } | null {
-  const found = recordings(f).find((r) => r.content === content)
-  return found ? { answer: found.answer, citations: found.citations } : null
-}
-
 const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 
 /** Replays real recorded answers. The sample documents start as added; "Process documents"

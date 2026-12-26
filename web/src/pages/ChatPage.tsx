@@ -1,11 +1,11 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useLocation, useNavigate, useParams } from 'react-router'
 import { api, isHosted, isShowcase, type Citation, type ModelInfo } from '../api'
-import { recordedAnswer, type RecordedQuestion, type ShowcaseFixtures } from '../api/showcase'
+import { currentUser } from '../api/session'
+import type { RecordedQuestion, ShowcaseFixtures } from '../api/showcase'
 import { ChatBar } from '../components/ChatBar'
 import { Answer, Question } from '../components/MessageItem'
 import { ModelPicker } from '../components/ModelPicker'
-import { RecordedAnswer } from '../components/RecordedAnswer'
 import { SourceDrawer } from '../components/SourceDrawer'
 import { StatePanel } from '../components/StatePanel'
 import { useConversation, type Outgoing } from '../hooks/useConversation'
@@ -13,11 +13,11 @@ import { useDocuments } from '../hooks/useDocuments'
 import { useFollowEnd } from '../hooks/useFollowEnd'
 import { useSessions } from '../hooks/useSessions'
 import { chatBlockReason } from '../lib/documents'
-import { GpuLimitError, waitForWorker } from '../lib/worker'
+import { waitForWorker } from '../lib/worker'
 import { isRefusal } from '../lib/refusal'
 
 const DEMO_COMPOSER =
-  'This is a recording, so typing and the microphone are off here. Click a recorded question above. In the app on your computer both work, and speech becomes text you can edit before sending.'
+  'Typing and the microphone are off in this recording. Click a recorded question above.'
 
 const MODEL_KEY = 'privaterag.model'
 
@@ -41,13 +41,6 @@ function ChatPage() {
   const [citedAnswer, setCitedAnswer] = useState('')
   const [suggestions, setSuggestions] = useState<RecordedQuestion[]>([])
   const [starting, setStarting] = useState<number | null>(null)
-  const [startError, setStartError] = useState<string | null>(null)
-  // Shown in the status line only for a sample-question click; a typed question goes back into
-  // the box, which shows the reason itself.
-  const [startErrorInStatus, setStartErrorInStatus] = useState(false)
-  const [limitReached, setLimitReached] = useState(false)
-  const [fixtures, setFixtures] = useState<ShowcaseFixtures | null>(null)
-  const [recorded, setRecorded] = useState<string | null>(null)
   // The question from the moment it is asked until its answer starts (it waits for the GPU, or
   // for the new chat to be made).
   const [asking, setAsking] = useState<{ question: Outgoing; imageUrl: string | null } | null>(
@@ -84,13 +77,10 @@ function ChatPage() {
   }, [model])
 
   useEffect(() => {
-    if (!isShowcase && !isHosted) return
+    if (!isShowcase) return
     void Promise.all([import('../api/showcase'), import('../showcase/fixtures.json')]).then(
-      ([showcase, json]) => {
-        const loaded = json.default as unknown as ShowcaseFixtures
-        setFixtures(loaded)
-        setSuggestions(showcase.recordedQuestions(loaded))
-      },
+      ([showcase, json]) =>
+        setSuggestions(showcase.recordedQuestions(json.default as unknown as ShowcaseFixtures)),
     )
   }, [])
 
@@ -130,15 +120,12 @@ function ChatPage() {
     refreshDocuments()
   }
 
-  async function handleSend(message: Omit<Outgoing, 'model'>, fromSuggestion = false) {
+  async function handleSend(message: Omit<Outgoing, 'model'>) {
     const question: Outgoing = { ...message, ...(model ? { model } : {}) }
     const { signal } = (startRef.current = new AbortController())
     setAsking({ question, imageUrl: message.image ? URL.createObjectURL(message.image) : null })
-    setStartError(null)
     try {
       if (isHosted) {
-        // A sample question gets its recorded answer at once while the GPU starts.
-        setRecorded(fixtures && recordedAnswer(fixtures, message.content) ? message.content : null)
         setStarting(0)
         await waitForWorker(setStarting, { signal })
       }
@@ -151,20 +138,11 @@ function ChatPage() {
       }
     } catch (e) {
       setAsking(null)
-      if (signal.aborted) {
-        setRecorded(null)
-        if (fromSuggestion) return
-        throw new Error('Stopped. The question was not sent.', { cause: e })
-      }
-      setStartError((e as Error).message)
-      setStartErrorInStatus(fromSuggestion)
-      setLimitReached(e instanceof GpuLimitError)
-      if (!fromSuggestion) throw e // the composer puts the question back and shows why
-      return
+      // The composer puts the question back and shows why.
+      throw signal.aborted ? new Error('Stopped. The question was not sent.', { cause: e }) : e
     } finally {
       setStarting(null)
     }
-    setRecorded(null)
     setAsking(null)
     return send(sessionId, question)
   }
@@ -173,19 +151,18 @@ function ChatPage() {
   const blocked = chatBlockReason(documents)
   const asked = new Set(messages.filter((m) => m.role === 'user').map((m) => m.content))
   const remaining = suggestions.filter((s) => !asked.has(s.content))
-  const recordedReply = recorded && fixtures ? recordedAnswer(fixtures, recorded) : null
-  const shown: { question: Outgoing; imageUrl: string | null } | null =
-    draft ??
-    asking ??
-    (recorded ? { question: { content: recorded, kind: 'text' }, imageUrl: null } : null)
+  const shown = draft ?? asking
   const empty = !loading && !loadError && messages.length === 0 && !shown
 
   return (
     <div className="flex min-h-0 flex-1">
       <div className="flex min-w-0 flex-1 flex-col">
-        <div className="flex flex-wrap items-center gap-x-6 gap-y-2 border-b border-rule bg-paper px-4 py-1.5 keyboard-open:hidden md:px-8 md:py-3">
-          <ModelPicker models={models} value={model} onChange={setModel} disabled={isShowcase} />
-        </div>
+        {/* The recording and the hosted copy leave nothing to choose. */}
+        {!isShowcase && models && models.length !== 1 && (
+          <div className="border-b border-rule bg-paper px-4 py-1.5 keyboard-open:hidden md:px-8 md:py-3">
+            <ModelPicker models={models} value={model} onChange={setModel} />
+          </div>
+        )}
 
         {/* Focusable so keyboard users can scroll a long conversation. */}
         <div
@@ -203,7 +180,7 @@ function ChatPage() {
                 {loadError}
               </StatePanel>
             )}
-            {empty && <EmptyChat modelError={modelError} blocked={blocked} />}
+            {empty && <EmptyChat modelError={modelError} blocked={blocked !== null} />}
             {(messages.length > 0 || shown) && <h1 className="sr-only">Chat</h1>}
             {(messages.length > 0 || shown) && (
               <ol
@@ -245,29 +222,12 @@ function ChatPage() {
                     />
                   </li>
                 )}
-                {(starting !== null || (startError && startErrorInStatus)) && (
+                {starting !== null && (
                   <li>
-                    <p
-                      role="status"
-                      className={`text-sm ${startError ? 'text-danger' : 'text-ink-soft'}`}
-                    >
-                      {startError ??
-                        `Starting the model on a rented GPU. After a quiet spell this takes about 35 seconds, then the answer a few more (measured: 35 s, then 4 s); ${starting} s so far.`}
+                    <p role="status" className="text-sm text-ink-soft">
+                      Starting the model on a rented GPU: about 35 s, then about 4 s for the answer.{' '}
+                      {starting} s so far.
                     </p>
-                  </li>
-                )}
-                {recordedReply && fixtures && (
-                  <li>
-                    <RecordedAnswer
-                      answer={recordedReply.answer}
-                      citations={recordedReply.citations}
-                      recordedAt={fixtures.recorded_at}
-                      liveReturnsAt={limitReached ? '5:30 am India time (midnight UTC)' : undefined}
-                      onOpenCitation={(c) => {
-                        setCitedAnswer(recordedReply.answer)
-                        setCitation(c)
-                      }}
-                    />
                   </li>
                 )}
                 {draft && (
@@ -304,9 +264,7 @@ function ChatPage() {
                 {/* A conversation's view ends here, so the heading shows there is more below. An
                     empty chat has no end to follow: it starts at the top. */}
                 <div ref={empty ? null : endRef}>
-                  <h2 className="mb-2 text-sm font-semibold text-ink-soft">
-                    {isHosted ? 'Sample questions' : 'Recorded questions'}
-                  </h2>
+                  <h2 className="mb-2 text-sm font-semibold text-ink-soft">Recorded questions</h2>
                 </div>
                 <ul className="flex flex-wrap gap-2">
                   {remaining.map((s) => (
@@ -316,10 +274,10 @@ function ChatPage() {
                         onClick={() => {
                           // The clicked button goes away; keep the focus in the conversation.
                           regionRef.current?.focus({ preventScroll: true })
-                          void handleSend(
-                            { content: s.content, kind: s.kind === 'voice' ? 'voice' : 'text' },
-                            true,
-                          )
+                          void handleSend({
+                            content: s.content,
+                            kind: s.kind === 'voice' ? 'voice' : 'text',
+                          })
                         }}
                         className="rounded-full border border-rule bg-paper px-3 py-1.5 text-left text-sm hover:border-ink-soft"
                       >
@@ -359,32 +317,24 @@ function ChatPage() {
   )
 }
 
-function EmptyChat({ modelError, blocked }: { modelError: string | null; blocked: string | null }) {
+function EmptyChat({ modelError, blocked }: { modelError: string | null; blocked: boolean }) {
   return (
     <div className="mx-auto max-w-xl px-6 py-8 md:py-16">
       <h1 className="text-xl font-semibold">Chat with your documents</h1>
       <p className="mt-3 leading-7 text-ink-soft">
-        Ask a question by typing or speaking. Every answer cites the page it came from; click a
-        citation to see the passage. If your documents don&apos;t say, it tells you instead of
-        guessing.
-        {isHosted
-          ? ' This copy runs on rented servers; only your account sees your documents.'
-          : isShowcase
-            ? ''
-            : ' Everything runs on this computer.'}
+        Type or speak a question. Every answer cites its page; click a citation to see the passage.
+        If your documents don&apos;t say, it tells you instead of guessing.
       </p>
-      {isShowcase && (
+      {isShowcase && blocked && (
         <p className="mt-3 leading-7">
-          This is a recording with three sample documents. Press{' '}
-          <strong className="font-semibold">Process documents</strong> in the documents panel (on a
-          phone, behind the menu button), then pick one of the recorded questions. The real app runs
-          on your own computer.
+          Press <strong className="font-semibold">Process documents</strong> in the documents panel
+          (on a phone, behind the menu button), then pick a recorded question.
         </p>
       )}
-      {blocked && !isShowcase && (
-        <p className="mt-6 rounded-lg border border-rule bg-paper px-4 py-3">
-          <strong className="font-semibold">Not ready yet. </strong>
-          {blocked}
+      {isHosted && !currentUser() && (
+        <p className="mt-3 leading-7">
+          Try the samples: PostgreSQL 17 backups, US tax on employee benefits (IRS) and password
+          rules (NIST).
         </p>
       )}
       {modelError && (

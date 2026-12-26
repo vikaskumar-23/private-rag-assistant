@@ -8,14 +8,14 @@ interface Props {
   onProcess: () => Promise<void>
   onUpload: (files: File[]) => Promise<void>
   onRemove: (doc: DocumentInfo) => Promise<void>
-  /** Set in the recorded demo, where files cannot be added or removed. */
-  demoReason?: string
+  /** Only the samples: in the recorded demo and signed out, files cannot be added or removed. */
+  samplesOnly?: boolean
 }
 
 const ACCEPT = '.pdf,application/pdf,image/png,image/jpeg,image/webp'
 
 function statusText(d: DocumentInfo): string {
-  if (d.status === 'added') return 'Added · not processed yet'
+  if (d.status === 'added') return 'Not processed yet'
   if (d.status === 'processing') return 'Processing…'
   if (d.status === 'failed') return 'Could not be read · process again to retry'
   return d.kind === 'image' ? 'Ready · described and searchable' : `Ready · ${d.chunks} passages`
@@ -35,7 +35,7 @@ export function DocumentsPanel({
   onProcess,
   onUpload,
   onRemove,
-  demoReason,
+  samplesOnly,
 }: Props) {
   const input = useRef<HTMLInputElement>(null)
   const [error, setError] = useState<string | null>(null)
@@ -56,7 +56,7 @@ export function DocumentsPanel({
 
   function drop(e: DragEvent) {
     e.preventDefault()
-    if (!demoReason) void run(() => onUpload([...e.dataTransfer.files]))
+    void run(() => onUpload([...e.dataTransfer.files]))
   }
 
   const current = progress?.step === 'describe' ? 'read' : progress?.step
@@ -73,43 +73,44 @@ export function DocumentsPanel({
   return (
     <section aria-labelledby="docs-heading" className="flex flex-col gap-4 p-4">
       <h2 id="docs-heading" className="font-semibold">
-        Your documents
+        {samplesOnly ? 'Sample documents' : 'Your documents'}
       </h2>
 
-      <div
-        onDragOver={(e) => e.preventDefault()}
-        onDrop={drop}
-        className="rounded-lg border border-dashed border-rule p-3 text-center text-sm text-ink-soft"
-      >
-        <button
-          type="button"
-          onClick={() => input.current?.click()}
-          disabled={Boolean(demoReason)}
-          className="inline-flex items-center gap-2 rounded-md px-2 py-1 font-semibold text-ink hover:bg-mist disabled:text-ink-soft"
+      {samplesOnly ? (
+        isHosted && <p className="text-sm text-ink-soft">Sign in to add your own files.</p>
+      ) : (
+        <div
+          onDragOver={(e) => e.preventDefault()}
+          onDrop={drop}
+          className="rounded-lg border border-dashed border-rule p-3 text-center text-sm text-ink-soft"
         >
-          <Upload aria-hidden className="size-4.5" />
-          Add PDFs or images
-        </button>
-        <p className="mt-1">
-          {demoReason ??
-            (isHosted
-              ? 'Or drop files here. Only your account can see them.'
-              : 'Or drop files here. They stay on this computer.')}
-        </p>
-        <input
-          ref={input}
-          type="file"
-          multiple
-          accept={ACCEPT}
-          tabIndex={-1}
-          className="hidden"
-          onChange={(e) => {
-            const files = [...(e.target.files ?? [])]
-            e.target.value = ''
-            if (files.length) void run(() => onUpload(files))
-          }}
-        />
-      </div>
+          <button
+            type="button"
+            onClick={() => input.current?.click()}
+            className="inline-flex items-center gap-2 rounded-md px-2 py-1 font-semibold text-ink hover:bg-mist"
+          >
+            <Upload aria-hidden className="size-4.5" />
+            Add PDFs or images
+          </button>
+          <p className="mt-1">
+            <span className="hidden md:inline">Or drop files here. </span>
+            {isHosted ? 'Only your account can see them.' : 'They stay on this computer.'}
+          </p>
+          <input
+            ref={input}
+            type="file"
+            multiple
+            accept={ACCEPT}
+            tabIndex={-1}
+            className="hidden"
+            onChange={(e) => {
+              const files = [...(e.target.files ?? [])]
+              e.target.value = ''
+              if (files.length) void run(() => onUpload(files))
+            }}
+          />
+        </div>
+      )}
 
       {documents.length > 0 && (
         <ul className="flex flex-col gap-1">
@@ -131,35 +132,36 @@ export function DocumentsPanel({
                   {statusText(d)}
                 </span>
               </span>
-              <button
-                type="button"
-                disabled={Boolean(demoReason) || d.status === 'processing'}
-                onClick={() => {
-                  if (window.confirm(`Remove ${d.filename}? Its passages are deleted too.`))
-                    void run(() => onRemove(d))
-                }}
-                className="rounded p-1.5 text-ink-soft hover:bg-paper hover:text-danger disabled:opacity-40"
-              >
-                <Trash2 aria-hidden className="size-4.5" />
-                <span className="sr-only">Remove {d.filename}</span>
-              </button>
+              {!samplesOnly && (
+                <button
+                  type="button"
+                  disabled={d.status === 'processing'}
+                  onClick={() => {
+                    if (window.confirm(`Remove ${d.filename}? Its passages are deleted too.`))
+                      void run(() => onRemove(d))
+                  }}
+                  className="rounded p-1.5 text-ink-soft hover:bg-paper hover:text-danger disabled:opacity-40"
+                >
+                  <Trash2 aria-hidden className="size-4.5" />
+                  <span className="sr-only">Remove {d.filename}</span>
+                </button>
+              )}
             </li>
           ))}
         </ul>
       )}
 
       <div>
-        <button
-          type="button"
-          onClick={() => void run(onProcess)}
-          disabled={running || !todo}
-          className="flex w-full items-center justify-center gap-2 rounded-lg bg-ink px-3 py-2.5 font-semibold text-paper hover:bg-ink/90 disabled:bg-mist disabled:text-ink-soft"
-        >
-          {running && <LoaderCircle aria-hidden className="size-4.5 animate-spin" />}
-          Process documents
-        </button>
-        {!running && !todo && documents.length > 0 && (
-          <p className="mt-2 text-sm text-ink-soft">Everything is processed.</p>
+        {(todo || running) && (
+          <button
+            type="button"
+            onClick={() => void run(onProcess)}
+            disabled={running}
+            className="flex w-full items-center justify-center gap-2 rounded-lg bg-ink px-3 py-2.5 font-semibold text-paper hover:bg-ink/90 disabled:bg-mist disabled:text-ink-soft"
+          >
+            {running && <LoaderCircle aria-hidden className="size-4.5 animate-spin" />}
+            Process documents
+          </button>
         )}
         {progress && progress.step !== 'idle' && (
           <ol

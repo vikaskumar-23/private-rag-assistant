@@ -2,7 +2,7 @@
 # Real-browser check of the hosted site. Signed out: the three samples are listed, sign-in is
 # offered, nothing on the page or in the bundle points at a local server, and Experiments has its
 # reports. Signed in (with a throwaway account it creates and deletes): upload a PDF, process it,
-# ask, open a citation, sign out; the page must also fit at 390 and 360 px.
+# ask, open a citation, sign out; the page must also fit at 390, 360 and 320 px.
 # PRAG_CHECK_SIGNED_OUT_ONLY=1 stops before signing in. Saves desktop and phone screenshots. Needs
 # agent-browser and curl.
 # Each network may create 3 accounts a day; past that, create a throwaway account elsewhere and
@@ -28,7 +28,7 @@ until_true() {
 # Signed in on a phone: nothing may be wider than the screen, and each header button must be inside it.
 signed_in_fits() {
   local px wide
-  for px in 390 360; do
+  for px in 390 360 320; do
     $B set viewport "$px" 900 > /dev/null
     sleep 1
     wide=$(js "document.documentElement.scrollWidth > $px || [...document.querySelectorAll('header button, header a')].some(e => e.getBoundingClientRect().right > $px)")
@@ -36,7 +36,7 @@ signed_in_fits() {
     [ "$(js "!!document.querySelector('header button[title=\"Sign out\"]')")" = "true" ] || fail "$px px signed in: no Sign out button"
     $B screenshot "$OUT/signed-in-$1-$px.png" > /dev/null
   done
-  ok "signed in, $1: the page fits at 390 and 360 px"
+  ok "signed in, $1: the page fits at 390, 360 and 320 px"
 }
 cleanup() {
   $B close > /dev/null 2>&1 || true
@@ -72,17 +72,20 @@ signed_out() {
   [ "$samples" = "3" ] || fail "$1 px: expected 3 sample documents, found $samples"
   text=$(js "document.documentElement.outerHTML.includes('localhost') || document.body.innerText.includes('on this computer')")
   [ "$text" = "false" ] || fail "$1 px: local wording or localhost on the page"
+  text=$(js "document.body.innerText.includes('Recorded') || document.documentElement.scrollWidth > $1 || document.documentElement.scrollHeight > 900")
+  [ "$text" = "false" ] || fail "$1 px: showcase wording, or a page larger than the screen"
   $B screenshot "$OUT/signed-out-$1.png" > /dev/null
-  ok "$1 px signed out: 3 samples, Sign in offered, no local wording"
+  ok "$1 px signed out: 3 samples, Sign in offered, no local or showcase wording, the page fits"
 }
 signed_out 1440
 signed_out 390
+signed_out 320
 $B open "$URL/experiments" > /dev/null
 until_true "document.body.innerText.includes('Found the right page')" 30 \
   || fail "Experiments shows no results: $(js "document.querySelector('main')?.innerText ?? ''")"
 ok "Experiments shows its reports"
 
-# 3. A first visitor on a sleeping GPU: signed out, a sample question, it must end in a cited
+# 3. A first visitor on a sleeping GPU: signed out, a typed question, it must end in a cited
 # answer. Waits (up to 6 min) for the worker to fall asleep first; the status route never wakes it.
 for ((i = 0; i < 360; i += 10)); do
   state=$(curl -s "$URL/api/worker/status" -H "X-Visitor: 00000000-0000-4000-8000-000000000001" \

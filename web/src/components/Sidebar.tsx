@@ -56,13 +56,7 @@ export function Sidebar({ open }: { open: boolean }) {
           await api.deleteDocument(d.id)
           docs.refresh()
         }}
-        demoReason={
-          isShowcase
-            ? 'Sample documents are already added in this demo.'
-            : isHosted && !currentUser()
-              ? 'Sign in to add your own files. You can ask about the samples without an account.'
-              : undefined
-        }
+        samplesOnly={isShowcase || (isHosted && !currentUser())}
       />
       {docs.error && (
         <p className="px-4 text-sm text-danger">Documents could not be loaded: {docs.error}</p>
@@ -87,9 +81,6 @@ export function Sidebar({ open }: { open: boolean }) {
           <p role="alert" className="mt-2 text-sm text-danger">
             The chat was not deleted: {deleteError}
           </p>
-        )}
-        {!error && sessions.length === 0 && (
-          <p className="mt-2 text-sm text-ink-soft">Earlier chats will appear here</p>
         )}
         {groupByDay(sessions).map((group) => (
           <section key={group.label} className="mt-3" aria-label={group.label}>
