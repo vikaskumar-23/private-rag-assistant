@@ -11,7 +11,14 @@ from app.deps import ConnDep, StateDep
 from app.schemas import Message, Scope, Session, SessionCreate
 from app.services.chat import stream_answer
 from app.sse import with_heartbeat
-from app.uploads import IMAGE_TYPES, image_extension, read_limited
+from app.uploads import (
+    IMAGE_TYPES,
+    UPLOAD,
+    account_room,
+    image_extension,
+    read_limited,
+    require_room,
+)
 
 router = APIRouter(prefix="/api")
 
@@ -83,7 +90,10 @@ def chat(
         if ext is None:
             raise HTTPException(400, "Attach a PNG, JPEG or WebP image")
         name = f"{uuid.uuid4().hex}.{ext}"
-        (state.images_dir / name).write_bytes(data)
+        with UPLOAD:
+            if state.settings.accounts.enabled:
+                require_room(len(data), account_room(state))
+            (state.images_dir / name).write_bytes(data)
         attachment = f"images/{name}"
     stream = with_heartbeat(
         stream_answer(
