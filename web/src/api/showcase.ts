@@ -142,7 +142,7 @@ export function createShowcaseClient(
       return session
     },
     deleteSession: async () => demoOnly(),
-    listMessages: async (id) => messages[id] ?? [],
+    listMessages: async (id) => [...(messages[id] ?? [])],
     getScope: async () => [],
     setScope: async (_id, ids) => ids,
     async *sendMessage(input): AsyncIterable<ChatEvent> {

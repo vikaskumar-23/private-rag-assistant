@@ -126,3 +126,13 @@ test('the recorded answer to a sample question can be looked up by its text', ()
   })
   expect(recordedAnswer(fixtures, 'Something else')).toBeNull()
 })
+
+test('a question asked later does not appear in a list that was read before', async () => {
+  const client = make()
+  const { id } = await client.createSession()
+  const before = await client.listMessages(id)
+  const input = { sessionId: id, content: 'How long must passwords be?', kind: 'text' as const }
+  for await (const event of client.sendMessage(input)) expect(event).toBeDefined()
+  expect(before).toHaveLength(0)
+  expect(await client.listMessages(id)).toHaveLength(2)
+})
