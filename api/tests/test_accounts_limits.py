@@ -78,7 +78,7 @@ def test_an_account_made_by_another_container_is_found(c):
 
     def catch_up():
         calls.append(1)
-        accounts.store._run("INSERT OR IGNORE INTO users VALUES (?, ?, ?, ?, ?)", tuple(row))
+        accounts.store._run("INSERT OR IGNORE INTO users VALUES (?, ?, ?, ?, ?, ?)", tuple(row))
 
     assert c.get("/api/auth/me", headers=ann).status_code == 401
     accounts.hosting["catch_up"] = catch_up

@@ -41,16 +41,29 @@ def _merge_table(conn: sqlite3.Connection, table: str, deletions: bool) -> None:
     numbered = len(key) == 1 and info["main"][key[0]]["type"] == "INTEGER"
 
     def rows(db: str) -> dict[tuple, dict]:
-        if not info[db].keys() >= set(columns):
+        if not info[db]:
             return {}
-        found = conn.execute(f"SELECT {', '.join(columns)} FROM {db}.{table}")
+        # The common version may have been saved before a column was added: it was empty then.
+        fields = ", ".join(c if c in info[db] else f"NULL AS {c}" for c in columns)
+        found = conn.execute(f"SELECT {fields} FROM {db}.{table}")
         return {tuple(row[c] for c in key): dict(row) for row in found}
 
-    def put(row: dict, how: str) -> None:
+    where = " AND ".join(f"{c} IS ?" for c in key)
+
+    def add(row: dict) -> None:
         marks = ", ".join("?" * len(row))
         conn.execute(
-            f"INSERT OR {how} INTO main.{table} ({', '.join(row)}) VALUES ({marks})",
+            f"INSERT OR IGNORE INTO main.{table} ({', '.join(row)}) VALUES ({marks})",
             tuple(row.values()),
+        )
+
+    def change(k: tuple, row: dict) -> None:
+        # Not INSERT OR REPLACE: that empties columns only we have, and removes any other row that
+        # holds the same unique value.
+        values = {c: v for c, v in row.items() if c not in key}
+        fields = ", ".join(f"{c} = ?" for c in values)
+        conn.execute(
+            f"UPDATE OR IGNORE main.{table} SET {fields} WHERE {where}", (*values.values(), *k)
         )
 
     before, ours, theirs = rows("base"), rows("main"), rows("theirs")
@@ -61,7 +74,7 @@ def _merge_table(conn: sqlite3.Connection, table: str, deletions: bool) -> None:
         if mine and COUNTERS & mine.keys():
             for c in COUNTERS & mine.keys():
                 mine[c] += max(0, row[c] - (old[c] if old else 0))
-            put(mine, "REPLACE")
+            change(k, mine)
         elif old is None and row != mine and (mine is None or numbered):
             if mine:  # both containers gave this number to a new message
                 del row[key[0]]
@@ -69,12 +82,10 @@ def _merge_table(conn: sqlite3.Connection, table: str, deletions: bool) -> None:
                 # shortcut: their vectors are not merged, so the user has to press "Process
                 # documents" again. Copy the vectors too if this ever happens often.
                 row.update(status="added", pages=None)
-            put(row, "IGNORE")
+            add(row)
         elif mine and mine == old and table != "documents":
-            put(row, "REPLACE")
+            change(k, row)
     if deletions:
         for k, old in before.items():
             if k not in theirs and ours.get(k) == old:
-                conn.execute(
-                    f"DELETE FROM main.{table} WHERE " + " AND ".join(f"{c} IS ?" for c in key), k
-                )
+                conn.execute(f"DELETE FROM main.{table} WHERE {where}", k)
