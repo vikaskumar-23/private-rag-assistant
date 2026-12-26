@@ -72,8 +72,12 @@ def stream_answer(
         passages, filenames = None, {}
         if scope:
             documents = [repo.get_document(conn, d) for d in scope]
-            busy = [d["filename"] for d in documents if d and d["status"] == "processing"]
+            running = bool(state.progress and state.progress.running)
+            processing = [d for d in documents if d and d["status"] == "processing"]
+            busy = [d["filename"] for d in processing] if running else []
+            # "processing" with no run going was left by a stopped server: it needs processing
             new = [d["filename"] for d in documents if d and d["status"] == "added"]
+            new += [] if running else [d["filename"] for d in processing]
             if busy or new:
                 detail = (
                     f"{', '.join(busy)} is still being indexed. Ask again when it shows Ready."

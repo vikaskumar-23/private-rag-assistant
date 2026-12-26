@@ -1,0 +1,27 @@
+{
+  "generated_at": "2026-12-24T06:23:20+00:00",
+  "git_commit": "0921a2d",
+  "machine": {
+    "os": "Windows-11",
+    "cpu": "Intel64 Family 6 Model 154 Stepping 3, GenuineIntel"
+  },
+  "source": "reports/retrieval.json at commit 5b0710f",
+  "folds": 5,
+  "repeats": 10,
+  "in_sample": {
+    "setup": "Setup 3 + cross-encoder rerank",
+    "hit_at_5": 0.9524,
+    "mrr": 0.7708
+  },
+  "cross_validated": {
+    "hit_at_5": 0.9524,
+    "mrr": 0.7708
+  },
+  "times_each_setup_was_chosen": {
+    "Fixed chunks + vector": 0,
+    "Semantic chunks + vector": 0,
+    "Best chunks + hybrid (BM25 + vector, RRF)": 0,
+    "Setup 3 + cross-encoder rerank": 50
+  },
+  "note": "Only the choice among the four setups is cross-validated; the chunk size and the reranker were also picked on these questions, so the true held-out figure may be lower."
+}

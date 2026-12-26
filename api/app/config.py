@@ -68,6 +68,29 @@ class LimitSettings(_Section):
     max_audio_mb: int
 
 
+class SetupSettings(_Section):
+    id: int
+    name: str
+    chunking: Literal["fixed", "semantic", "best"]
+    mode: Literal["vector", "hybrid", "keyword"]
+    rerank: bool
+
+
+class EvalSettings(_Section):
+    depth: int
+    setups: list[SetupSettings]
+    chunk_sizes: list[tuple[int, int]]
+    rerankers: list[str]
+    ci_documents: list[str]
+    ci_tolerance: float
+    answer_model: str
+    judge_model: str
+    benchmark_models: list[str]
+    benchmark_prompts: int
+    benchmark_runs: int
+    benchmark_max_tokens: int
+
+
 class Settings(_Section):
     ollama: OllamaSettings
     chunking: ChunkingSettings
@@ -77,6 +100,7 @@ class Settings(_Section):
     paths: PathSettings
     cors_origins: list[str]
     limits: LimitSettings
+    eval: EvalSettings
 
     @property
     def data_dir(self) -> Path:
