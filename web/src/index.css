@@ -1,0 +1,119 @@
+@import 'tailwindcss';
+@import '@fontsource-variable/atkinson-hyperlegible-next';
+
+@theme {
+  --font-sans: 'Atkinson Hyperlegible Next Variable', ui-sans-serif, system-ui, sans-serif;
+
+  /* One accent (the highlighter) on cool, paper-like neutrals. */
+  --color-ink: #18212f;
+  --color-ink-soft: #4a5463;
+  --color-rule: #c9ced6;
+  --color-mist: #eef0f3;
+  --color-canvas: #f6f7f9;
+  --color-paper: #ffffff;
+  --color-mark: #ffe45c;
+  --color-mark-deep: #8a6d00;
+  --color-danger: #b42318;
+  /* Text on the yellow highlighter stays dark in both themes. */
+  --color-on-mark: #18212f;
+  --color-mark-soft: #fff4b8;
+
+  --text-sm: 0.875rem;
+  --text-base: 1rem;
+  --text-lg: 1.25rem;
+  --text-xl: 1.625rem;
+}
+
+/* Dark theme: tonal neutrals, not an inversion; the highlighter stays the same yellow. */
+[data-theme='dark'] {
+  color-scheme: dark;
+  --color-ink: #e8ecf2;
+  --color-ink-soft: #a9b2bf;
+  --color-rule: #3a4452;
+  --color-mist: #222a36;
+  --color-canvas: #0f141c;
+  --color-paper: #171d27;
+  --color-mark-deep: #ffe45c;
+  --color-danger: #ff8a80;
+  --color-mark-soft: #3d3820;
+}
+
+@layer base {
+  html {
+    color: var(--color-ink);
+    background: var(--color-canvas);
+    font-family: var(--font-sans);
+    font-feature-settings: 'tnum' 0;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-ink);
+    outline-offset: 2px;
+    border-radius: 4px;
+  }
+
+  ::selection {
+    background: var(--color-mark);
+    color: var(--color-on-mark);
+  }
+}
+
+@layer components {
+  /* The highlighter stroke behind a cited passage, drawn left to right once. */
+  .highlight {
+    color: var(--color-on-mark);
+    background-image: linear-gradient(var(--color-mark), var(--color-mark));
+    background-repeat: no-repeat;
+    background-size: 100% 100%;
+    box-decoration-break: clone;
+    -webkit-box-decoration-break: clone;
+    padding: 0.05em 0.15em;
+    border-radius: 0.2em;
+    animation: draw-highlight 700ms cubic-bezier(0.3, 0.7, 0.2, 1) both;
+  }
+
+  /* The rest of the cited passage: a lighter wash of the same highlighter. */
+  .highlight-soft {
+    background: var(--color-mark-soft);
+    color: var(--color-ink);
+    border-radius: 0.2em;
+    box-decoration-break: clone;
+    -webkit-box-decoration-break: clone;
+  }
+
+  @keyframes draw-highlight {
+    from {
+      background-size: 0% 100%;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .highlight {
+      animation: none;
+    }
+  }
+
+  .prose-answer p + p,
+  .prose-answer ul,
+  .prose-answer ol {
+    margin-top: 0.75em;
+  }
+  .prose-answer ul {
+    list-style: disc;
+    padding-left: 1.25em;
+  }
+  .prose-answer ol {
+    list-style: decimal;
+    padding-left: 1.25em;
+  }
+  .prose-answer code {
+    background: var(--color-mist);
+    padding: 0.1em 0.3em;
+    border-radius: 0.25em;
+    font-size: 0.92em;
+  }
+  .prose-answer strong {
+    font-weight: 700;
+  }
+}
