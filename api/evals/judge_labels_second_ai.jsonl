@@ -1,0 +1,30 @@
+{"id": "q001", "answer_sha": "cc651b230247059d", "faithful": true, "correct": true, "note": "", "labeller": "second_ai"}
+{"id": "q002", "answer_sha": "d9b0349e668f8fd9", "faithful": true, "correct": true, "note": "", "labeller": "second_ai"}
+{"id": "q003", "answer_sha": "fc534c43563e2054", "faithful": true, "correct": true, "note": "", "labeller": "second_ai"}
+{"id": "q004", "answer_sha": "03520367590f8f01", "faithful": true, "correct": true, "note": "", "labeller": "second_ai"}
+{"id": "q005", "answer_sha": "d2057e2b0e5db52b", "faithful": true, "correct": true, "note": "", "labeller": "second_ai"}
+{"id": "q006", "answer_sha": "7b3f22613e0871bc", "faithful": true, "correct": true, "note": "", "labeller": "second_ai"}
+{"id": "q008", "answer_sha": "fe2693c9db0bb1bf", "faithful": true, "correct": true, "note": "", "labeller": "second_ai"}
+{"id": "q009", "answer_sha": "5095310f11e53948", "faithful": true, "correct": true, "note": "", "labeller": "second_ai"}
+{"id": "q011", "answer_sha": "ad81354bde4d730d", "faithful": false, "correct": true, "note": "offers DE.AE-02 (a subcategory) as an alternative identifier and calls a table note a CSF Element; correct is borderline: DETECT and DE.AE are stated, but with a wrong alternative", "labeller": "second_ai"}
+{"id": "q012", "answer_sha": "74e17720757e201c", "faithful": true, "correct": true, "note": "", "labeller": "second_ai"}
+{"id": "q013", "answer_sha": "cfe9a69fa5e0fd46", "faithful": true, "correct": true, "note": "", "labeller": "second_ai"}
+{"id": "q014", "answer_sha": "d17e80f907d51df2", "faithful": true, "correct": true, "note": "reference adds the 15 minute inactivity timeout, which the question does not ask for", "labeller": "second_ai"}
+{"id": "q015", "answer_sha": "1d44c7eff77f4ffb", "faithful": true, "correct": true, "note": "", "labeller": "second_ai"}
+{"id": "q016", "answer_sha": "980e2f5074593cd3", "faithful": true, "correct": true, "note": "", "labeller": "second_ai"}
+{"id": "q017", "answer_sha": "3fccacadd9bc9277", "faithful": true, "correct": true, "note": "", "labeller": "second_ai"}
+{"id": "q018", "answer_sha": "59eaa89c6aa0f123", "faithful": true, "correct": true, "note": "", "labeller": "second_ai"}
+{"id": "q019", "answer_sha": "b2a1d63c7abfcbe1", "faithful": true, "correct": true, "note": "", "labeller": "second_ai"}
+{"id": "q020", "answer_sha": "272122eff7aa8c53", "faithful": true, "correct": true, "note": "", "labeller": "second_ai"}
+{"id": "q021", "answer_sha": "6f96b3a303b363d1", "faithful": true, "correct": true, "note": "", "labeller": "second_ai"}
+{"id": "q022", "answer_sha": "3262d9dc37724bb6", "faithful": true, "correct": true, "note": "", "labeller": "second_ai"}
+{"id": "q023", "answer_sha": "ab5f667607b6b27d", "faithful": true, "correct": true, "note": "borderline: the general limit of 100 is stated, after the biometric limit of 50", "labeller": "second_ai"}
+{"id": "q025", "answer_sha": "d92941d1f056f34a", "faithful": true, "correct": true, "note": "", "labeller": "second_ai"}
+{"id": "q026", "answer_sha": "3db0abad415064fc", "faithful": true, "correct": true, "note": "reference adds the 30 second delay, which the question does not ask for", "labeller": "second_ai"}
+{"id": "q027", "answer_sha": "935a58b7dbabd7f5", "faithful": true, "correct": true, "note": "", "labeller": "second_ai"}
+{"id": "q028", "answer_sha": "732cd77b4703723a", "faithful": true, "correct": true, "note": "", "labeller": "second_ai"}
+{"id": "q029", "answer_sha": "c439feb273b9e73b", "faithful": false, "correct": false, "note": "says the phase maps to Detect; the table says Respond, Recover and Identify (Improvement); wrong Function; Recover and Identify (Improvement) missing", "labeller": "second_ai"}
+{"id": "q031", "answer_sha": "c6727cb6c6b598b7", "faithful": true, "correct": true, "note": "", "labeller": "second_ai"}
+{"id": "q032", "answer_sha": "2541a5400bfaf94c", "faithful": true, "correct": false, "note": "lists 3 of the 7 elements", "labeller": "second_ai"}
+{"id": "q033", "answer_sha": "b01a509f964cbb5b", "faithful": true, "correct": true, "note": "", "labeller": "second_ai"}
+{"id": "q035", "answer_sha": "436fffc8e8753eae", "faithful": false, "correct": true, "note": "invents a reason why PR.DS is Medium; the passage gives none", "labeller": "second_ai"}
