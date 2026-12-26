@@ -1,16 +1,22 @@
 import { useEffect, useRef, useState } from 'react'
 import { useLocation, useNavigate, useParams } from 'react-router'
-import { api, isHosted, type Citation, type ModelInfo } from '../api'
+import { api, isHosted, isShowcase, type Citation, type ModelInfo } from '../api'
+import { recordedAnswer, type RecordedQuestion, type ShowcaseFixtures } from '../api/showcase'
 import { ChatBar } from '../components/ChatBar'
 import { Answer, Question } from '../components/MessageItem'
 import { ModelPicker } from '../components/ModelPicker'
+import { RecordedAnswer } from '../components/RecordedAnswer'
 import { SourceDrawer } from '../components/SourceDrawer'
 import { StatePanel } from '../components/StatePanel'
 import { useConversation, type Outgoing } from '../hooks/useConversation'
 import { useDocuments } from '../hooks/useDocuments'
 import { useSessions } from '../hooks/useSessions'
 import { chatBlockReason } from '../lib/documents'
+import { GpuLimitError, waitForWorker } from '../lib/worker'
 import { isRefusal } from '../lib/refusal'
+
+const DEMO_COMPOSER =
+  'This is a recording, so typing and the microphone are off here. Click a recorded question above. In the app on your computer both work, and speech becomes text you can edit before sending.'
 
 const MODEL_KEY = 'privaterag.model'
 
@@ -32,7 +38,17 @@ function ChatPage() {
   const [modelError, setModelError] = useState<string | null>(null)
   const [citation, setCitation] = useState<Citation | null>(null)
   const [citedAnswer, setCitedAnswer] = useState('')
+  const [suggestions, setSuggestions] = useState<RecordedQuestion[]>([])
+  const [starting, setStarting] = useState<number | null>(null)
+  const [startError, setStartError] = useState<string | null>(null)
+  // Shown in the status line only for a sample-question click; a typed question goes back into
+  // the box, which shows the reason itself.
+  const [startErrorInStatus, setStartErrorInStatus] = useState(false)
+  const [limitReached, setLimitReached] = useState(false)
+  const [fixtures, setFixtures] = useState<ShowcaseFixtures | null>(null)
+  const [recorded, setRecorded] = useState<string | null>(null)
   const pendingSent = useRef(false)
+  const startRef = useRef<AbortController | null>(null)
   const endRef = useRef<HTMLDivElement>(null)
   const { send } = conversation
 
@@ -57,6 +73,17 @@ function ChatPage() {
     if (model) localStorage.setItem(MODEL_KEY, model)
   }, [model])
 
+  useEffect(() => {
+    if (!isShowcase && !isHosted) return
+    void Promise.all([import('../api/showcase'), import('../showcase/fixtures.json')]).then(
+      ([showcase, json]) => {
+        const loaded = json.default as unknown as ShowcaseFixtures
+        setFixtures(loaded)
+        setSuggestions(showcase.recordedQuestions(loaded))
+      },
+    )
+  }, [])
+
   // A first question typed on the new-chat screen arrives here after the session is created.
   // Sent from a timer so StrictMode's mount, unmount, mount cycle in development cannot
   // abort it before it starts.
@@ -73,15 +100,42 @@ function ChatPage() {
 
   useEffect(() => {
     endRef.current?.scrollIntoView({ block: 'end' })
-  }, [conversation.messages, conversation.draft?.answer])
+  }, [conversation.messages, conversation.draft?.answer, suggestions.length])
+
+  // Leaving the page also ends the wait for the GPU.
+  useEffect(() => () => startRef.current?.abort(), [])
 
   async function addPdfs(files: File[]) {
     await api.uploadDocuments(files)
     refreshDocuments()
   }
 
-  async function handleSend(message: Omit<Outgoing, 'model'>) {
+  async function handleSend(message: Omit<Outgoing, 'model'>, fromSuggestion = false) {
     const outgoing: Outgoing = { ...message, ...(model ? { model } : {}) }
+    if (isHosted) {
+      const { signal } = (startRef.current = new AbortController())
+      setStartError(null)
+      // A sample question gets its recorded answer at once while the GPU starts.
+      setRecorded(fixtures && recordedAnswer(fixtures, message.content) ? message.content : null)
+      try {
+        setStarting(0)
+        await waitForWorker(setStarting, { signal })
+        setRecorded(null)
+      } catch (e) {
+        if (signal.aborted) {
+          setRecorded(null)
+          if (fromSuggestion) return
+          throw new Error('Stopped. The question was not sent.', { cause: e })
+        }
+        setStartError((e as Error).message)
+        setStartErrorInStatus(fromSuggestion)
+        setLimitReached(e instanceof GpuLimitError)
+        if (!fromSuggestion) throw e // the composer puts the question back and shows why
+        return
+      } finally {
+        setStarting(null)
+      }
+    }
     if (sessionId) return send(sessionId, outgoing)
     const session = await api.createSession()
     refreshSessions()
@@ -91,12 +145,15 @@ function ChatPage() {
   const { messages, draft, loading, loadError, sendError } = conversation
   const empty = !loading && !loadError && messages.length === 0 && !draft
   const blocked = chatBlockReason(documents)
+  const asked = new Set(messages.filter((m) => m.role === 'user').map((m) => m.content))
+  const remaining = suggestions.filter((s) => !asked.has(s.content))
+  const recordedReply = recorded && fixtures ? recordedAnswer(fixtures, recorded) : null
 
   return (
     <div className="flex min-h-0 flex-1">
       <div className="flex min-w-0 flex-1 flex-col">
         <div className="flex flex-wrap items-center gap-x-6 gap-y-2 border-b border-rule bg-paper px-4 py-3 md:px-8">
-          <ModelPicker models={models} value={model} onChange={setModel} />
+          <ModelPicker models={models} value={model} onChange={setModel} disabled={isShowcase} />
         </div>
 
         {/* Focusable so keyboard users can scroll a long conversation. */}
@@ -183,11 +240,61 @@ function ChatPage() {
           <div ref={endRef} />
         </div>
 
+        {!blocked && remaining.length > 0 && !draft && (
+          <div className="mx-auto w-full max-w-3xl px-4 pt-3 md:px-8">
+            <h2 className="mb-2 text-sm font-semibold text-ink-soft">
+              {isHosted ? 'Sample questions' : 'Recorded questions'}
+            </h2>
+            <ul className="flex flex-wrap gap-2">
+              {remaining.map((s) => (
+                <li key={s.content}>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      void handleSend(
+                        { content: s.content, kind: s.kind === 'voice' ? 'voice' : 'text' },
+                        true,
+                      )
+                    }
+                    className="rounded-full border border-rule bg-paper px-3 py-1.5 text-left text-sm hover:border-ink-soft"
+                  >
+                    {s.content}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+        {(starting !== null || (startError && startErrorInStatus)) && (
+          <p
+            role="status"
+            className={`mx-auto w-full max-w-3xl px-4 pt-3 text-sm md:px-8 ${startError ? 'text-danger' : 'text-ink-soft'}`}
+          >
+            {startError ??
+              `Starting the model on a rented GPU. After a quiet spell this takes about 35 seconds, then the answer a few more (measured: 35 s, then 4 s); ${starting} s so far.`}
+          </p>
+        )}
+        {recorded && recordedReply && fixtures && (starting !== null || startError) && (
+          <RecordedAnswer
+            question={recorded}
+            answer={recordedReply.answer}
+            citations={recordedReply.citations}
+            recordedAt={fixtures.recorded_at}
+            liveReturnsAt={limitReached ? '5:30 am India time (midnight UTC)' : undefined}
+            onOpenCitation={(c) => {
+              setCitedAnswer(recordedReply.answer)
+              setCitation(c)
+            }}
+          />
+        )}
         <ChatBar
-          streaming={Boolean(draft && !draft.done)}
-          disabledReason={blocked ?? undefined}
+          streaming={Boolean(draft && !draft.done) || starting !== null}
+          disabledReason={blocked ?? (isShowcase ? DEMO_COMPOSER : undefined)}
           onSend={handleSend}
-          onStop={conversation.stop}
+          onStop={() => {
+            startRef.current?.abort()
+            conversation.stop()
+          }}
           onAddPdfs={addPdfs}
           transcribe={async (audio, filename) => (await api.transcribe(audio, filename)).text}
         />
@@ -214,9 +321,19 @@ function EmptyChat({ modelError, blocked }: { modelError: string | null; blocked
         guessing.
         {isHosted
           ? ' This copy runs on rented servers; only your account sees your documents.'
-          : ' Everything runs on this computer.'}
+          : isShowcase
+            ? ''
+            : ' Everything runs on this computer.'}
       </p>
-      {blocked && (
+      {isShowcase && (
+        <p className="mt-3 leading-7">
+          This is a recording with three sample documents. Press{' '}
+          <strong className="font-semibold">Process documents</strong> in the documents panel (on a
+          phone, behind the menu button), then pick one of the recorded questions. The real app runs
+          on your own computer.
+        </p>
+      )}
+      {blocked && !isShowcase && (
         <p className="mt-6 rounded-lg border border-rule bg-paper px-4 py-3">
           <strong className="font-semibold">Not ready yet. </strong>
           {blocked}
