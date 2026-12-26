@@ -6,8 +6,10 @@ import { Answer, Question } from '../components/MessageItem'
 import { ModelPicker } from '../components/ModelPicker'
 import { StatePanel } from '../components/StatePanel'
 import { useConversation, type Outgoing } from '../hooks/useConversation'
+import { useDocuments } from '../hooks/useDocuments'
 import { useFollowEnd } from '../hooks/useFollowEnd'
 import { useSessions } from '../hooks/useSessions'
+import { chatBlockReason } from '../lib/documents'
 
 const MODEL_KEY = 'privaterag.model'
 
@@ -17,12 +19,13 @@ export function ChatRoute() {
   return <ChatPage key={sessionId ?? 'new'} />
 }
 
-/** Step 03: chat with the local model. Documents and citations arrive in steps 05 and 07. */
+/** Step 05: chat once documents are processed. Citations arrive in step 07. */
 function ChatPage() {
   const { sessionId } = useParams()
   const navigate = useNavigate()
   const location = useLocation()
   const { refresh: refreshSessions } = useSessions()
+  const { documents } = useDocuments()
   const conversation = useConversation(sessionId, refreshSessions)
   const [models, setModels] = useState<ModelInfo[] | null>(null)
   const [model, setModel] = useState(() => localStorage.getItem(MODEL_KEY) ?? '')
@@ -105,6 +108,7 @@ function ChatPage() {
   }
 
   const { messages, draft, loading, loadError, sendError } = conversation
+  const blocked = chatBlockReason(documents)
   const shown = draft ?? asking
   const empty = !loading && !loadError && messages.length === 0 && !shown
 
@@ -199,6 +203,7 @@ function ChatPage() {
 
         <ChatBar
           streaming={asking !== null || Boolean(draft && !draft.done)}
+          disabledReason={blocked ?? undefined}
           onSend={handleSend}
           onStop={() => {
             startRef.current?.abort()
@@ -215,8 +220,8 @@ function EmptyChat({ modelError }: { modelError: string | null }) {
     <div className="mx-auto max-w-xl px-6 py-8 md:py-16">
       <h1 className="text-xl font-semibold">Chat with your documents</h1>
       <p className="mt-3 leading-7 text-ink-soft">
-        Ask a question and the local model answers. Documents, citations and refusals arrive in the
-        next steps.
+        Add documents in the documents panel and process them, then ask a question. Citations and
+        refusals arrive in the next steps.
       </p>
       {modelError && (
         <p

@@ -2,12 +2,15 @@ import { MessageSquarePlus, Trash2 } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { NavLink, useNavigate, useParams } from 'react-router'
 import { api } from '../api'
+import { useDocuments } from '../hooks/useDocuments'
 import { useSessions } from '../hooks/useSessions'
 import { groupByDay } from '../lib/format'
+import { DocumentsPanel } from './DocumentsPanel'
 
-/** Left panel: the earlier chats (documents join it in step 05). */
+/** Left panel: your documents first, then the earlier chats, kept quiet. */
 export function Sidebar({ open }: { open: boolean }) {
   const { sessions, error, remove } = useSessions()
+  const docs = useDocuments()
   const { sessionId } = useParams()
   const navigate = useNavigate()
   const [ollamaUp, setOllamaUp] = useState<boolean | null>(null)
@@ -35,10 +38,27 @@ export function Sidebar({ open }: { open: boolean }) {
   return (
     <aside
       id="sidebar"
-      aria-label="Chats"
+      aria-label="Documents and chats"
       className={`${open ? 'flex' : 'hidden'} absolute inset-0 z-30 flex-col overflow-y-auto bg-paper md:relative md:inset-auto md:flex md:w-80 md:shrink-0 md:border-r md:border-rule`}
     >
-      <section aria-labelledby="chats-heading" className="px-4 py-4">
+      <DocumentsPanel
+        documents={docs.documents}
+        progress={docs.progress}
+        onProcess={docs.process}
+        onUpload={async (files) => {
+          await api.uploadDocuments(files)
+          docs.refresh()
+        }}
+        onRemove={async (d) => {
+          await api.deleteDocument(d.id)
+          docs.refresh()
+        }}
+      />
+      {docs.error && (
+        <p className="px-4 text-sm text-danger">Documents could not be loaded: {docs.error}</p>
+      )}
+
+      <section aria-labelledby="chats-heading" className="mt-2 border-t border-rule px-4 py-4">
         <div className="flex items-center justify-between">
           <h2 id="chats-heading" className="text-sm font-semibold text-ink-soft">
             Chats

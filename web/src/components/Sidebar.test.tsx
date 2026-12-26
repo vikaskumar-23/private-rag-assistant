@@ -3,7 +3,12 @@ import { MemoryRouter } from 'react-router'
 import { Sidebar } from './Sidebar'
 
 vi.mock('../api', () => ({
+  isHosted: true,
+  isShowcase: false,
   api: { health: async () => ({ ollama: true }) },
+}))
+vi.mock('../hooks/useDocuments', () => ({
+  useDocuments: () => ({ documents: [], progress: null, error: null }),
 }))
 vi.mock('../hooks/useSessions', () => ({
   useSessions: () => ({
