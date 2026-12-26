@@ -10,6 +10,9 @@ export function ShowcaseBanner({ repoUrl = configuredRepoUrl }: { repoUrl?: stri
         PrivateRAG runs fully offline on your machine — this is a recorded demo
         {repoUrl ? '; clone the repo to run it.' : '.'}
       </p>
+      <a href="https://privaterag-app.vercel.app" className="underline underline-offset-2">
+        Try the live copy
+      </a>
       {repoUrl && (
         <a href={repoUrl} className="underline underline-offset-2">
           Source on GitHub
