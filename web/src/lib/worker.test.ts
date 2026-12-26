@@ -25,3 +25,23 @@ test('stops with the server message once the daily GPU time is used up', async (
   await expect(failed).rejects.toBeInstanceOf(GpuLimitError)
   vi.restoreAllMocks()
 })
+
+test('a worker that failed to start is reported at once, not after minutes of polling', async () => {
+  const replies = [{ state: 'starting' }, { state: 'asleep' }]
+  vi.spyOn(globalThis, 'fetch').mockImplementation(
+    async () => new Response(JSON.stringify(replies.shift())),
+  )
+  await expect(waitForWorker(() => {}, { intervalMs: 1 })).rejects.toThrow(/did not start/)
+  vi.restoreAllMocks()
+})
+
+test('stopping ends the wait at once and asks nothing more', async () => {
+  const fetchMock = vi
+    .spyOn(globalThis, 'fetch')
+    .mockImplementation(async () => new Response('{"state":"starting"}'))
+  const stop = new AbortController()
+  const waiting = waitForWorker(() => stop.abort(), { intervalMs: 60_000, signal: stop.signal })
+  await expect(waiting).rejects.toThrow()
+  expect(fetchMock).toHaveBeenCalledTimes(1)
+  vi.restoreAllMocks()
+})

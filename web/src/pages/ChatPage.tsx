@@ -48,6 +48,7 @@ function ChatPage() {
   const [fixtures, setFixtures] = useState<ShowcaseFixtures | null>(null)
   const [recorded, setRecorded] = useState<string | null>(null)
   const pendingSent = useRef(false)
+  const startRef = useRef<AbortController | null>(null)
   const endRef = useRef<HTMLDivElement>(null)
   const { send } = conversation
 
@@ -101,6 +102,9 @@ function ChatPage() {
     endRef.current?.scrollIntoView({ block: 'end' })
   }, [conversation.messages, conversation.draft?.answer, suggestions.length])
 
+  // Leaving the page also ends the wait for the GPU.
+  useEffect(() => () => startRef.current?.abort(), [])
+
   async function addPdfs(files: File[]) {
     await api.uploadDocuments(files)
     refreshDocuments()
@@ -109,14 +113,20 @@ function ChatPage() {
   async function handleSend(message: Omit<Outgoing, 'model'>, fromSuggestion = false) {
     const outgoing: Outgoing = { ...message, ...(model ? { model } : {}) }
     if (isHosted) {
+      const { signal } = (startRef.current = new AbortController())
       setStartError(null)
       // A sample question gets its recorded answer at once while the GPU starts.
       setRecorded(fixtures && recordedAnswer(fixtures, message.content) ? message.content : null)
       try {
         setStarting(0)
-        await waitForWorker(setStarting)
+        await waitForWorker(setStarting, { signal })
         setRecorded(null)
       } catch (e) {
+        if (signal.aborted) {
+          setRecorded(null)
+          if (fromSuggestion) return
+          throw new Error('Stopped. The question was not sent.', { cause: e })
+        }
         setStartError((e as Error).message)
         setStartErrorInStatus(fromSuggestion)
         setLimitReached(e instanceof GpuLimitError)
@@ -281,7 +291,10 @@ function ChatPage() {
           streaming={Boolean(draft && !draft.done) || starting !== null}
           disabledReason={blocked ?? (isShowcase ? DEMO_COMPOSER : undefined)}
           onSend={handleSend}
-          onStop={conversation.stop}
+          onStop={() => {
+            startRef.current?.abort()
+            conversation.stop()
+          }}
           onAddPdfs={addPdfs}
           transcribe={async (audio, filename) => (await api.transcribe(audio, filename)).text}
         />
