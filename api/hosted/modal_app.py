@@ -26,14 +26,18 @@ EMBED_MODEL = "nomic-embed-text"
 RERANKER = "BAAI/bge-reranker-base"
 SAMPLES = ["postgresql-17-backup-and-restore.pdf", "irs-pub-15b.pdf", "nist-sp-800-63b-4.pdf"]
 CHAT_NUM_CTX = 8192  # config.yaml chat.num_ctx: Ollama reloads a model when it changes
+# Sign in with Google. A client id is public: the browser sends it to Google. There is no secret.
+GOOGLE_CLIENT_ID = "418138468564-vcfkeoafj9ri8611fm15j79msppgchbm.apps.googleusercontent.com"
 WORKER_IDLE_S = 60  # a start takes ~25 s, and each start books its whole idle tail
 VOLUME_CAP_BYTES = 4_500_000_000
 
 
-def _python_deps() -> list[str]:
+def _python_deps(group: str | None = None) -> list[str]:
+    """The app's own dependencies, or those of one dependency group."""
     import tomllib
 
-    deps = tomllib.loads((API_DIR / "pyproject.toml").read_text())["project"]["dependencies"]
+    project = tomllib.loads((API_DIR / "pyproject.toml").read_text(encoding="utf-8"))
+    deps = project["dependency-groups"][group] if group else project["project"]["dependencies"]
     return [d.split(";")[0].strip() for d in deps]
 
 
@@ -131,6 +135,8 @@ image = (
     # needed JIT, so this Ollama build likely ships newer-GPU kernels, e.g. L4 (not measured).
     .env({"HF_HOME": "/models/hf", "HF_HUB_DISABLE_XET": "1"})
     .run_function(_download_models)
+    # Only the web function needs it. Added here, not above, so the GPU build step is not rerun.
+    .pip_install(*(_python_deps("google") if modal.is_local() else []))
     .add_local_dir(
         API_DIR,
         "/root/api",
@@ -346,6 +352,7 @@ def web():
     settings = load_settings()
     settings.accounts.enabled = True
     settings.accounts.sample_dir = "/samples"
+    settings.accounts.google_client_id = GOOGLE_CLIENT_ID
     # Questions cost GPU time, which the daily GPU cap bounds; this cap keeps the shares fair.
     settings.accounts.server_questions_per_day = 100
     settings.cors_origins = [o for o in os.environ.get("PRAG_CORS_ORIGINS", "").split(",") if o]

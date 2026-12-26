@@ -38,7 +38,12 @@ testpaths = ["tests"]
 addopts = "-q"
 
 [dependency-groups]
+# Sign in with Google: only the hosted copy uses it (the app on your own computer has no accounts).
+google = [
+    "google-auth[requests]>=2.63.7",
+]
 dev = [
+    { include-group = "google" },
     "fpdf2>=2.9.0",
     "pytest>=9.2.0",
     "ruff>=0.17.8",
