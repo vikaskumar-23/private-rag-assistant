@@ -49,6 +49,10 @@ class Message(BaseModel):
     created_at: str
 
 
+class Scope(BaseModel):
+    document_ids: list[str]
+
+
 class Document(BaseModel):
     id: str
     filename: str

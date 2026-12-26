@@ -1,16 +1,19 @@
 """Turns one user message into a streamed, persisted answer (Server-Sent Events).
 
-Step 03: plain chat with the local model. Documents, citations and refusals come later.
+Modes: "chat" (no documents at all), "rag" (answer only from retrieved passages). Questions
+about an attached image arrive in step 08.
 """
 
 import logging
 import sqlite3
 import textwrap
 from collections.abc import Iterator
+from typing import Any
 
 from app import repo
 from app.rag.llm import OllamaError
-from app.rag.prompt import build_messages
+from app.rag.prompt import NOT_FOUND, build_messages, is_refusal, parse_citations
+from app.rag.retrieve import should_refuse
 from app.sse import sse
 from app.state import AppState
 
@@ -20,7 +23,12 @@ log = logging.getLogger(__name__)
 
 
 def stream_answer(
-    state: AppState, *, session_id: str, content: str, kind: str, model: str | None
+    state: AppState,
+    *,
+    session_id: str,
+    content: str,
+    kind: str,
+    model: str | None,
 ) -> Iterator[str]:
     settings = state.settings
     model = model or settings.ollama.chat_model
@@ -28,12 +36,13 @@ def stream_answer(
     answer: list[str] = []
     saved = False
 
-    def finish() -> str:
+    def finish(citations: list[dict[str, Any]] | None, refused: bool, mode: str) -> str:
         nonlocal saved
-        message = repo.add_message(conn, session_id, "assistant", "text", "".join(answer))
+        text = "".join(answer)
+        message = repo.add_message(conn, session_id, "assistant", "text", text, citations=citations)
         saved = True
-        payload = {"message_id": message["id"], "citations": [], "refused": False}
-        return sse("done", {**payload, "mode": "chat"})
+        payload = {"message_id": message["id"], "citations": citations or [], "refused": refused}
+        return sse("done", {**payload, "mode": mode})
 
     try:
         history = repo.list_messages(conn, session_id, limit=settings.chat.memory_messages)
@@ -43,6 +52,29 @@ def stream_answer(
             repo.rename_session(conn, session_id, textwrap.shorten(content, 60, placeholder="…"))
         yield sse("meta", {"user_message_id": user_message["id"], "model": model})
 
+        # No scope chosen means every document; a chat with no documents at all is a plain chat.
+        scope = repo.get_scope(conn, session_id) or [d["id"] for d in repo.list_documents(conn)]
+        passages, filenames = None, {}
+        if scope:
+            documents = [repo.get_document(conn, d) for d in scope]
+            busy = [d["filename"] for d in documents if d and d["status"] == "processing"]
+            new = [d["filename"] for d in documents if d and d["status"] == "added"]
+            if busy or new:
+                detail = (
+                    f"{', '.join(busy)} is still being indexed. Ask again when it shows Ready."
+                    if busy
+                    else f"{', '.join(new)} is not processed yet. Click Process documents first."
+                )
+                yield sse("error", {"detail": detail})
+                return
+            passages = state.retriever.retrieve(content, scope)
+            if should_refuse(passages, settings.retrieval.refusal_threshold):
+                answer.append(NOT_FOUND)
+                yield sse("token", {"t": NOT_FOUND})
+                yield finish([], refused=True, mode="rag")
+                return
+            filenames = repo.document_names(conn, sorted({p.document_id for p in passages}))
+
         options = {
             "temperature": settings.chat.temperature,
             "num_ctx": settings.chat.num_ctx,
@@ -51,12 +83,18 @@ def stream_answer(
         }
         if settings.ollama.num_gpu is not None:
             options["num_gpu"] = settings.ollama.num_gpu
-        messages = build_messages(content, history)
+        messages = build_messages(content, history, passages, filenames)
         for part in state.ollama.chat_stream(model, messages, options=options):
             if part.content:
                 answer.append(part.content)
                 yield sse("token", {"t": part.content})
-        yield finish()
+
+        if passages is None:
+            yield finish(None, refused=False, mode="chat")
+        else:
+            refused = is_refusal("".join(answer))
+            citations = [] if refused else parse_citations("".join(answer), passages, filenames)
+            yield finish(citations, refused=refused, mode="rag")
     except OllamaError as exc:
         yield sse("error", {"detail": str(exc)})
     except Exception as exc:

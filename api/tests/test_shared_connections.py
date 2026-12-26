@@ -5,6 +5,7 @@ import time
 
 from app.rag.embed import EmbeddingCache
 from app.rag.pdf import extract_page, extract_pages
+from app.rag.retrieve import Reranker
 from tests.pdfs import make_pdf
 
 
@@ -43,6 +44,24 @@ def test_each_thread_gets_the_vectors_it_asked_for(tmp_path):
     problems = from_threads(read_and_write)
     cache.close()
     assert problems == []
+
+
+def test_the_reranker_scores_one_request_at_a_time():
+    """Its tokenizer keeps per-call settings, so two calls must not overlap."""
+    inside: list[int] = []
+
+    class Model:
+        def predict(self, pairs):
+            inside.append(1)
+            overlapping = len(inside) > 1
+            time.sleep(0.001)
+            inside.pop()
+            assert not overlapping, "two calls at once"
+            return [0.0 for _ in pairs]
+
+    reranker = Reranker("unused")
+    reranker._model = Model()
+    assert from_threads(lambda k: reranker.score("q", ["a"]) != [0.0], seconds=0.2) == []
 
 
 def test_pdf_pages_can_be_read_at_the_same_time(tmp_path):
