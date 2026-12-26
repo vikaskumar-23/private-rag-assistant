@@ -1,0 +1,106 @@
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { api, type ChatMode, type Citation, type Message } from '../api'
+
+export interface Outgoing {
+  content: string
+  kind: 'text' | 'voice'
+  image?: File
+  model?: string
+}
+
+export interface Draft {
+  question: Outgoing
+  imageUrl: string | null
+  answer: string
+  done: boolean
+  citations: Citation[]
+  refused: boolean
+  mode: ChatMode | null
+}
+
+/** Message history for one chat plus the answer that is currently streaming in.
+ * Use it in a component keyed by session id: state is not reset when the id changes. */
+export function useConversation(sessionId: string | undefined, onSettled: () => void) {
+  const [messages, setMessages] = useState<Message[]>([])
+  const [loading, setLoading] = useState(Boolean(sessionId))
+  const [loadError, setLoadError] = useState<string | null>(null)
+  const [draft, setDraft] = useState<Draft | null>(null)
+  const [sendError, setSendError] = useState<string | null>(null)
+  const abortRef = useRef<AbortController | null>(null)
+
+  const load = useCallback(async () => {
+    if (!sessionId) return
+    try {
+      setMessages(await api.listMessages(sessionId))
+      setLoadError(null)
+    } catch (e) {
+      setLoadError((e as Error).message)
+    } finally {
+      setLoading(false)
+    }
+  }, [sessionId])
+
+  // The page is keyed by session id, so this runs once per chat.
+  useEffect(() => {
+    let cancelled = false
+    if (sessionId) {
+      api
+        .listMessages(sessionId)
+        .then(
+          (list) => !cancelled && setMessages(list),
+          (e: Error) => !cancelled && setLoadError(e.message),
+        )
+        .finally(() => !cancelled && setLoading(false))
+    }
+    return () => {
+      cancelled = true
+      abortRef.current?.abort()
+    }
+  }, [sessionId])
+
+  const send = useCallback(
+    async (target: string, outgoing: Outgoing) => {
+      const controller = new AbortController()
+      abortRef.current = controller
+      const imageUrl = outgoing.image ? URL.createObjectURL(outgoing.image) : null
+      setSendError(null)
+      setDraft({
+        question: outgoing,
+        imageUrl,
+        answer: '',
+        done: false,
+        citations: [],
+        refused: false,
+        mode: null,
+      })
+      try {
+        for await (const event of api.sendMessage(
+          { sessionId: target, ...outgoing },
+          controller.signal,
+        )) {
+          if (event.event === 'token') {
+            setDraft((d) => d && { ...d, answer: d.answer + event.data.t })
+          } else if (event.event === 'done') {
+            const { citations, refused, mode } = event.data
+            setDraft((d) => d && { ...d, done: true, citations, refused, mode })
+          } else if (event.event === 'error') {
+            setSendError(event.data.detail)
+          }
+        }
+      } catch (e) {
+        if (!controller.signal.aborted) setSendError((e as Error).message)
+      } finally {
+        abortRef.current = null
+        await load()
+        setDraft(null)
+        if (imageUrl) URL.revokeObjectURL(imageUrl)
+        onSettled()
+      }
+    },
+    [load, onSettled],
+  )
+
+  const stop = useCallback(() => abortRef.current?.abort(), [])
+
+  return { messages, loading, loadError, draft, sendError, send, stop }
+}
