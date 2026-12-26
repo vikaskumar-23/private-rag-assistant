@@ -1,33 +1,37 @@
 # PrivateRAG
 
-Ask questions about your own PDFs, images and voice notes. Every answer comes from models
-running on your machine, cites the page it came from, and says so when your documents don't
-contain the answer. Nothing is sent to the internet: the app only talks to Ollama on `localhost`.
+Ask questions about your own PDFs and images, by typing or speaking. Models on your own computer
+write the answer, cite the page it came from, and say so when your documents don't contain it. Once
+the models are downloaded, nothing is sent to the internet.
 
-The system's accuracy is measured rather than assumed: a 78-question test set over 310 pages
-of public documents (drafted by an AI agent and checked against the source pages by a second AI model, not by a person), four retrieval setups compared on it, local models benchmarked on the same
-6 GB laptop GPU, and a CI job that fails when retrieval quality drops.
+Its accuracy is measured: 78 test questions over 310 pages of public documents, four retrieval setups
+and six local model builds compared on them, and a CI job that fails when retrieval quality drops.
 
-**Live showcase:** [privaterag-showcase.vercel.app](https://privaterag-showcase.vercel.app) (a recorded demo; the app itself runs offline on your machine)
+| Try it | What it is |
+|---|---|
+| [Live copy](https://privaterag-app.vercel.app) | The real app on a **rented server: use sample or public files only**. Ask about three sample documents without an account, or sign in with Google or an email and password to add your own files. The GPU sleeps when idle; waking it takes about 35 s, then about 4 s for the answer. |
+| [Showcase](https://privaterag-showcase.vercel.app) | A recording of the app on a laptop: pick a recorded question and see its answer. |
+| [On your computer](#quick-start) | The fully private version. |
 
-**Live copy:** [privaterag-app.vercel.app](https://privaterag-app.vercel.app) (runs on a rented server, so use sample or public files; the GPU sleeps when idle, so the first answer can take about a minute)
-
-![Chat with a cited answer and the source page open](docs/images/chat.png)
+![A recorded answer in the showcase, with the cited page open beside it](docs/images/chat.png)
 
 ## What it does
 
-- **Chat with your documents.** Upload PDFs, choose which ones a chat may use, and get streamed
-  answers with `[1]`, `[2]` markers. Clicking one opens the cited page with the passage highlighted.
-- **Refuses instead of guessing.** If the retrieved passages don't support an answer, the reply
-  is "I couldn't find this in your documents." (before the model is even called when retrieval
-  is clearly weak).
-- **Images and voice.** Attach an image and a local vision model answers about it. Record a
-  question in the browser; faster-whisper transcribes it locally and you can edit the text
-  before sending.
-- **Local models only.** Pick any chat model installed in Ollama; sessions are stored in SQLite
-  and survive restarts.
-- **Results page.** The retrieval comparison, model benchmark and answer quality, read from the
-  committed reports in [`api/reports/`](api/reports).
+- **Chat with your documents.** Add PDFs or images, click **Process documents**, and ask. Answers
+  stream in with numbered citations; clicking one opens the cited page with the passage highlighted.
+- **Refuses instead of guessing.** If the passages don't support an answer, the reply is "I couldn't
+  find this in your documents." When the search result is clearly weak, the model is not even asked.
+- **Images and voice.** Images among your documents are described by a local vision model and
+  searched like text; an image attached to a question is answered from the image itself.
+  faster-whisper turns a spoken question into text you can edit before sending.
+- **Local models only.** Pick any chat model installed in Ollama. Chats are kept in SQLite and
+  survive restarts.
+- **Experiments page.** Every comparison below, read from the committed reports in
+  [`api/reports/`](api/reports).
+
+| Experiments | Sign-in on the live copy |
+|---|---|
+| ![The Experiments page: five headline numbers and the first comparisons](docs/images/experiments.png) | ![The sign-in dialog with Google's button and the note about the rented server](docs/images/sign-in.png) |
 
 ## Results
 
@@ -50,10 +54,9 @@ Fixed chunks: 400 characters with 75 overlap, the best size in the sweep. A gap 
 
 ### Answer quality: all 78 questions through the full app pipeline
 
-This run was launched with `PRAG_NUM_GPU=0`, so answers and verdicts ran on the laptop CPU and the
-times are CPU times (the run predates the report's `device` field, which was added afterwards from the
-launch command).
-A second AI model marked 30 of the 55 answers without seeing the judge's verdicts; they agreed on 27. No person has checked these marks. The judge (`qwen3.5:4b-q8_0`) is the same model family as the model it judges (`qwen3.5:4b-q4_K_M`), which is a real weakness. In the two cases where only the second AI found an unsupported extra claim (q011, q035), the judge passed it, so the judge is lenient on extra claims and 95% faithful is probably a little high. The 30 are the first 30 answered questions, not a random sample.
+A local model marks the answers. It is from the same family as the model it judges, and no person has
+checked its marks; see [Limitations](#limitations). This run used the laptop CPU, so its times are CPU
+times.
 
 <!-- results:answers -->
 | Metric | Value |
@@ -113,7 +116,7 @@ NVIDIA GeForce RTX 3060 Laptop GPU (6144 MiB); 30 prompts x 3 runs after one war
 
 ```mermaid
 flowchart LR
-  UI["React app<br/>Chat, Documents, Results"] -- "REST + SSE" --> API["FastAPI"]
+  UI["React app<br/>Chat with documents, Experiments"] -- "REST + SSE" --> API["FastAPI"]
   API --> RET["Retriever<br/>BM25 + vector, RRF, cross-encoder"]
   RET --> CH[("ChromaDB")]
   RET --> SQL[("SQLite")]
@@ -142,10 +145,13 @@ Then either run everything in containers:
 docker compose up --build        # http://localhost:5181
 ```
 
-or run it directly ([uv](https://docs.astral.sh/uv/) and Node.js 20+):
+or run the two parts in two terminals ([uv](https://docs.astral.sh/uv/) and Node.js 22):
 
 ```bash
 cd api && uv sync && uv run uvicorn app.main:create_app --factory --port 8101
+```
+
+```bash
 cd web && npm install && npm run dev          # http://localhost:5181
 ```
 
@@ -168,32 +174,34 @@ Each choice, the alternatives and the evidence are in [docs/decisions.md](docs/d
 ## Limitations
 
 - The test set is small (63 answerable questions; one question is about 1.6 points of hit@5)
-  and was drafted by an AI agent and checked against the source pages by a second AI model, not by a person. One expected answer (q061) was corrected after that check; the app had refused
-  q061, so no score changed.
-  Treat differences of a point or two as noise.
-- The chunking, search mode, reranker and refusal threshold were all chosen on the same 63 answerable questions they are reported on, so the final numbers are optimistic.
-  Cross-validating the pick among the four setups gives the same hit@5 (0.952), because the
-  reranked setup wins on every fold; chunk size and reranker were not cross-validated. For the
+  and was drafted by an AI agent and checked against the source pages by a second AI model, not by a
+  person. One expected answer (q061) was corrected after that check; the app had refused q061, so no
+  score changed. Treat a gap of one or two questions as noise.
+- The chunking, search mode, reranker and refusal threshold were all chosen on the same 63 answerable
+  questions they are reported on, so the final numbers are optimistic. Cross-validating the pick
+  among the four setups gives the same hit@5 (0.952), because the reranked setup wins on every fold;
+  chunk size and reranker were not cross-validated. For the
   threshold, the cross-validated rates in [docs/evaluation.md](docs/evaluation.md) are the honest estimate.
-- Scanned PDFs without a text layer are indexed with no text (no OCR), and the table shows it.
+- Scanned PDFs without a text layer are processed without text (no OCR), so nothing in them is found.
+  Add the pages as images instead.
 - Follow-up questions are retrieved on their own text, so "and during probation?" retrieves
   worse than a self-contained question.
-- Image questions go to the vision model without searching documents.
-- The judge (`qwen3.5:4b-q8_0`) is the same model family as the model it judges (`qwen3.5:4b-q4_K_M`), which is a real weakness. In the two cases where only the second AI found an unsupported extra claim (q011, q035), the judge passed it, so the judge is lenient on extra claims and 95% faithful is probably a little high. The 30 are the first 30 answered questions, not a random sample.
+- A question with an attached image goes to the vision model without searching documents.
+- The judge (`qwen3.5:4b-q8_0`) is from the same family as the model it judges (`qwen3.5:4b-q4_K_M`),
+  which is a real weakness. A second AI model marked the first 30 of the 55 answers without seeing the
+  judge's verdicts; they agreed on 27. Twice (q011, q035) the judge passed an unsupported extra claim
+  that the second AI caught, so 95% faithful is probably a little high. No person has checked these
+  marks.
 - The model sometimes refuses even when the right passage was retrieved (5 of the 8 false refusals);
   the strict refusal instruction makes a 4B model over-cautious.
 - Speeds and latencies describe this laptop: under sustained load its GPU reaches about 90 C and
   drops to its 210 MHz clock floor, so sustained figures are well below a cool start. Each report
   records the GPU temperature and clock.
 
-## Demo video
-
-_A two-minute walkthrough will be linked here._
-
 ## Project layout
 
 ```
-api/            FastAPI app (app/), evaluation (evals/), tests, config.yaml, reports/
+api/            FastAPI app (app/), live copy (hosted/), evaluation (evals/), tests, config.yaml, reports/
 web/            React + Vite + TypeScript + Tailwind frontend
 docs/           architecture, decisions, evaluation, development, API
 docker-compose.yml

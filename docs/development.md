@@ -5,7 +5,7 @@
 | Tool | Version | Notes |
 |---|---|---|
 | [uv](https://docs.astral.sh/uv/) | 0.14+ | Installs Python 3.12 and the locked dependencies |
-| Node.js | 20+ (22 used in CI) | For the web app |
+| Node.js | 22 (used in CI) | For the web app |
 | [Ollama](https://ollama.com) | 0.40+ | Runs the chat, vision and embedding models |
 | Docker Desktop | optional | Only for `docker compose up` |
 
@@ -59,8 +59,9 @@ Every tunable value is in [`api/config.yaml`](../api/config.yaml). Environment o
 | `PRAG_NUM_GPU` | `0` runs every model on the CPU (slower, but leaves the GPU free) |
 | `PRAG_CONFIG` | Path to an alternative `config.yaml` |
 | `VITE_API_BASE_URL` | API address baked into the web build |
-| `VITE_SHOWCASE` | `1` builds the static recorded demo (no backend) |
-| `VITE_REPO_URL` | Public repository link in the showcase; empty hides the link and the clone instruction |
+| `VITE_SHOWCASE` | `1` builds the static recorded demo (no backend); set by `npm run build:showcase` |
+| `VITE_HOSTED` | `1` builds the site of the hosted copy, with accounts; set by `npm run build:hosted` |
+| `VITE_REPO_URL` | Public repository link in the showcase; empty hides it |
 
 ## Tests and checks
 
@@ -100,12 +101,16 @@ cd api && uv run python scripts/record_showcase.py      # capture a real local s
 cd web && npm run build:showcase                         # static demo in web/dist
 ```
 
-## Layout check
+## Browser checks
 
 `web/scripts/layout-check.sh [url]` opens the showcase in a 600 px high window, asks four recorded
 questions and opens a source page, at 1440 and 390 px wide, and fails if the page itself scrolls.
 Only the chat, the source page and the panels may scroll. It needs agent-browser and a running
 showcase build (`npm run build:showcase && npx vite preview --port 5181`).
+
+`web/scripts/prod-check.sh [url] [folder]` checks the live hosted copy: the samples and one typed
+question signed out, then, with a throwaway account it deletes again, adding and processing a PDF, a
+cited answer and signing out. `PRAG_CHECK_SIGNED_OUT_ONLY=1` stops before the account.
 
 ## The hosted copy
 
@@ -120,7 +125,8 @@ the environment: `modal deploy hosted/modal_app.py`.
   chats or documents are lost. A document that was processed in the other container shows as added
   again and needs Process documents once more.
 - **worker** (one T4, or an L4 when no T4 is free): Ollama, the re-ranker and Whisper, models baked
-  into the image. It scales to zero after 1 idle minute (a start takes about 25 s, so a short tail saves GPU time). The L4 fallback did not shorten the wait:
+  into the image. It scales to zero after 1 idle minute (a start takes about
+  25 s, so a short tail saves GPU time). The L4 fallback did not shorten the wait:
   every measured cold start got a T4 within seconds. The wait (237 and 241 s) was the CUDA driver
   compiling Ollama's GPU kernels for the T4 at each start; reading the 3.2 GB of weights took 2-4 s.
   The image now compiles them once at build time on a T4 into `CUDA_CACHE_PATH` (48 MB): two true
@@ -176,5 +182,6 @@ The cap is on GPU time, not only on starts: each start books its 1-minute idle t
 every awake spell adds its length (`hosted/remote.py`, `WorkerStatus`), kept in the accounts database
 so a restart does not reset it. A cap on starts alone would not bound processing, which keeps one
 start awake for as long as files arrive. The overshoot is the last idle tail plus a call that began
-before the limit. Past the cap the page says so and the recorded sample answers still work.
+before the limit. Past the cap the page says so and when
+answers return.
 
