@@ -1,0 +1,110 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  api:
+    name: API lint and tests
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: api
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+          cache-dependency-glob: api/uv.lock
+      - run: uv sync --locked
+      - run: uv run ruff check .
+      - run: uv run ruff format --check .
+      - run: uv run pytest
+
+  web:
+    name: Web lint, tests and build
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run format:check
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+
+  retrieval-gate:
+    name: Retrieval regression gate
+    runs-on: ubuntu-latest
+    needs: api
+    env:
+      OLLAMA_VERSION: v0.40.25
+    defaults:
+      run:
+        working-directory: api
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+          cache-dependency-glob: api/uv.lock
+      - run: uv sync --locked
+      - name: Cache Ollama binary
+        id: ollama-bin
+        uses: actions/cache@v4
+        with:
+          path: ~/ollama
+          key: ollama-${{ env.OLLAMA_VERSION }}
+      - name: Install Ollama (CPU libraries only)
+        if: steps.ollama-bin.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p ~/ollama
+          curl -fsSL "https://github.com/ollama/ollama/releases/download/${OLLAMA_VERSION}/ollama-linux-amd64.tar.zst" \
+            | tar --zstd -x -C ~/ollama --exclude='lib/ollama/cuda*' --exclude='lib/ollama/rocm*' \
+                --exclude='lib/ollama/vulkan*'
+      - name: Cache embedding model
+        uses: actions/cache@v4
+        with:
+          path: ~/.ollama/models
+          key: ollama-models-nomic-embed-text
+      - name: Cache reranker
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/huggingface
+          key: hf-${{ hashFiles('api/config.yaml') }}
+      - name: Start Ollama and pull nomic-embed-text
+        run: |
+          ~/ollama/bin/ollama serve > /tmp/ollama.log 2>&1 &
+          for i in $(seq 1 30); do curl -sf http://localhost:11434/api/version && break; sleep 1; done
+          ~/ollama/bin/ollama pull nomic-embed-text
+      - run: uv run python -m evals.run_retrieval --ci --cpu
+      - run: uv run python -m evals.check_gate
+
+  docker:
+    name: Docker images build
+    runs-on: ubuntu-latest
+    if: github.event_name == 'push'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/bake-action@v6
+        with:
+          source: .
+          files: docker-compose.yml
+          set: |
+            *.cache-from=type=gha
+            *.cache-to=type=gha,mode=max
