@@ -142,16 +142,19 @@ def test_saves_in_the_same_moment_do_not_look_like_deletions(tmp_path, user, mon
 
 
 def test_accounts_from_both_containers_of_a_redeploy_are_kept(tmp_path):
+    def question(store):
+        assert store.take("questions", {"server": 100}) is None
+
     def start(live):
         store = AccountStore(live / DB)
         store.create_user("ann@example.com", "hash")
-        store.add("server")
+        question(store)
         store.close()
 
     old, new = _two_containers(tmp_path, "_accounts", start)
     a, b = AccountStore(old.live / "_accounts" / DB), AccountStore(new.live / "_accounts" / DB)
     a.create_user("old@example.com", "hash"), b.create_user("new@example.com", "hash")
-    a.add("server"), a.add("server"), b.add("server")
+    question(a), question(a), question(b)
     a.add_gpu(10, start=True), b.add_gpu(5)
     a.bump_version(a.by_email("ann@example.com")["id"])
     old.save("_accounts", chroma=False)

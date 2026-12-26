@@ -60,10 +60,10 @@ def test_counts_and_deletions_from_threads_do_not_disturb_each_other(store):
     def ask_or_delete(k):
         if k % 2:
             user = store.create_user(f"gone{k}@b.co", "hash")
-            store.add(user["id"])
+            store.take("questions", {user["id"]: 10**9})
             store.delete(user["id"])
             return "a deleted account is still there" if store.get(user["id"]) else None
-        store.add(f"user{k}")
+        store.take("questions", {f"user{k}": 10**9})
         asked[k] += 1
         return None if store.count(f"user{k}") == asked[k] else "wrong count"
 

@@ -84,6 +84,12 @@ def test_transcribe_returns_text_and_cleans_up(client: TestClient) -> None:
     assert not list((client.state.settings.data_dir / "tmp").glob("*"))
 
 
+def test_transcribe_never_uses_an_unknown_suffix_as_a_file_name(client: TestClient) -> None:
+    for name in ("a." + "x" * 300, "a.we\x00bm", "a.exe"):
+        assert _transcribe(client, b"\x1aE\xdf\xa3fake", name=name).status_code == 200
+    assert list(client.state.tmp_dir.iterdir()) == []
+
+
 def test_transcribe_rejects_non_audio_and_empty_files(client: TestClient) -> None:
     assert _transcribe(client, b"hello", "notes.txt", "text/plain").status_code == 400
     assert _transcribe(client, b"").status_code == 400

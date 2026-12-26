@@ -1,7 +1,8 @@
 """FastAPI application factory. Run with: uvicorn app.main:create_app --factory --port 8101"""
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 
 from app.config import load_settings
 from app.routers import chat, documents, results, system, transcribe
@@ -18,6 +19,12 @@ def create_app(state: AppState | None = None) -> FastAPI:
     )
     app.state.prag = state
     app.add_middleware(RequireAppHeader)
+
+    @app.exception_handler(UnicodeEncodeError)
+    def not_text(request: Request, exc: UnicodeEncodeError) -> JSONResponse:
+        # JSON may hold half of a surrogate pair ("\\ud800"), which no database or reply can hold.
+        return JSONResponse({"detail": "The text has characters that cannot be read"}, 422)
+
     # Added last, so it is the outermost layer and also answers preflight requests.
     app.add_middleware(
         CORSMiddleware,

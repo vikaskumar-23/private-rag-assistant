@@ -1,5 +1,4 @@
 import logging
-import threading
 import uuid
 from dataclasses import asdict
 from pathlib import Path
@@ -14,12 +13,10 @@ from app.rag.ingest import PdfError, extract_page
 from app.rag.pdf import ParseLimitError
 from app.schemas import Document, PageText
 from app.services.ingest import document_file, process_documents, read_pages, start_processing
-from app.uploads import IMAGE_TYPES, image_extension
+from app.uploads import IMAGE_TYPES, UPLOAD, account_room, image_extension, require_room
 
 router = APIRouter(prefix="/api/documents")
 log = logging.getLogger(__name__)
-# One upload at a time, so two of them cannot both take the last room of an account.
-_UPLOAD = threading.Lock()
 
 
 def _file_type(upload: UploadFile, max_bytes: int) -> str:
@@ -35,18 +32,6 @@ def _file_type(upload: UploadFile, max_bytes: int) -> str:
     return kind
 
 
-def _account_room(state: StateDep, conn: ConnDep, adding: int) -> int:
-    """Accounts on the hosted copy: at most N documents and M MB in all; returns the bytes left."""
-    cfg = state.settings.accounts
-    if len(repo.list_documents(conn)) + adding > cfg.max_documents:
-        raise HTTPException(413, f"An account can hold {cfg.max_documents} documents")
-    used = sum(f.stat().st_size for f in state.uploads_dir.glob("*") if f.is_file())
-    left = cfg.max_account_mb * 2**20 - used
-    if left <= 0:
-        raise HTTPException(413, f"This account has used its {cfg.max_account_mb} MB")
-    return left
-
-
 @router.get("", response_model=list[Document])
 def list_documents(conn: ConnDep) -> list[dict]:
     return repo.list_documents(conn)
@@ -58,7 +43,7 @@ def upload_documents(
     conn: ConnDep,
     files: Annotated[list[UploadFile], File()],
 ) -> list[dict]:
-    with _UPLOAD:
+    with UPLOAD:
         return _store_uploads(state, conn, files)
 
 
@@ -66,11 +51,14 @@ def _store_uploads(state: StateDep, conn: ConnDep, files: list[UploadFile]) -> l
     max_bytes = state.settings.limits.max_upload_mb * 2**20
     room = None  # the local app has no cap on the total
     if state.settings.accounts.enabled:
-        max_bytes = min(max_bytes, state.settings.accounts.max_file_mb * 2**20)
-        room = _account_room(state, conn, len(files))
+        cfg = state.settings.accounts
+        max_bytes = min(max_bytes, cfg.max_file_mb * 2**20)
+        if len(repo.list_documents(conn)) + len(files) > cfg.max_documents:
+            raise HTTPException(413, f"An account can hold {cfg.max_documents} documents")
+        room = account_room(state)
     types = [_file_type(upload, max_bytes) for upload in files]
-    if room is not None and sum(upload.size or 0 for upload in files) > room:
-        raise HTTPException(413, f"This account has {room / 2**20:.1f} MB left")
+    if room is not None:
+        require_room(sum(upload.size or 0 for upload in files), room)
     created = []
     for upload, ext in zip(files, types, strict=True):
         document_id = uuid.uuid4().hex

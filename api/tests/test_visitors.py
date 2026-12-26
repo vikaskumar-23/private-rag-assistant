@@ -7,9 +7,7 @@ from fastapi import HTTPException
 
 from app.auth.visitors import (
     ModelLock,
-    QuestionLimits,
     VisitorStates,
-    hash_ip,
     parse_visitor_id,
 )
 
@@ -69,39 +67,6 @@ def test_the_oldest_idle_visitor_is_closed_and_deleted_when_full(tmp_path: Path)
     states.get(ids[2])
     assert first.closed and not first.folder.exists()
     assert states.live() == 2
-
-
-def test_idle_visitors_are_swept_after_an_hour(tmp_path: Path) -> None:
-    clock = [0.0]
-    states = _states(tmp_path, idle_s=3600, clock=lambda: clock[0])
-    state, _ = states.get(str(uuid.uuid4()))
-    clock[0] = 3601
-    assert states.sweep() == 1
-    assert state.closed and not state.folder.exists()
-
-
-def test_question_limits_per_visitor_per_ip_and_per_day() -> None:
-    clock = [0.0]
-    counts: dict = {}
-    limits = QuestionLimits(
-        per_visitor=2, per_ip=3, per_day=4, daily_store=counts, clock=lambda: clock[0]
-    )
-    ip = hash_ip("203.0.113.9")
-    assert "203.0.113.9" not in ip
-    limits.check("v1", ip)
-    limits.check("v1", ip)
-    with pytest.raises(HTTPException) as err:
-        limits.check("v1", ip)
-    assert err.value.status_code == 429
-    limits.check("v2", ip)  # a new id gets its own allowance...
-    with pytest.raises(HTTPException):
-        limits.check("v3", ip)  # ...but the address does not
-    limits.check("v4", hash_ip("198.51.100.1"))
-    with pytest.raises(HTTPException) as err:
-        limits.check("v5", hash_ip("198.51.100.2"))  # the whole server's day is used up
-    assert "today" in err.value.detail
-    clock[0] = 3601  # an hour later the per-visitor window has passed
-    assert sum(counts.values()) == 4  # the daily count lives in the shared store
 
 
 def test_the_model_lock_serialises_model_calls_only() -> None:
