@@ -35,7 +35,7 @@ export function AppShell() {
           </a>
           {isShowcase && <ShowcaseBanner />}
           {isHosted && <HostedBanner />}
-          <header className="flex items-center gap-2 border-b border-rule bg-paper px-3 py-1.5 md:gap-4 md:px-4">
+          <header className="flex items-center gap-1 border-b border-rule bg-paper px-2 py-1.5 sm:gap-2 sm:px-3 md:gap-4 md:px-4">
             {onChat && (
               <button
                 type="button"

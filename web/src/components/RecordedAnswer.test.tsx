@@ -4,7 +4,6 @@ import { RecordedAnswer } from './RecordedAnswer'
 test('a recorded answer says it is recorded, when, and that the live one will replace it', () => {
   render(
     <RecordedAnswer
-      question="How long must passwords be?"
       answer="At least 15 characters."
       citations={[]}
       recordedAt="2026-12-24T01:33:31+00:00"
@@ -20,7 +19,6 @@ test('a recorded answer says it is recorded, when, and that the live one will re
 test('past the daily GPU limit it says when live answers return, and is marked for scripts', () => {
   render(
     <RecordedAnswer
-      question="Q"
       answer="A"
       citations={[]}
       recordedAt="2026-12-24T01:33:31+00:00"
