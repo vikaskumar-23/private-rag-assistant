@@ -7,11 +7,16 @@ import json
 import re
 import subprocess
 import sys
+import threading
+from collections.abc import Iterator
+from contextlib import contextmanager
 from pathlib import Path
 
 import pypdfium2 as pdfium
 
 _LINE_HYPHEN = re.compile(r"(\w)-\n(?=[a-z])")
+# PDFium is not thread-safe, and page views run in several request threads.
+_PDFIUM = threading.Lock()
 _UNREADABLE, _TOO_MANY_PAGES = 2, 3  # exit codes of the child process
 
 
@@ -31,39 +36,36 @@ def clean_page(raw: str) -> str:
     return "\n".join(line for line in lines if line)
 
 
-def _open(path: Path) -> pdfium.PdfDocument:
-    try:
-        return pdfium.PdfDocument(str(path))
-    except pdfium.PdfiumError as exc:
-        raise PdfError(f"Could not read PDF: {exc}") from exc
+@contextmanager
+def _open(path: Path) -> Iterator[pdfium.PdfDocument]:
+    with _PDFIUM:
+        try:
+            pdf = pdfium.PdfDocument(str(path))
+        except pdfium.PdfiumError as exc:
+            raise PdfError(f"Could not read PDF: {exc}") from exc
+        try:
+            yield pdf
+        finally:
+            pdf.close()
 
 
 def extract_pages(path: Path) -> list[str]:
     """Text of each page, in order (index 0 is page 1). Image-only pages give ''."""
-    pdf = _open(path)
-    try:
+    with _open(path) as pdf:
         return [clean_page(page.get_textpage().get_text_range()) for page in pdf]
-    finally:
-        pdf.close()
 
 
 def extract_page(path: Path, page: int) -> tuple[str, int]:
     """Text of one page (1-based) and the page count; IndexError if out of range."""
-    pdf = _open(path)
-    try:
+    with _open(path) as pdf:
         if not 1 <= page <= len(pdf):
             raise IndexError(page)
         return clean_page(pdf[page - 1].get_textpage().get_text_range()), len(pdf)
-    finally:
-        pdf.close()
 
 
 def page_count(path: Path) -> int:
-    pdf = _open(path)
-    try:
+    with _open(path) as pdf:
         return len(pdf)
-    finally:
-        pdf.close()
 
 
 def extract_pages_limited(

@@ -353,8 +353,9 @@ def web():
     settings = settings.model_copy(update={"paths": paths})
 
     def saved(user: str, chroma: bool) -> None:
-        with storage.lock(user):
-            storage.save(user, chroma=chroma)
+        if storage.save(user, chroma=chroma) and user != "_accounts":
+            # Rows from the other container of a redeploy came in: search the same documents.
+            fastapi_app.state.accounts.users.get(user)[0].reload_index()
 
     accounts_db = storage.open_live("_accounts") / "privaterag.sqlite"
     gpu_log = AccountStore(accounts_db)
@@ -388,6 +389,7 @@ def web():
         "prepare_user": storage.open_live,
         "saved": saved,
         "forget_user": storage.forget,
+        "catch_up": lambda: storage.catch_up("_accounts"),
         "store_path": accounts_db,
     }
     template.hosting = hosting  # read by create_app when accounts are on

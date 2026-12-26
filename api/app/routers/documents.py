@@ -1,4 +1,5 @@
 import logging
+import threading
 import uuid
 from dataclasses import asdict
 from pathlib import Path
@@ -10,12 +11,15 @@ from fastapi.responses import FileResponse
 from app import repo
 from app.deps import ConnDep, StateDep
 from app.rag.ingest import PdfError, extract_page
+from app.rag.pdf import ParseLimitError
 from app.schemas import Document, PageText
-from app.services.ingest import document_file, process_documents, start_processing
+from app.services.ingest import document_file, process_documents, read_pages, start_processing
 from app.uploads import IMAGE_TYPES, image_extension
 
 router = APIRouter(prefix="/api/documents")
 log = logging.getLogger(__name__)
+# One upload at a time, so two of them cannot both take the last room of an account.
+_UPLOAD = threading.Lock()
 
 
 def _file_type(upload: UploadFile, max_bytes: int) -> str:
@@ -32,7 +36,7 @@ def _file_type(upload: UploadFile, max_bytes: int) -> str:
 
 
 def _account_room(state: StateDep, conn: ConnDep, adding: int) -> int:
-    """Accounts on the hosted copy: at most N documents and M MB in all; returns bytes per file."""
+    """Accounts on the hosted copy: at most N documents and M MB in all; returns the bytes left."""
     cfg = state.settings.accounts
     if len(repo.list_documents(conn)) + adding > cfg.max_documents:
         raise HTTPException(413, f"An account can hold {cfg.max_documents} documents")
@@ -40,7 +44,7 @@ def _account_room(state: StateDep, conn: ConnDep, adding: int) -> int:
     left = cfg.max_account_mb * 2**20 - used
     if left <= 0:
         raise HTTPException(413, f"This account has used its {cfg.max_account_mb} MB")
-    return min(cfg.max_file_mb * 2**20, left)
+    return left
 
 
 @router.get("", response_model=list[Document])
@@ -54,23 +58,35 @@ def upload_documents(
     conn: ConnDep,
     files: Annotated[list[UploadFile], File()],
 ) -> list[dict]:
+    with _UPLOAD:
+        return _store_uploads(state, conn, files)
+
+
+def _store_uploads(state: StateDep, conn: ConnDep, files: list[UploadFile]) -> list[dict]:
     max_bytes = state.settings.limits.max_upload_mb * 2**20
+    room = None  # the local app has no cap on the total
     if state.settings.accounts.enabled:
-        max_bytes = min(max_bytes, _account_room(state, conn, len(files)))
+        max_bytes = min(max_bytes, state.settings.accounts.max_file_mb * 2**20)
+        room = _account_room(state, conn, len(files))
     types = [_file_type(upload, max_bytes) for upload in files]
+    if room is not None and sum(upload.size or 0 for upload in files) > room:
+        raise HTTPException(413, f"This account has {room / 2**20:.1f} MB left")
     created = []
     for upload, ext in zip(files, types, strict=True):
         document_id = uuid.uuid4().hex
         destination = state.uploads_dir / f"{document_id}.{ext}"
+        limit = max_bytes if room is None else min(max_bytes, room)
         with destination.open("wb") as out:
             copied = 0
             while chunk := upload.file.read(2**20):
                 copied += len(chunk)
-                if copied > max_bytes:  # the declared size can be missing or wrong
+                if copied > limit:  # the declared size can be missing or wrong
                     out.close()
                     destination.unlink(missing_ok=True)
                     raise HTTPException(413, f"{upload.filename} is larger than allowed")
                 out.write(chunk)
+        if room is not None:
+            room -= copied
         name = Path(upload.filename or f"upload.{ext}").name[:200]
         repo.create_document(conn, document_id, name, kind="pdf" if ext == "pdf" else "image")
         created.append(repo.get_document(conn, document_id))
@@ -122,8 +138,17 @@ def page_text(document_id: str, page: int, state: StateDep, conn: ConnDep) -> Pa
             text=text,
             kind="image",
         )
+    path = state.uploads_dir / f"{document_id}.pdf"
     try:
-        text, pages = extract_page(state.uploads_dir / f"{document_id}.pdf", page)
+        if document["status"] == "ready" or not state.settings.accounts.enabled:
+            text, pages = extract_page(path, page)
+        else:  # a stranger's file that has not passed the limits yet
+            texts = read_pages(state, path)
+            if not 1 <= page <= len(texts):
+                raise IndexError(page)
+            text, pages = texts[page - 1], len(texts)
+    except ParseLimitError as exc:
+        raise HTTPException(413, f"This PDF cannot be shown: {exc}") from exc
     except (IndexError, PdfError, FileNotFoundError) as exc:
         raise HTTPException(404, f"Page {page} not found") from exc
     return PageText(

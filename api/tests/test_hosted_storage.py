@@ -1,11 +1,17 @@
 import json
+import shutil
 import sqlite3
+import threading
+import time
 import uuid
+from contextlib import closing
 from pathlib import Path
 
 import pytest
 
-from hosted.storage import Conflict, Storage
+from app import db, repo
+from app.auth.store import AccountStore
+from hosted.storage import DB, Storage
 
 
 def _make_live(live: Path, rows: list[str], chroma_note: str = "v") -> None:
@@ -86,22 +92,201 @@ def test_a_kill_before_the_pointer_moves_keeps_the_last_complete_version(tmp_pat
     ]
 
 
-def test_a_second_writer_is_refused_instead_of_overwriting(tmp_path, user):
-    first = Storage(tmp_path / "volume", tmp_path / "live-a")
-    _make_live(first.open_live(user), ["a"])
-    first.save(user, chroma=True)
+def _reopen(tmp_path, user) -> Path:
+    """What a container that starts now would work on."""
+    return Storage(tmp_path / "volume", tmp_path / uuid.uuid4().hex).open_live(user)
 
-    old = Storage(tmp_path / "volume", tmp_path / "live-old")  # e.g. the container being replaced
+
+def _two_containers(tmp_path, user, start) -> tuple[Storage, Storage]:
+    """The old and the new container of a redeploy, both working from the same saved version."""
+    first = Storage(tmp_path / "volume", tmp_path / "live-first")
+    start(first.open_live(user))
+    first.save(user, chroma=user != "_accounts")
+    old = Storage(tmp_path / "volume", tmp_path / "live-old")
     new = Storage(tmp_path / "volume", tmp_path / "live-new")
-    _make_live(old.open_live(user), ["a", "from-old"])
-    _make_live(new.open_live(user), ["a", "from-new"])
+    old.open_live(user), new.open_live(user)
+    return old, new
+
+
+def test_a_second_writer_adds_to_the_first_instead_of_overwriting(tmp_path, user):
+    old, new = _two_containers(tmp_path, user, lambda live: _make_live(live, ["a", "gone"]))
+    _make_live(old.live / user, ["a", "from-old"])
+    _make_live(new.live / user, ["a", "gone", "from-new"])
     new.save(user, chroma=False)
-    with pytest.raises(Conflict):
+    old.save(user, chroma=False)
+    assert _rows(_reopen(tmp_path, user)) == ["a", "from-new", "from-old"]
+    # Neither writer is stuck afterwards.
+    _make_live(new.live / user, ["a", "from-new", "later"])
+    new.save(user, chroma=False)
+    new.save(user, chroma=False)
+    old.save(user, chroma=False)
+    assert _rows(_reopen(tmp_path, user)) == ["a", "from-new", "from-old", "later"]
+
+
+def test_saves_in_the_same_moment_do_not_look_like_deletions(tmp_path, user, monkeypatch):
+    old, new = _two_containers(tmp_path, user, lambda live: _make_live(live, ["a"]))
+    _make_live(old.live / user, ["a", "from-old"])
+    _make_live(new.live / user, ["a", "from-new"])
+    switch = new._switch
+
+    def old_saves_first(*args):  # after the new container has checked the pointer
+        monkeypatch.setattr(new, "_switch", switch)
         old.save(user, chroma=False)
-    assert _rows(Storage(tmp_path / "volume", tmp_path / "live-x").open_live(user)) == [
-        "a",
-        "from-new",
-    ]
+        switch(*args)
+
+    monkeypatch.setattr(new, "_switch", old_saves_first)
+    new.save(user, chroma=False)
+    assert _rows(_reopen(tmp_path, user)) == ["a", "from-new"]
+    old.save(user, chroma=False)
+    assert _rows(_reopen(tmp_path, user)) == ["a", "from-new", "from-old"]
+
+
+def test_accounts_from_both_containers_of_a_redeploy_are_kept(tmp_path):
+    def start(live):
+        store = AccountStore(live / DB)
+        store.create_user("ann@example.com", "hash")
+        store.add("server")
+        store.close()
+
+    old, new = _two_containers(tmp_path, "_accounts", start)
+    a, b = AccountStore(old.live / "_accounts" / DB), AccountStore(new.live / "_accounts" / DB)
+    a.create_user("old@example.com", "hash"), b.create_user("new@example.com", "hash")
+    a.add("server"), a.add("server"), b.add("server")
+    a.add_gpu(10, start=True), b.add_gpu(5)
+    a.bump_version(a.by_email("ann@example.com")["id"])
+    old.save("_accounts", chroma=False)
+    new.save("_accounts", chroma=False)  # the new container still has its connection open
+    assert b.by_email("old@example.com") and b.by_email("new@example.com")
+    assert b.by_email("ann@example.com")["token_version"] == 1
+    old.save("_accounts", chroma=False)
+    a.close(), b.close()
+    saved = AccountStore(_reopen(tmp_path, "_accounts") / DB)
+    assert saved.by_email("old@example.com") and saved.by_email("new@example.com")
+    assert saved.count("server") == 4
+    assert saved.gpu_today() == (15.0, 1)
+    saved.close()
+
+
+def test_an_account_made_on_the_other_container_is_found_before_the_next_save(tmp_path):
+    old, new = _two_containers(tmp_path, "_accounts", lambda live: AccountStore(live / DB).close())
+    a, b = AccountStore(old.live / "_accounts" / DB), AccountStore(new.live / "_accounts" / DB)
+    a.create_user("ann@example.com", "hash")
+    old.save("_accounts", chroma=False)
+    assert b.by_email("ann@example.com") is None
+    new.catch_up("_accounts")
+    assert b.by_email("ann@example.com")
+    a.close(), b.close()
+
+
+def _user_db(live: Path) -> sqlite3.Connection:
+    conn = db.connect(live / DB)
+    db.init_schema(conn)
+    return conn
+
+
+def _document(live: Path, document_id: str, status: str = "ready") -> None:
+    (live / "uploads").mkdir(exist_ok=True)
+    (live / "uploads" / f"{document_id}.pdf").write_bytes(document_id.encode())
+    with closing(_user_db(live)) as conn:
+        repo.create_document(conn, document_id, f"{document_id}.pdf")
+        repo.finish_document(conn, document_id, pages=1, status=status)
+        conn.execute("INSERT INTO chunks VALUES (?, ?, 1, 0, 'text')", (document_id, document_id))
+
+
+def test_chats_and_documents_of_both_containers_are_kept(tmp_path, user):
+    def start(live):
+        _make_live(live, [])
+        with closing(_user_db(live)) as conn:
+            for name in ("shared", "deleted-by-old"):
+                chat = repo.create_session(conn, name)["id"]
+                repo.add_message(conn, chat, "user", "text", f"first in {name}")
+        _document(live, "both")
+        _document(live, "deleted")
+
+    old, new = _two_containers(tmp_path, user, start)
+    with closing(_user_db(old.live / user)) as conn:
+        chats = {s["title"]: s["id"] for s in repo.list_sessions(conn)}
+        repo.add_message(conn, chats["shared"], "user", "text", "asked on old")
+        repo.delete_session(conn, chats["deleted-by-old"])
+        repo.delete_document(conn, "deleted")
+    (old.live / user / "uploads" / "deleted.pdf").unlink()
+    _document(old.live / user, "from-old")
+    with closing(_user_db(new.live / user)) as conn:
+        repo.add_message(conn, chats["shared"], "user", "text", "asked on new")
+    _document(new.live / user, "from-new")
+    old.save(user, chroma=True)
+    new.save(user, chroma=False)
+
+    live = _reopen(tmp_path, user)
+    with closing(_user_db(live)) as conn:
+        assert [s["title"] for s in repo.list_sessions(conn)] == ["shared"]
+        said = {m["content"] for m in repo.list_messages(conn, chats["shared"])}
+        assert said == {"first in shared", "asked on old", "asked on new"}
+        # The index saved last is the new container's: it has no vectors of from-old, so that
+        # document waits for "Process documents" again.
+        status = {d["id"]: d["status"] for d in repo.list_documents(conn)}
+        assert status == {"both": "ready", "from-new": "ready", "from-old": "added"}
+        assert not conn.execute("PRAGMA foreign_key_check").fetchall()
+    assert {p.stem for p in (live / "uploads").glob("*.pdf")} == set(status)
+
+
+def test_a_late_save_does_not_bring_a_deleted_account_back(tmp_path, user):
+    old, new = _two_containers(tmp_path, user, lambda live: _make_live(live, ["a"]))
+    new.forget(user)
+    old.save(user, chroma=True)
+    new.save(user, chroma=True)  # a document that was still being processed
+    assert not list((tmp_path / "volume" / "users").rglob("*.sqlite"))
+
+
+def test_a_file_saved_half_written_is_replaced_by_the_whole_file(tmp_path, user):
+    vol = Storage(tmp_path / "volume", tmp_path / "live")
+    live = vol.open_live(user)
+    _make_live(live, [])
+    (live / "uploads" / "images").mkdir(parents=True)
+    pdf, image = live / "uploads" / "doc1.pdf", live / "uploads" / "images" / "a.png"
+    pdf.write_bytes(b"%PDF")  # another request of this user is still writing it
+    image.write_bytes(b"png")
+    vol.save(user, chroma=False)
+    pdf.write_bytes(b"%PDF-1.7 all of it")
+    vol.save(user, chroma=False)
+    fresh = _reopen(tmp_path, user) / "uploads"
+    assert (fresh / "doc1.pdf").read_bytes() == b"%PDF-1.7 all of it"
+    assert (fresh / "images" / "a.png").read_bytes() == b"png"
+    image.unlink()  # its chat was deleted
+    vol.save(user, chroma=False)
+    assert not (_reopen(tmp_path, user) / "uploads" / "images" / "a.png").exists()
+
+
+def test_one_users_save_does_not_break_anothers(tmp_path, monkeypatch):
+    """Modal: Volume.reload() fails with "volume busy" while any file on the Volume is open."""
+    copying = threading.Event()
+    real_copy = shutil.copy2
+
+    def slow_copy(source, target, **kwargs):
+        if "volume" in str(target):
+            with open(target, "wb"):
+                copying.set()
+                time.sleep(0.3)
+            copying.clear()
+        return real_copy(source, target, **kwargs)
+
+    def reload():
+        if copying.is_set():
+            raise RuntimeError("volume busy")
+
+    monkeypatch.setattr(shutil, "copy2", slow_copy)
+    vol = Storage(tmp_path / "volume", tmp_path / "live", reload=reload)
+    for name in ("ann", "bob"):
+        _make_live(vol.open_live(name), ["a"])
+    (vol.live / "ann" / "uploads").mkdir()
+    (vol.live / "ann" / "uploads" / "doc1.pdf").write_bytes(b"x")
+    ann = threading.Thread(target=vol.save, args=("ann", False))
+    ann.start()
+    assert copying.wait(2)
+    vol.save("bob", False)
+    vol.open_live("cat")
+    ann.join()
+    assert _rows(_reopen(tmp_path, "bob")) == ["a"]
 
 
 def test_uploads_are_stored_once_and_removed_with_their_document(tmp_path, user):
