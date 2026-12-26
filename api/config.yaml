@@ -24,6 +24,7 @@ retrieval:
   k_bm25: 20
   rrf_k: 60
   top_k: 5
+  neighbours: 1            # chunks around each match that the model also reads; see docs/evaluation.md
   rerank: true
   reranker_model: BAAI/bge-reranker-base
   refusal_threshold: null  # a best rerank score below this -> "not found" without asking the model; off, see docs/decisions.md

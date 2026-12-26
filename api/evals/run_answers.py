@@ -186,6 +186,7 @@ def main() -> None:
                 "reranker": r.reranker_model if r.rerank else None,
                 "refusal_threshold": r.refusal_threshold,
                 "top_k": r.top_k,
+                "neighbours": r.neighbours,
             },
             "questions": len(items),
             **answer_metrics(items),
