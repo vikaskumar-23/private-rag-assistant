@@ -1,3 +1,5 @@
+from types import SimpleNamespace
+
 from fastapi.testclient import TestClient
 
 from app.rag.prompt import NOT_FOUND
@@ -151,6 +153,18 @@ def test_chat_without_a_scope_searches_every_document(client, fake_ollama, tmp_p
 
     done = events[-1][1]
     assert done["mode"] == "rag" and done["citations"][0]["filename"] == "policy.pdf"
+
+
+def test_a_low_rerank_score_does_not_stop_the_question(client, fake_ollama, tmp_path):
+    """Everyday wording often scores near 0 with the right page found: the model must decide."""
+    session_id = _scoped_session(client, tmp_path)
+    client.state.retriever.reranker = SimpleNamespace(score=lambda q, texts: [0.001] * len(texts))
+    fake_ollama.reply = "Probation is 15 days [1]."
+
+    _, events = _chat(client, session_id, "how long till i can quit when im new?")
+
+    assert len(fake_ollama.chat_calls) == 1
+    assert events[-1][1]["refused"] is False and events[-1][1]["citations"]
 
 
 def test_weak_retrieval_refuses_without_calling_the_model(client, fake_ollama, tmp_path):

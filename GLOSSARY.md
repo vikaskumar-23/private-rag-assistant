@@ -17,7 +17,7 @@ The words PrivateRAG uses, in code, interface and docs, with one meaning each.
 | Hybrid search | Retrieval that combines keyword search (BM25) and meaning search (embeddings). |
 | Rerank score | How relevant the reranker judges a passage to the question. |
 | Refusal | The fixed reply "I couldn't find this in your documents." given instead of an answer. |
-| Refusal threshold | The rerank score below which the app refuses without asking the model. |
+| Refusal threshold | A rerank score below which the app would refuse without asking the model. Off by default: it refused too many everyday questions. |
 | Grounded answer | An answer written only from the passages, with citations. |
 | Processing (indexing) | Turning an added document into chunks that can be searched, started with Process documents. A document is added, processing, ready or failed. |
 | Transcript | The text of a spoken question, editable before it is sent. |

@@ -42,4 +42,7 @@ def test_is_refusal_tolerates_formatting_differences() -> None:
     assert is_refusal(NOT_FOUND)
     assert is_refusal("  i couldn\u2019t find this in your documents ")
     assert is_refusal("I couldn't find this in your documents. The passages discuss leave.")
+    assert is_refusal("Based on the provided passages, I couldn't find this in your documents.")
     assert not is_refusal("The notice period is 30 days [1].")
+    partly = "Notice is 30 days [1]. For the canteen, I couldn't find this in your documents."
+    assert not is_refusal(partly)
