@@ -33,6 +33,14 @@ class ChunkingSettings(_Section):
     max_chars: int
 
 
+class RetrievalSettings(_Section):
+    mode: Literal["vector", "hybrid", "keyword"]
+    k_vector: int
+    k_bm25: int
+    rrf_k: int
+    top_k: int
+
+
 class ChatSettings(_Section):
     memory_messages: int
     temperature: float
@@ -54,6 +62,7 @@ class LimitSettings(_Section):
 class Settings(_Section):
     ollama: OllamaSettings
     chunking: ChunkingSettings
+    retrieval: RetrievalSettings
     chat: ChatSettings
     paths: PathSettings
     cors_origins: list[str]

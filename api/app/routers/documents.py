@@ -87,6 +87,7 @@ def delete_document(document_id: str, state: StateDep, conn: ConnDep) -> Respons
             path.unlink(missing_ok=True)
     except OSError:  # e.g. still open on Windows; the document itself is already gone
         log.warning("Could not remove the file of deleted document %s", document_id)
+    state.reload_index()
     return Response(status_code=204)
 
 

@@ -7,10 +7,11 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from app import db
+from app import db, repo
 from app.config import Settings
 from app.rag.embed import Embedder, EmbeddingCache
 from app.rag.llm import OllamaClient
+from app.rag.retrieve import Retriever
 from app.rag.vectors import VectorStore
 
 
@@ -21,6 +22,8 @@ class AppState:
     db_path: Path
     embedder: Embedder
     store: VectorStore
+    retriever: Retriever
+    index_lock: threading.Lock = field(default_factory=threading.Lock)
     process_lock: threading.Lock = field(default_factory=threading.Lock)
     progress: Any = None  # services.ingest.Progress of the last "Process documents" run
 
@@ -42,16 +45,19 @@ class AppState:
             EmbeddingCache(data_dir / "embedding_cache.sqlite"),
             options=None if gpu is None else {"num_gpu": gpu},
         )
+        store = VectorStore(data_dir / "chroma", "chunks")
         state = cls(
             settings=settings,
             ollama=client,
             db_path=db_path,
             embedder=embedder,
-            store=VectorStore(data_dir / "chroma", "chunks"),
+            store=store,
+            retriever=Retriever(store, embedder, settings.retrieval),
         )
         from app.services.ingest import Progress
 
         state.progress = Progress()
+        state.reload_index()
         return state
 
     @property
@@ -64,6 +70,10 @@ class AppState:
 
     def connect(self) -> sqlite3.Connection:
         return db.connect(self.db_path)
+
+    def reload_index(self) -> None:
+        with self.index_lock, closing(self.connect()) as conn:
+            self.retriever.reload(repo.all_chunks(conn))
 
     def close(self) -> None:
         """Release files held open, so this state's data folder can be deleted."""
