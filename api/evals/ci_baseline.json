@@ -1,0 +1,15 @@
+{
+  "hit_at_5": 0.95,
+  "mrr": 0.7292,
+  "questions": 20,
+  "documents": [
+    "nist-csf-2.0.pdf",
+    "postgresql-17-backup-and-restore.pdf"
+  ],
+  "pipeline": {
+    "chunking": "fixed",
+    "mode": "hybrid",
+    "reranker": "BAAI/bge-reranker-base"
+  },
+  "source": "reports/ci_retrieval.json from a local run at commit f8be4d3"
+}

@@ -193,6 +193,7 @@ def test_question_while_a_scoped_document_is_indexing_is_not_refused(client, fak
 
     with client.state.connect() as conn:
         repo.create_document(conn, "busy", "big.pdf", status="processing")
+    client.state.progress.running = True  # a run is going
     session_id = _new_session(client)
     client.put(f"/api/sessions/{session_id}/scope", json={"document_ids": ["busy"]})
 
@@ -216,6 +217,20 @@ def test_question_about_unprocessed_documents_says_to_process_them(client, fake_
 
     assert events[-1][0] == "error" and "Process documents" in events[-1][1]["detail"]
     assert fake_ollama.chat_calls == []
+
+
+def test_a_document_left_processing_by_a_stopped_run_says_to_process_it(client, fake_ollama):
+    from app import repo
+
+    with client.state.connect() as conn:  # "processing", but no run is going: the server stopped
+        repo.create_document(conn, "stale", "old.pdf", status="processing")
+    session_id = _new_session(client)
+
+    _, events = _chat(client, session_id, "What does old.pdf say?")
+
+    detail = events[-1][1]["detail"]
+    assert events[-1][0] == "error" and "Process documents" in detail
+    assert "still being indexed" not in detail
 
 
 def test_unexpected_failure_still_ends_the_stream_with_an_error(client, fake_ollama):
