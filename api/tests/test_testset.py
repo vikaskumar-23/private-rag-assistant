@@ -54,3 +54,22 @@ def test_ci_subset_only_uses_its_documents() -> None:
     assert len(ci) >= 15
     docs = {g["doc"] for r in ci for g in r["gold"]}
     assert docs == {"nist-csf-2.0.pdf", "postgresql-17-backup-and-restore.pdf"}
+
+
+def test_reworded_questions_keep_the_same_ids_answers_and_pages() -> None:
+    import json
+    from pathlib import Path
+
+    folder = Path(__file__).parent.parent / "evals"
+    original = {
+        q["id"]: q
+        for q in map(json.loads, (folder / "testset.jsonl").open(encoding="utf-8"))
+        if q["gold"]
+    }
+    reworded = [
+        json.loads(line) for line in (folder / "testset_reworded.jsonl").open(encoding="utf-8")
+    ]
+    assert sorted(q["id"] for q in reworded) == sorted(original)
+    for q in reworded:
+        assert q["gold"] == original[q["id"]]["gold"] and q["answer"] == original[q["id"]]["answer"]
+        assert q["question"] != original[q["id"]]["question"]
