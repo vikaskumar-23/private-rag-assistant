@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useLocation, useNavigate, useParams } from 'react-router'
-import { api, type Citation, type ModelInfo } from '../api'
+import { api, isHosted, type Citation, type ModelInfo } from '../api'
+import { currentUser } from '../api/session'
 import { ChatBar } from '../components/ChatBar'
 import { Answer, Question } from '../components/MessageItem'
 import { ModelPicker } from '../components/ModelPicker'
@@ -21,7 +22,6 @@ export function ChatRoute() {
   return <ChatPage key={sessionId ?? 'new'} />
 }
 
-/** Step 08: answers from your documents with citations; questions by voice or about an image. */
 function ChatPage() {
   const { sessionId } = useParams()
   const navigate = useNavigate()
@@ -264,6 +264,12 @@ function EmptyChat({ modelError }: { modelError: string | null }) {
         Type or speak a question. Every answer cites its page; click a citation to see the passage.
         If your documents don&apos;t say, it tells you instead of guessing.
       </p>
+      {isHosted && !currentUser() && (
+        <p className="mt-3 leading-7">
+          Try the samples: PostgreSQL 17 backups, US tax on employee benefits (IRS) and password
+          rules (NIST).
+        </p>
+      )}
       {modelError && (
         <p
           role="alert"

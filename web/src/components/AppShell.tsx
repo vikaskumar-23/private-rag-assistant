@@ -1,9 +1,11 @@
 import { Menu, X } from 'lucide-react'
 import { useState } from 'react'
 import { NavLink, Outlet, useLocation } from 'react-router'
+import { isHosted } from '../api'
 import { DocumentsProvider } from '../hooks/useDocuments'
 import { SessionsProvider } from '../hooks/useSessions'
 import { Logo } from './Logo'
+import { AccountMenu } from './AccountMenu'
 import { Sidebar } from './Sidebar'
 import { ThemeToggle } from './ThemeToggle'
 
@@ -65,6 +67,7 @@ export function AppShell() {
               </NavLink>
             </nav>
             <div className="ml-auto flex items-center gap-1">
+              {isHosted && <AccountMenu onChange={() => window.location.assign('/')} />}
               <ThemeToggle />
             </div>
           </header>
