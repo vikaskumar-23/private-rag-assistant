@@ -12,6 +12,7 @@ import { useDocuments } from '../hooks/useDocuments'
 import { useFollowEnd } from '../hooks/useFollowEnd'
 import { useSessions } from '../hooks/useSessions'
 import { chatBlockReason } from '../lib/documents'
+import { waitForWorker } from '../lib/worker'
 import { isRefusal } from '../lib/refusal'
 
 const MODEL_KEY = 'privaterag.model'
@@ -34,7 +35,9 @@ function ChatPage() {
   const [modelError, setModelError] = useState<string | null>(null)
   const [citation, setCitation] = useState<Citation | null>(null)
   const [citedAnswer, setCitedAnswer] = useState('')
-  // The question from the moment it is asked until its answer starts: a new chat is made first.
+  const [starting, setStarting] = useState<number | null>(null)
+  // The question from the moment it is asked until its answer starts (it waits for the GPU, or
+  // for the new chat to be made).
   const [asking, setAsking] = useState<{ question: Outgoing; imageUrl: string | null } | null>(
     () => {
       const pending = (location.state as { pending?: Outgoing } | null)?.pending
@@ -96,7 +99,7 @@ function ChatPage() {
     }
   }, [asking])
 
-  // Leaving the page also drops a question whose chat is still being made.
+  // Leaving the page also ends the wait for the GPU.
   useEffect(() => () => startRef.current?.abort(), [])
 
   async function addPdfs(files: File[]) {
@@ -109,6 +112,10 @@ function ChatPage() {
     const { signal } = (startRef.current = new AbortController())
     setAsking({ question, imageUrl: message.image ? URL.createObjectURL(message.image) : null })
     try {
+      if (isHosted) {
+        setStarting(0)
+        await waitForWorker(setStarting, { signal })
+      }
       if (!sessionId) {
         const session = await api.createSession()
         signal.throwIfAborted()
@@ -120,6 +127,8 @@ function ChatPage() {
       setAsking(null)
       // The composer puts the question back and shows why.
       throw signal.aborted ? new Error('Stopped. The question was not sent.', { cause: e }) : e
+    } finally {
+      setStarting(null)
     }
     setAsking(null)
     return send(sessionId, question)
@@ -196,6 +205,14 @@ function ChatPage() {
                       kind={shown.question.image ? 'image' : shown.question.kind}
                       imageUrl={shown.imageUrl}
                     />
+                  </li>
+                )}
+                {starting !== null && (
+                  <li>
+                    <p role="status" className="text-sm text-ink-soft">
+                      Starting the model on a rented GPU: about 35 s, then about 4 s for the answer.{' '}
+                      {starting} s so far.
+                    </p>
                   </li>
                 )}
                 {draft && (
