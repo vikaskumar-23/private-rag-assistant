@@ -64,7 +64,7 @@ verified the email, 503 if Google's certificates cannot be fetched, and 409 with
 `detail: {code, message}` in two cases: `link_required` (a password account has this email: send the
 token again with `link_password`) and `email_taken` (the email belongs to another Google account).
 Ten failed attempts from one address in 15 minutes, of any kind, give 429. New accounts are limited to
-3 a day for each address, whichever way they are made.
+3 a day for each address (10 on the hosted copy), whichever way they are made. The day starts at 00:00 UTC.
 
 ## Cross-site protection
 
