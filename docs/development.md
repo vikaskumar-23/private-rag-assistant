@@ -86,7 +86,7 @@ See [evaluation.md](evaluation.md). In short:
 
 ```bash
 cd api
-uv run python -m evals.reproduce          # everything (the benchmark takes a couple of hours)
+uv run python -m evals.reproduce          # the main evaluation (its benchmark takes a couple of hours)
 uv run python -m evals.run_retrieval      # retrieval setups + refusal threshold
 uv run python -m evals.run_answers        # answer quality with the local judge
 uv run python -m evals.benchmark_models   # speed / memory / quality per model
@@ -114,7 +114,11 @@ showcase build (`npm run build:showcase && npx vite preview --port 5181`).
 the environment: `modal deploy hosted/modal_app.py`.
 
 - **web** (CPU): the FastAPI app, no models. Each account's data is a local working copy saved to a
-  small Modal Volume by `hosted/storage.py` (new versions, pointer file switched last).
+  small Modal Volume by `hosted/storage.py` (new versions, pointer file switched last). During a
+  redeploy the old and the new container run side by side for a while. The one that saves second
+  adds the other one's rows to its own copy first (`hosted/merge.py`), so neither side's accounts,
+  chats or documents are lost. A document that was processed in the other container shows as added
+  again and needs Process documents once more.
 - **worker** (one T4, or an L4 when no T4 is free): Ollama, the re-ranker and Whisper, models baked
   into the image. It scales to zero after 1 idle minute (a start takes about 25 s, so a short tail saves GPU time). The L4 fallback did not shorten the wait:
   every measured cold start got a T4 within seconds. The wait (237 and 241 s) was the CUDA driver
@@ -133,8 +137,10 @@ the environment: `modal deploy hosted/modal_app.py`.
 - Secrets (`PRAG_TOKEN_SECRET`, `PRAG_ADDRESS_SECRET`) live in the Modal Secret `privaterag-hosted`,
   never in the repository.
 - Limits: 30 questions a day per account, 10 without an account per address, a server-wide daily cap,
-  20 documents and 50 MB per account.
-- Uploaded PDFs are parsed in a child process with a 120 s time limit and, on Linux, a 1 GB memory
+  20 documents and 50 MB (documents and chat images) per account.
+- Signing out ends every session of the account, on all devices. Addresses are kept only as a keyed
+  hash, for today and yesterday.
+- Uploaded PDFs are first read in a child process with a 120 s time limit and, on Linux, a 1 GB memory
   limit; the web function itself has a hard 3 GB memory limit.
 - Vercel's free plan allows 100 deployments a day; `vercel.json` builds only `main`.
 

@@ -151,7 +151,9 @@ No GPU? Set `PRAG_NUM_GPU=0` and everything runs on the CPU, just slower. Setup,
 and tests: [docs/development.md](docs/development.md). HTTP API: [docs/api.md](docs/api.md)
 or `http://localhost:8101/docs`.
 
-Reproduce every number above (the benchmark alone takes a couple of hours):
+Rerun the main evaluation: the four retrieval setups, the answers and the model benchmark, then the
+tables (the benchmark alone takes a couple of hours). The other checks are separate scripts in
+`api/evals/`, listed in [`reproduce.py`](api/evals/reproduce.py):
 
 ```bash
 cd api && uv run python -m evals.reproduce
