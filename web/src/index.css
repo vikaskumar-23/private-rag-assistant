@@ -38,6 +38,14 @@
   --color-mark-soft: #3d3820;
 }
 
+/* A phone held upright whose keyboard takes nearly half of the screen (see the viewport line in
+   index.html): the banner and the model row give their height to the conversation. */
+@custom-variant keyboard-open {
+  @media (pointer: coarse) and (max-width: 30rem) and (max-height: 30rem) {
+    @slot;
+  }
+}
+
 @layer base {
   html {
     color: var(--color-ink);

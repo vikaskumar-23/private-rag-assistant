@@ -138,7 +138,10 @@ export function ChatBar({
   const status = recorder.error ?? error
 
   return (
-    <form onSubmit={submit} className="border-t border-rule bg-paper px-4 pb-4 pt-3 md:px-8">
+    <form
+      onSubmit={submit}
+      className="border-t border-rule bg-paper px-4 pb-2 pt-2 md:px-8 md:pb-4 md:pt-3"
+    >
       <div className="mx-auto max-w-3xl">
         {(image || kind === 'voice') && (
           <div className="mb-2 flex flex-wrap gap-2 text-sm">
@@ -165,7 +168,7 @@ export function ChatBar({
           </div>
         )}
 
-        <div className="flex items-end gap-2 rounded-xl border border-rule bg-paper p-2 focus-within:border-ink">
+        <div className="flex items-end gap-1 rounded-xl border border-rule bg-paper p-1 focus-within:border-ink md:gap-2 md:p-2">
           <input
             ref={fileRef}
             id={`${hintId}-file`}
@@ -199,7 +202,7 @@ export function ChatBar({
             aria-label="Ask about your documents"
             aria-describedby={hintId}
             placeholder={image ? 'Ask about this image…' : 'Ask about your documents…'}
-            className="max-h-[200px] min-h-10 flex-1 resize-none bg-transparent px-1 py-2 leading-6 placeholder:text-ink-soft focus:outline-none disabled:cursor-not-allowed"
+            className="max-h-[200px] min-h-10 flex-1 resize-none bg-transparent px-1 py-2 leading-6 placeholder:text-sm placeholder:text-ink-soft focus:outline-none md:placeholder:text-base disabled:cursor-not-allowed"
           />
 
           {recorder.supported && (
@@ -228,8 +231,10 @@ export function ChatBar({
             </button>
           )}
 
+          {/* Keys: one reused element would turn from Stop into submit during the click on it. */}
           {streaming ? (
             <button
+              key="stop"
               type="button"
               onClick={onStop}
               className="rounded-lg bg-ink p-2 text-paper hover:bg-ink/90"
@@ -239,6 +244,7 @@ export function ChatBar({
             </button>
           ) : (
             <button
+              key="send"
               type="submit"
               disabled={!canSend}
               className="rounded-lg bg-ink p-2 text-paper hover:bg-ink/90 disabled:bg-rule disabled:text-ink-soft"

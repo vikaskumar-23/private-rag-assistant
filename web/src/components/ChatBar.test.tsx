@@ -42,6 +42,21 @@ test('while an answer streams the send button becomes stop', async () => {
   expect(props.onStop).toHaveBeenCalled()
 })
 
+// If React reused the element, the click on Stop would turn it into the submit button before the
+// browser acts on the click, and the question would be sent again.
+test('stop and send are separate buttons', () => {
+  const props = {
+    onSend: vi.fn(),
+    onStop: vi.fn(),
+    onAddPdfs: vi.fn(),
+    transcribe: vi.fn(),
+  }
+  const { rerender } = render(<ChatBar {...props} streaming />)
+  const stop = screen.getByRole('button', { name: 'Stop answer' })
+  rerender(<ChatBar {...props} streaming={false} />)
+  expect(stop).not.toBeInTheDocument()
+})
+
 test('an uploaded audio file is transcribed into the box as a voice question', async () => {
   const { props, box } = setup()
   const input = screen.getByLabelText('Attach a file')
