@@ -1,14 +1,16 @@
 import { useEffect, useRef, useState } from 'react'
 import { useLocation, useNavigate, useParams } from 'react-router'
-import { api, type ModelInfo } from '../api'
+import { api, type Citation, type ModelInfo } from '../api'
 import { ChatBar } from '../components/ChatBar'
 import { Answer, Question } from '../components/MessageItem'
 import { ModelPicker } from '../components/ModelPicker'
+import { SourceDrawer } from '../components/SourceDrawer'
 import { StatePanel } from '../components/StatePanel'
 import { useConversation, type Outgoing } from '../hooks/useConversation'
 import { useDocuments } from '../hooks/useDocuments'
 import { useSessions } from '../hooks/useSessions'
 import { chatBlockReason } from '../lib/documents'
+import { isRefusal } from '../lib/refusal'
 
 const MODEL_KEY = 'privaterag.model'
 
@@ -18,7 +20,7 @@ export function ChatRoute() {
   return <ChatPage key={sessionId ?? 'new'} />
 }
 
-/** Step 05: chat once documents are processed. Citations arrive in step 07. */
+/** Step 07: answers from your documents, with citations that open the source page. */
 function ChatPage() {
   const { sessionId } = useParams()
   const navigate = useNavigate()
@@ -29,6 +31,8 @@ function ChatPage() {
   const [models, setModels] = useState<ModelInfo[] | null>(null)
   const [model, setModel] = useState(() => localStorage.getItem(MODEL_KEY) ?? '')
   const [modelError, setModelError] = useState<string | null>(null)
+  const [citation, setCitation] = useState<Citation | null>(null)
+  const [citedAnswer, setCitedAnswer] = useState('')
   const pendingSent = useRef(false)
   const endRef = useRef<HTMLDivElement>(null)
   const { send } = conversation
@@ -120,9 +124,12 @@ function ChatPage() {
                   ) : (
                     <Answer
                       content={m.content}
-                      citations={[]}
-                      refused={false}
-                      onOpenCitation={() => {}}
+                      citations={m.citations ?? []}
+                      refused={isRefusal(m.content)}
+                      onOpenCitation={(c) => {
+                        setCitedAnswer(m.content)
+                        setCitation(c)
+                      }}
                     />
                   )}
                 </li>
@@ -136,14 +143,14 @@ function ChatPage() {
                     {draft.answer ? (
                       <Answer
                         content={draft.answer}
-                        citations={[]}
-                        refused={false}
+                        citations={draft.citations}
+                        refused={draft.refused}
                         streaming={!draft.done}
-                        onOpenCitation={() => {}}
+                        onOpenCitation={setCitation}
                       />
                     ) : (
                       <p role="status" className="text-ink-soft">
-                        Thinking…
+                        Searching your documents…
                       </p>
                     )}
                   </li>
@@ -169,6 +176,14 @@ function ChatPage() {
           onStop={conversation.stop}
         />
       </div>
+      {citation && (
+        <SourceDrawer
+          key={`${citation.chunk_id}:${citation.n}`}
+          citation={citation}
+          answer={citedAnswer}
+          onClose={() => setCitation(null)}
+        />
+      )}
     </div>
   )
 }
@@ -178,8 +193,9 @@ function EmptyChat({ modelError, blocked }: { modelError: string | null; blocked
     <div className="mx-auto max-w-xl px-6 py-16">
       <h1 className="text-xl font-semibold">Chat with your documents</h1>
       <p className="mt-3 leading-7 text-ink-soft">
-        Add documents on the left and process them, then ask a question. Citations and refusals
-        arrive in the next steps. Everything runs on this computer.
+        Ask a question by typing. Every answer cites the page it came from; click a citation to see
+        the passage. If your documents don&apos;t say, it tells you instead of guessing. Everything
+        runs on this computer.
       </p>
       {blocked && (
         <p className="mt-6 rounded-lg border border-rule bg-paper px-4 py-3">
