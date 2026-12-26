@@ -6,7 +6,7 @@
   browsing documents and reading old chats never wake the GPU. Each account's data is kept on a
   small Volume through hosted/storage.py (local working copy, pointer switched last).
 - worker: Ollama (chat, vision, embeddings), the re-ranker and Whisper, on one T4. It scales to
-  zero after two idle minutes; at most one runs. Models are baked into the image at build time.
+  zero after one idle minute; at most one runs. Models are baked into the image at build time.
 Cost guards: one container of each, short idle windows, per-account and per-address question
 limits and a server-wide daily cap (kept on the Volume, so they survive scaling to zero).
 """

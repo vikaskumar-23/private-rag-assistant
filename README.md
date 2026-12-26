@@ -52,7 +52,7 @@ Fixed chunks: 400 characters with 75 overlap, the best size in the sweep. A gap 
 
 This run was launched with `PRAG_NUM_GPU=0`, so answers and verdicts ran on the laptop CPU and the
 times are CPU times (the run predates the report's `device` field, which was added afterwards from the
-launch command). The
+launch command).
 A second AI model marked 30 of the 55 answers without seeing the judge's verdicts; they agreed on 27. No person has checked these marks. The judge (`qwen3.5:4b-q8_0`) is the same model family as the model it judges (`qwen3.5:4b-q4_K_M`), which is a real weakness. In the two cases where only the second AI found an unsupported extra claim (q011, q035), the judge passed it, so the judge is lenient on extra claims and 95% faithful is probably a little high. The 30 are the first 30 answered questions, not a random sample.
 
 <!-- results:answers -->
