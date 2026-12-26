@@ -6,7 +6,9 @@ import { Answer, Question } from '../components/MessageItem'
 import { ModelPicker } from '../components/ModelPicker'
 import { StatePanel } from '../components/StatePanel'
 import { useConversation, type Outgoing } from '../hooks/useConversation'
+import { useDocuments } from '../hooks/useDocuments'
 import { useSessions } from '../hooks/useSessions'
+import { chatBlockReason } from '../lib/documents'
 
 const MODEL_KEY = 'privaterag.model'
 
@@ -16,12 +18,13 @@ export function ChatRoute() {
   return <ChatPage key={sessionId ?? 'new'} />
 }
 
-/** Step 03: chat with the local model. Documents and citations arrive in steps 05 and 07. */
+/** Step 05: chat once documents are processed. Citations arrive in step 07. */
 function ChatPage() {
   const { sessionId } = useParams()
   const navigate = useNavigate()
   const location = useLocation()
   const { refresh: refreshSessions } = useSessions()
+  const { documents } = useDocuments()
   const conversation = useConversation(sessionId, refreshSessions)
   const [models, setModels] = useState<ModelInfo[] | null>(null)
   const [model, setModel] = useState(() => localStorage.getItem(MODEL_KEY) ?? '')
@@ -79,6 +82,7 @@ function ChatPage() {
 
   const { messages, draft, loading, loadError, sendError } = conversation
   const empty = !loading && !loadError && messages.length === 0 && !draft
+  const blocked = chatBlockReason(documents)
 
   return (
     <div className="flex min-h-0 flex-1">
@@ -100,7 +104,7 @@ function ChatPage() {
               {loadError}
             </StatePanel>
           )}
-          {empty && <EmptyChat modelError={modelError} />}
+          {empty && <EmptyChat modelError={modelError} blocked={blocked} />}
           {(messages.length > 0 || draft) && <h1 className="sr-only">Chat</h1>}
           {(messages.length > 0 || draft) && (
             <ol aria-label="Conversation" className="mx-auto max-w-3xl space-y-8 px-4 py-8 md:px-8">
@@ -160,6 +164,7 @@ function ChatPage() {
 
         <ChatBar
           streaming={Boolean(draft && !draft.done)}
+          disabledReason={blocked ?? undefined}
           onSend={handleSend}
           onStop={conversation.stop}
         />
@@ -168,14 +173,20 @@ function ChatPage() {
   )
 }
 
-function EmptyChat({ modelError }: { modelError: string | null }) {
+function EmptyChat({ modelError, blocked }: { modelError: string | null; blocked: string | null }) {
   return (
     <div className="mx-auto max-w-xl px-6 py-16">
       <h1 className="text-xl font-semibold">Chat with your documents</h1>
       <p className="mt-3 leading-7 text-ink-soft">
-        Ask a question and the local model answers. Documents, citations and refusals arrive in the
-        next steps. Everything runs on this computer.
+        Add documents on the left and process them, then ask a question. Citations and refusals
+        arrive in the next steps. Everything runs on this computer.
       </p>
+      {blocked && (
+        <p className="mt-6 rounded-lg border border-rule bg-paper px-4 py-3">
+          <strong className="font-semibold">Not ready yet. </strong>
+          {blocked}
+        </p>
+      )}
       {modelError && (
         <p
           role="alert"
