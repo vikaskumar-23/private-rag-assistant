@@ -1,5 +1,21 @@
 # Every tunable value lives here. Each step adds the sections it needs.
 
+ollama:
+  base_url: http://localhost:11434
+  chat_model: qwen3.5:4b-q4_K_M
+  vision_model: qwen3.5:4b-q4_K_M
+  embed_model: nomic-embed-text
+  timeout_s: 300
+  keep_alive: 10m
+  num_gpu: null            # 0 = CPU only (no GPU, or the GPU is busy); null = let Ollama decide
+
+chat:
+  memory_messages: 6
+  temperature: 0.2
+  seed: 42                 # fixed sampling seed, so evaluation runs are repeatable
+  num_ctx: 8192
+  max_tokens: 768
+
 paths:
   data_dir: data           # relative to the api/ folder
 
