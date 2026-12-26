@@ -53,8 +53,6 @@
     }
   ],
   "git": {
-    "deploymentEnabled": {
-      "feat/*": false
-    }
+    "deploymentEnabled": false
   }
 }
