@@ -118,7 +118,7 @@ export function GoogleButton({
     <>
       {state === 'ready' && children}
       {/* Google draws in a light frame; without scheme-light it is a white box in the dark theme. */}
-      <div ref={slot} className="flex justify-center scheme-light" />
+      <div ref={slot} className="google-button flex justify-center scheme-light" />
       {popupHint && (
         <p role="status" className="mt-2 text-sm">
           Nothing opened? Allow pop-ups for this site, then try again.

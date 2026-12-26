@@ -124,4 +124,24 @@
   .prose-answer strong {
     font-weight: 700;
   }
+
+  /* Google draws a stand-in until its own frame has loaded, with inline styles that our
+     Content-Security-Policy refuses. Without these rules its logo fills the dialog. */
+  .google-button [role='button'] {
+    border: 1px solid var(--color-rule);
+    border-radius: 0.25rem;
+    cursor: pointer;
+  }
+  .google-button [role='button'] > :last-child {
+    display: flex;
+    height: 2.375rem;
+    align-items: center;
+    justify-content: center;
+    padding-inline: 1rem;
+    font-size: 0.875rem;
+  }
+  .google-button svg,
+  .google-button #button-label {
+    display: none;
+  }
 }

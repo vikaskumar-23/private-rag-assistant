@@ -81,7 +81,7 @@ function Dialog({
       ref={ref}
       onClose={onClose}
       aria-labelledby="dialog-title"
-      className="w-[min(26rem,calc(100vw-2rem))] rounded-xl border border-rule bg-paper p-6 text-ink backdrop:bg-black/40"
+      className="m-auto w-[min(26rem,calc(100vw-2rem))] rounded-xl border border-rule bg-paper p-6 text-ink backdrop:bg-black/40"
     >
       <div className="flex items-start justify-between">
         <h2 id="dialog-title" className="text-lg font-semibold">
