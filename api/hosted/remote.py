@@ -4,6 +4,7 @@ The web function has no models; AppState.create accepts these objects, so the ap
 same as on a laptop. Nothing here wakes the worker except a real model call or start().
 """
 
+import threading
 import time
 from collections.abc import Callable, Iterator
 from datetime import date
@@ -46,6 +47,9 @@ class WorkerStatus:
         self.started_at = 0.0
         self.spell_start: float | None = None
         self.gpu = ""
+        # Many requests poll and start the worker at once; without this it starts, and is paid
+        # for, twice. Re-entrant because start() calls wake() and wake() calls state().
+        self._lock = threading.RLock()
 
     def used(self) -> None:
         self.last_used = self.clock()
@@ -60,17 +64,18 @@ class WorkerStatus:
 
     def wake(self) -> None:
         """Call before sending the worker anything; raises GpuLimitError past today's limit."""
-        if self.state() == "asleep" and self.starting is None:
-            if self.spell_start is not None and self.budget:  # close the last awake spell
-                self.budget.add_gpu(max(0.0, self.last_used - self.spell_start))
-            self.spell_start = None
-            if self.over_limit():
+        with self._lock:
+            if self.state() == "asleep" and self.starting is None:
+                if self.spell_start is not None and self.budget:  # close the last awake spell
+                    self.budget.add_gpu(max(0.0, self.last_used - self.spell_start))
+                self.spell_start = None
+                if self.over_limit():
+                    raise GpuLimitError(self._limit_message())
+                self.spell_start = self.started_at = self.clock()
+                if self.budget:
+                    self.budget.add_gpu(self.idle_s, start=True)
+            elif self.over_limit():
                 raise GpuLimitError(self._limit_message())
-            self.spell_start = self.started_at = self.clock()
-            if self.budget:
-                self.budget.add_gpu(self.idle_s, start=True)
-        elif self.over_limit():
-            raise GpuLimitError(self._limit_message())
 
     def _limit_message(self) -> str:
         minutes = round(self.limit_s() / 60)
@@ -82,24 +87,26 @@ class WorkerStatus:
 
     def start(self) -> None:
         """Ask the worker to boot, without holding a request open while it does."""
-        if self.state() == "asleep" and self.starting is None:
-            self.wake()
-            self.starting = self.worker.ping.spawn()
+        with self._lock:
+            if self.state() == "asleep" and self.starting is None:
+                self.wake()
+                self.starting = self.worker.ping.spawn()
 
     def state(self) -> str:
-        if self.starting is not None:
-            try:
-                gpu = self.starting.get(timeout=0)
-            except Exception as exc:
-                # Modal raises its own TimeoutError, which is not the built-in one.
-                if type(exc).__name__ == "TimeoutError":
-                    return "starting"
+        with self._lock:
+            if self.starting is not None:
+                try:
+                    gpu = self.starting.get(timeout=0)
+                except Exception as exc:
+                    # Modal raises its own TimeoutError, which is not the built-in one.
+                    if type(exc).__name__ == "TimeoutError":
+                        return "starting"
+                    self.starting = None
+                    return "asleep"
                 self.starting = None
-                return "asleep"
-            self.starting = None
-            self.gpu = gpu if isinstance(gpu, str) else ""
-            self.used()
-        return "ready" if self.clock() - self.last_used < self.idle_s else "asleep"
+                self.gpu = gpu if isinstance(gpu, str) else ""
+                self.used()
+            return "ready" if self.clock() - self.last_used < self.idle_s else "asleep"
 
 
 class RemoteOllama:

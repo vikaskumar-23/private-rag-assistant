@@ -83,7 +83,11 @@ class Accounts:
         except InvalidToken:
             raise HTTPException(401, "Please sign in again") from None
         user = self.store.get(claims.id)
-        if user is None or user["token_version"] != claims.version:
+        if (
+            user is None
+            or user["id"] != claims.id  # never serve an account the token was not issued for
+            or user["token_version"] != claims.version
+        ):
             raise HTTPException(401, "Please sign in again")
         return user
 

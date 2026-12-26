@@ -173,3 +173,14 @@ def test_documents_over_the_page_limit_are_refused_when_processed(accounts_clien
     c.post("/api/documents/process", headers=ann)
     (doc,) = c.get("/api/documents", headers=ann).json()
     assert doc["status"] == "failed"
+
+
+def test_a_token_never_opens_another_account(accounts_client, monkeypatch):
+    """The last guard if a lookup ever returns the wrong row."""
+    client = accounts_client
+    ann, bob = _signup(client, "ann@b.co"), _signup(client, "bob@b.co")
+    store = client.app.state.accounts.store
+    wrong = store.by_email("bob@b.co")
+    monkeypatch.setattr(store, "get", lambda user_id: wrong)
+    assert client.get("/api/auth/me", headers=ann).status_code == 401
+    assert client.get("/api/auth/me", headers=bob).status_code == 200

@@ -69,7 +69,8 @@ class Reranker:
                 from sentence_transformers import CrossEncoder
 
                 self._model = CrossEncoder(self.model_name, device=self.device)
-        return [float(s) for s in self._model.predict([(query, t) for t in texts])]
+            # Inside the lock: the tokenizer is not safe to use from two threads at once.
+            return [float(s) for s in self._model.predict([(query, t) for t in texts])]
 
 
 class Retriever:

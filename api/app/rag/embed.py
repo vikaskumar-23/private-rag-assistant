@@ -2,6 +2,7 @@
 
 import hashlib
 import sqlite3
+import threading
 from pathlib import Path
 from typing import Any
 
@@ -24,6 +25,7 @@ _MXBAI_PREFIXES = {
 class EmbeddingCache:
     def __init__(self, path: Path) -> None:
         path.parent.mkdir(parents=True, exist_ok=True)
+        self._lock = threading.Lock()  # one connection, used from several request threads
         self._conn = sqlite3.connect(path, check_same_thread=False, isolation_level=None)
         self._conn.execute("PRAGMA journal_mode = WAL")
         self._conn.execute("CREATE TABLE IF NOT EXISTS vectors (key TEXT PRIMARY KEY, v BLOB)")
@@ -33,18 +35,20 @@ class EmbeddingCache:
         for start in range(0, len(keys), 500):
             batch = keys[start : start + 500]
             marks = ",".join("?" * len(batch))
-            rows = self._conn.execute(f"SELECT key, v FROM vectors WHERE key IN ({marks})", batch)
+            sql = f"SELECT key, v FROM vectors WHERE key IN ({marks})"
+            with self._lock:
+                rows = self._conn.execute(sql, batch).fetchall()
             found.update({k: np.frombuffer(v, dtype=np.float32).tolist() for k, v in rows})
         return found
 
     def close(self) -> None:
-        self._conn.close()
+        with self._lock:
+            self._conn.close()
 
     def put_many(self, items: dict[str, list[float]]) -> None:
-        self._conn.executemany(
-            "INSERT OR REPLACE INTO vectors VALUES (?, ?)",
-            [(k, np.asarray(v, dtype=np.float32).tobytes()) for k, v in items.items()],
-        )
+        rows = [(k, np.asarray(v, dtype=np.float32).tobytes()) for k, v in items.items()]
+        with self._lock:
+            self._conn.executemany("INSERT OR REPLACE INTO vectors VALUES (?, ?)", rows)
 
 
 class Embedder:
