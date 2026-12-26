@@ -355,6 +355,8 @@ def web():
     settings.accounts.google_client_id = GOOGLE_CLIENT_ID
     # Questions cost GPU time, which the daily GPU cap bounds; this cap keeps the shares fair.
     settings.accounts.server_questions_per_day = 100
+    # A college or a phone network shares one address, so several people can sign up from it.
+    settings.accounts.signups_per_address_per_day = 10
     settings.cors_origins = [o for o in os.environ.get("PRAG_CORS_ORIGINS", "").split(",") if o]
     paths = settings.paths.model_copy(update={"data_dir": "/tmp/app"})
     settings = settings.model_copy(update={"paths": paths})
