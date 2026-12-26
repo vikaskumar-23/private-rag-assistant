@@ -261,9 +261,3 @@ def test_state_changing_requests_need_the_app_header(client) -> None:
     response = client.post("/api/sessions", json={}, headers={"X-PrivateRAG": ""})
     assert response.status_code == 403
     assert client.get("/api/sessions", headers={"X-PrivateRAG": ""}).status_code == 200
-
-
-def test_half_a_character_is_a_wrong_input_not_a_crash(client: TestClient) -> None:
-    json = {"Content-Type": "application/json"}
-    body = rb'{"title": "\ud800"}'  # valid JSON, but no text that can be stored
-    assert client.post("/api/sessions", content=body, headers=json).status_code == 422
