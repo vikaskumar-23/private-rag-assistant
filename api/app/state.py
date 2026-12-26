@@ -13,6 +13,7 @@ from app.rag.embed import Embedder, EmbeddingCache
 from app.rag.llm import OllamaClient
 from app.rag.retrieve import Reranker, Retriever
 from app.rag.vectors import VectorStore
+from app.speech import Transcriber
 
 
 @dataclass
@@ -23,14 +24,21 @@ class AppState:
     embedder: Embedder
     store: VectorStore
     retriever: Retriever
+    transcriber: Any
     index_lock: threading.Lock = field(default_factory=threading.Lock)
     process_lock: threading.Lock = field(default_factory=threading.Lock)
     progress: Any = None  # services.ingest.Progress of the last "Process documents" run
 
     @classmethod
-    def create(cls, settings: Settings, ollama: Any = None, reranker: Any = None) -> "AppState":
+    def create(
+        cls,
+        settings: Settings,
+        ollama: Any = None,
+        reranker: Any = None,
+        transcriber: Any = None,
+    ) -> "AppState":
         data_dir = settings.data_dir
-        for folder in ("uploads/images", "tmp"):
+        for folder in ("uploads/images", "tmp", "models"):
             (data_dir / folder).mkdir(parents=True, exist_ok=True)
         db_path = data_dir / "privaterag.sqlite"
         with closing(db.connect(db_path)) as conn:
@@ -55,6 +63,7 @@ class AppState:
             embedder=embedder,
             store=store,
             retriever=Retriever(store, embedder, settings.retrieval, reranker),
+            transcriber=transcriber or Transcriber(settings.whisper, data_dir / "models"),
         )
         from app.services.ingest import Progress
 
@@ -69,6 +78,10 @@ class AppState:
     @property
     def images_dir(self) -> Path:
         return self.uploads_dir / "images"
+
+    @property
+    def tmp_dir(self) -> Path:
+        return self.settings.data_dir / "tmp"
 
     def connect(self) -> sqlite3.Connection:
         return db.connect(self.db_path)
