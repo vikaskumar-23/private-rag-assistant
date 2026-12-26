@@ -1,6 +1,23 @@
 import { LogIn, LogOut, X } from 'lucide-react'
-import { useEffect, useRef, useState, useSyncExternalStore, type FormEvent } from 'react'
-import { currentUser, deleteAccount, signIn, signOut, subscribe } from '../api/session'
+import {
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type FormEvent,
+  type ReactNode,
+} from 'react'
+import {
+  currentUser,
+  deleteAccount,
+  hasPassword,
+  LinkRequired,
+  signIn,
+  signInWithGoogle,
+  signOut,
+  subscribe,
+} from '../api/session'
+import { GoogleButton } from './GoogleButton'
 
 /** Sign in, create an account, sign out or delete it: the hosted copy only. */
 export function AccountMenu({ onChange }: { onChange: () => void }) {
@@ -41,13 +58,16 @@ export function AccountMenu({ onChange }: { onChange: () => void }) {
   )
 }
 
-function SignInDialog({ onClose, onDone }: { onClose: () => void; onDone: () => void }) {
+function Dialog({
+  title,
+  onClose,
+  children,
+}: {
+  title: string
+  onClose: () => void
+  children: ReactNode
+}) {
   const ref = useRef<HTMLDialogElement>(null)
-  const [mode, setMode] = useState<'login' | 'signup'>('login')
-  const [email, setEmail] = useState('')
-  const [password, setPassword] = useState('')
-  const [error, setError] = useState<string | null>(null)
-  const [busy, setBusy] = useState(false)
 
   useEffect(() => {
     const dialog = ref.current
@@ -56,60 +76,109 @@ function SignInDialog({ onClose, onDone }: { onClose: () => void; onDone: () => 
     else dialog.open = true // test environments without <dialog> support
   }, [])
 
-  async function submit(e: FormEvent) {
-    e.preventDefault()
-    setBusy(true)
-    setError(null)
-    try {
-      await signIn(mode, email, password)
-      onClose()
-      onDone()
-    } catch (err) {
-      setError((err as Error).message)
-    } finally {
-      setBusy(false)
-    }
-  }
-
   return (
     <dialog
       ref={ref}
       onClose={onClose}
-      aria-labelledby="signin-title"
+      aria-labelledby="dialog-title"
       className="w-[min(26rem,calc(100vw-2rem))] rounded-xl border border-rule bg-paper p-6 text-ink backdrop:bg-black/40"
     >
       <div className="flex items-start justify-between">
-        <h2 id="signin-title" className="text-lg font-semibold">
-          {mode === 'login' ? 'Sign in' : 'Create an account'}
+        <h2 id="dialog-title" className="text-lg font-semibold">
+          {title}
         </h2>
         <button type="button" onClick={onClose} className="rounded p-1.5 hover:bg-mist">
           <X aria-hidden className="size-4.5" />
           <span className="sr-only">Close</span>
         </button>
       </div>
+      {children}
+    </dialog>
+  )
+}
+
+const TEXT = {
+  login: {
+    title: 'Sign in',
+    submit: 'Sign in to your account',
+    other: 'New here? Create an account',
+  },
+  signup: {
+    title: 'Create an account',
+    submit: 'Create the account',
+    other: 'Already have an account? Sign in',
+  },
+  link: { title: 'Link your Google account', submit: 'Link and sign in', other: '' },
+}
+
+function SignInDialog({ onClose, onDone }: { onClose: () => void; onDone: () => void }) {
+  const [mode, setMode] = useState<keyof typeof TEXT>('login')
+  const [email, setEmail] = useState('')
+  const [password, setPassword] = useState('')
+  const [google, setGoogle] = useState('') // Google's answer, while linking
+  const [error, setError] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+  const passwordField = useRef<HTMLInputElement>(null)
+  const text = TEXT[mode]
+
+  // Google's button had the focus and is gone now.
+  useEffect(() => {
+    if (mode === 'link') passwordField.current?.focus()
+  }, [mode])
+
+  async function attempt(signingIn: Promise<void>) {
+    setBusy(true)
+    setError(null)
+    try {
+      await signingIn
+      onClose()
+      onDone()
+    } catch (err) {
+      if (err instanceof LinkRequired) {
+        setPassword('')
+        setMode('link')
+      } else setError((err as Error).message)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  function submit(e: FormEvent) {
+    e.preventDefault()
+    void attempt(
+      mode === 'link' ? signInWithGoogle(google, password) : signIn(mode, email, password),
+    )
+  }
+
+  return (
+    <Dialog title={text.title} onClose={onClose}>
       <p className="mt-2 text-sm text-ink-soft">
-        An account keeps your files apart from other people&apos;s, but they are stored on a rented
-        server. There is no email check and a lost password cannot be recovered.
+        {mode === 'link'
+          ? 'An account with this email already exists. Type its password once; from then on you can sign in with Google.'
+          : "An account keeps your files apart from other people's, but they are stored on a rented server. There is no email check and a lost password cannot be recovered."}
       </p>
       <form onSubmit={submit} className="mt-4 grid gap-3">
-        <label className="grid gap-1 text-sm">
-          Email
-          <input
-            type="email"
-            required
-            autoComplete="email"
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            className="rounded-md border border-rule bg-paper px-3 py-2"
-          />
-        </label>
+        {mode !== 'link' && (
+          <label className="grid gap-1 text-sm">
+            Email
+            <input
+              type="email"
+              required
+              autoComplete="email"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              className="rounded-md border border-rule bg-paper px-3 py-2"
+            />
+          </label>
+        )}
         <label className="grid gap-1 text-sm">
           Password
           <input
+            ref={passwordField}
             type="password"
             required
             minLength={8}
-            autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
+            autoComplete={mode === 'signup' ? 'new-password' : 'current-password'}
             value={password}
             onChange={(e) => setPassword(e.target.value)}
             className="rounded-md border border-rule bg-paper px-3 py-2"
@@ -120,22 +189,41 @@ function SignInDialog({ onClose, onDone }: { onClose: () => void; onDone: () => 
             {error}
           </p>
         )}
+        {busy && (
+          <p role="status" className="text-sm text-ink-soft">
+            Signing you in
+          </p>
+        )}
         <button
           type="submit"
           disabled={busy}
           className="rounded-lg bg-ink px-3 py-2.5 font-semibold text-paper disabled:opacity-60"
         >
-          {mode === 'login' ? 'Sign in to your account' : 'Create the account'}
+          {text.submit}
         </button>
       </form>
-      <button
-        type="button"
-        onClick={() => setMode(mode === 'login' ? 'signup' : 'login')}
-        className="mt-3 text-sm underline underline-offset-2"
-      >
-        {mode === 'login' ? 'New here? Create an account' : 'Already have an account? Sign in'}
-      </button>
-    </dialog>
+      {mode !== 'link' && (
+        <>
+          <button
+            type="button"
+            onClick={() => setMode(mode === 'login' ? 'signup' : 'login')}
+            className="mt-3 text-sm underline underline-offset-2"
+          >
+            {text.other}
+          </button>
+          <GoogleButton
+            onCredential={(credential) => {
+              setGoogle(credential)
+              void attempt(signInWithGoogle(credential))
+            }}
+          >
+            <p className="mt-4 border-t border-rule pb-3 pt-4 text-sm text-ink-soft">
+              Or use Google, only to sign you in. We store your Google account id and email.
+            </p>
+          </GoogleButton>
+        </>
+      )}
+    </Dialog>
   )
 }
 
@@ -151,25 +239,75 @@ export function AccountDetails({ onDone }: { onDone: () => void }) {
 }
 
 function DeleteAccount({ onDone }: { onDone: () => void }) {
+  const [open, setOpen] = useState(false)
+
   async function remove() {
+    if (!hasPassword()) return setOpen(true)
     const password = window.prompt(
       'Delete your account with every document and chat in it? Type your password to confirm.',
     )
     if (!password) return
     try {
-      await deleteAccount(password)
+      await deleteAccount({ password })
       onDone()
     } catch (err) {
       window.alert((err as Error).message)
     }
   }
   return (
-    <button
-      type="button"
-      onClick={() => void remove()}
-      className="whitespace-nowrap rounded-md px-2 py-2 text-sm text-ink-soft hover:bg-mist hover:text-danger"
-    >
-      Delete account
-    </button>
+    <>
+      <button
+        type="button"
+        onClick={() => void remove()}
+        className="whitespace-nowrap rounded-md px-2 py-2 text-sm text-ink-soft hover:bg-mist hover:text-danger"
+      >
+        Delete account
+      </button>
+      {open && <DeleteWithGoogle onClose={() => setOpen(false)} onDone={onDone} />}
+    </>
+  )
+}
+
+/** An account without a password is deleted with a new answer from the same Google account. */
+function DeleteWithGoogle({ onClose, onDone }: { onClose: () => void; onDone: () => void }) {
+  const [error, setError] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+
+  async function remove(credential: string) {
+    setBusy(true)
+    setError(null)
+    try {
+      await deleteAccount({ credential })
+      onDone()
+    } catch (err) {
+      setError((err as Error).message)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <Dialog title="Delete your account" onClose={onClose}>
+      <p className="mb-4 mt-2 text-sm text-ink-soft">
+        Choose the Google account you sign in with. This deletes your account at once, with every
+        document and chat in it.
+      </p>
+      <GoogleButton
+        onCredential={(credential) => void remove(credential)}
+        fallback={
+          <p className="text-sm">Google sign-in did not load. Check your connection and reopen.</p>
+        }
+      />
+      {busy && (
+        <p role="status" className="mt-3 text-sm text-ink-soft">
+          Deleting your account
+        </p>
+      )}
+      {error && (
+        <p role="alert" className="mt-3 text-sm text-danger">
+          {error}
+        </p>
+      )}
+    </Dialog>
   )
 }

@@ -4,6 +4,7 @@
 const VISITOR_KEY = 'privaterag-visitor'
 let token: string | null = null
 let email: string | null = null
+let password = false
 const listeners = new Set<() => void>()
 
 export function visitorId(): string {
@@ -23,14 +24,20 @@ export function currentUser(): string | null {
   return email
 }
 
+/** False for an account that only signs in with Google. */
+export function hasPassword(): boolean {
+  return password
+}
+
 export function subscribe(listener: () => void): () => void {
   listeners.add(listener)
   return () => listeners.delete(listener)
 }
 
-function set(next: { access_token: string; email: string } | null) {
+function set(next: { access_token: string; email: string; has_password: boolean } | null) {
   token = next?.access_token ?? null
   email = next?.email ?? null
+  password = next?.has_password ?? false
   listeners.forEach((l) => l())
 }
 
@@ -47,19 +54,38 @@ async function post(path: string, body?: unknown, auth = false): Promise<Respons
   })
 }
 
-async function detail(response: Response): Promise<string> {
-  try {
-    const body = (await response.json()) as { detail?: unknown }
-    if (typeof body.detail === 'string') return body.detail
-  } catch {
-    // fall through
-  }
-  return 'Something went wrong. Try again.'
+async function refused(response: Response): Promise<never> {
+  const body = (await response.json().catch(() => null)) as { detail?: unknown } | null
+  const detail = body?.detail
+  if (typeof detail === 'string') throw new Error(detail)
+  const { code, message } = (detail ?? {}) as { code?: string; message?: string }
+  if (code === 'link_required') throw new LinkRequired(message)
+  throw new Error(message ?? 'Something went wrong. Try again.')
 }
 
 export async function signIn(kind: 'login' | 'signup', address: string, password: string) {
   const response = await post(`/api/auth/${kind}`, { email: address, password })
-  if (!response.ok) throw new Error(await detail(response))
+  if (!response.ok) await refused(response)
+  set(await response.json())
+}
+
+/** A password account already uses this email; its password is needed once to add Google to it. */
+export class LinkRequired extends Error {}
+
+/** The id Google's button needs; empty if Google sign-in is off or the server cannot be reached. */
+export async function googleClientId(): Promise<string> {
+  try {
+    const response = await fetch('/api/auth/config')
+    if (!response.ok) return ''
+    return ((await response.json()) as { google_client_id: string }).google_client_id
+  } catch {
+    return ''
+  }
+}
+
+export async function signInWithGoogle(credential: string, linkPassword?: string) {
+  const response = await post('/api/auth/google', { credential, link_password: linkPassword })
+  if (!response.ok) await refused(response)
   set(await response.json())
 }
 
@@ -79,16 +105,17 @@ export async function signOut() {
   set(null)
 }
 
-export async function deleteAccount(password: string) {
+/** `credential` is a new Google token, for an account without a password. */
+export async function deleteAccount(confirm: { password: string } | { credential: string }) {
   const send = () =>
     fetch('/api/auth/account', {
       method: 'DELETE',
       headers: { 'Content-Type': 'application/json', 'X-PrivateRAG': '1', ...authHeaders() },
-      body: JSON.stringify({ password }),
+      body: JSON.stringify(confirm),
       credentials: 'same-origin',
     })
   let response = await send()
   if (response.status === 401 && (await refresh())) response = await send()
-  if (!response.ok) throw new Error(await detail(response))
+  if (!response.ok) await refused(response)
   set(null)
 }
