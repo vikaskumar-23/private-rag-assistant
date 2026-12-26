@@ -39,6 +39,9 @@ class RetrievalSettings(_Section):
     k_bm25: int
     rrf_k: int
     top_k: int
+    rerank: bool
+    reranker_model: str
+    refusal_threshold: float | None
 
 
 class ChatSettings(_Section):

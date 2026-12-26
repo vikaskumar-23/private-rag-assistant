@@ -97,15 +97,25 @@ def test_page_text_for_source_drawer(client: TestClient, tmp_path: Path) -> None
     assert client.get("/api/documents/missing/pages/1").status_code == 404
 
 
-def test_delete_removes_chunks_vectors_and_file(client: TestClient, tmp_path: Path):
+def test_delete_removes_chunks_vectors_file_and_scope(client: TestClient, tmp_path: Path):
     doc = _ready_doc(client, tmp_path)
+    session_id = client.post("/api/sessions", json={}).json()["id"]
+    client.put(f"/api/sessions/{session_id}/scope", json={"document_ids": [doc["id"]]})
+
     assert client.delete(f"/api/documents/{doc['id']}").status_code == 204
 
     state = client.state
     assert state.store.count() == 0
     assert not list((state.settings.data_dir / "uploads").glob("*.pdf"))
+    assert client.get(f"/api/sessions/{session_id}/scope").json() == {"document_ids": []}
     assert state.retriever.retrieve("notice period", document_ids=None) == []
     assert client.delete(f"/api/documents/{doc['id']}").status_code == 404
+
+
+def test_scope_rejects_unknown_documents(client: TestClient) -> None:
+    session_id = client.post("/api/sessions", json={}).json()["id"]
+    response = client.put(f"/api/sessions/{session_id}/scope", json={"document_ids": ["nope"]})
+    assert response.status_code == 422
 
 
 PNG = b"\x89PNG\r\n\x1a\n" + b"\x00" * 64

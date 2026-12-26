@@ -11,7 +11,7 @@ from app import db, repo
 from app.config import Settings
 from app.rag.embed import Embedder, EmbeddingCache
 from app.rag.llm import OllamaClient
-from app.rag.retrieve import Retriever
+from app.rag.retrieve import Reranker, Retriever
 from app.rag.vectors import VectorStore
 
 
@@ -28,7 +28,7 @@ class AppState:
     progress: Any = None  # services.ingest.Progress of the last "Process documents" run
 
     @classmethod
-    def create(cls, settings: Settings, ollama: Any = None) -> "AppState":
+    def create(cls, settings: Settings, ollama: Any = None, reranker: Any = None) -> "AppState":
         data_dir = settings.data_dir
         for folder in ("uploads/images", "tmp"):
             (data_dir / folder).mkdir(parents=True, exist_ok=True)
@@ -46,13 +46,15 @@ class AppState:
             options=None if gpu is None else {"num_gpu": gpu},
         )
         store = VectorStore(data_dir / "chroma", "chunks")
+        if reranker is None and settings.retrieval.rerank:
+            reranker = Reranker(settings.retrieval.reranker_model)
         state = cls(
             settings=settings,
             ollama=client,
             db_path=db_path,
             embedder=embedder,
             store=store,
-            retriever=Retriever(store, embedder, settings.retrieval),
+            retriever=Retriever(store, embedder, settings.retrieval, reranker),
         )
         from app.services.ingest import Progress
 

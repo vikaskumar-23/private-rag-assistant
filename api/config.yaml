@@ -23,6 +23,9 @@ retrieval:
   k_bm25: 20
   rrf_k: 60
   top_k: 5
+  rerank: true
+  reranker_model: BAAI/bge-reranker-base
+  refusal_threshold: 0.5925  # best bge rerank score below this -> "not found" (reports/threshold.json)
 
 chat:
   memory_messages: 6
