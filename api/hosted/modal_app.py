@@ -306,6 +306,8 @@ def web():
     from app.rag.llm import ModelInfo
     from app.state import AppState
     from hosted.remote import (
+        GPU_BOOT_S,
+        GPU_TAIL_S,
         RemoteOllama,
         RemoteReranker,
         RemoteTranscriber,
@@ -353,6 +355,8 @@ def web():
     status = WorkerStatus(
         worker,
         idle_s=WORKER_IDLE_S,
+        boot_s=GPU_BOOT_S,
+        tail_s=GPU_TAIL_S,
         budget=GpuBudget(),
         # Daily GPU cap by UTC date; docs/development.md "What the hosted copy can cost".
         limit_s=lambda: gpu_seconds_per_day(datetime.now(UTC).date()),

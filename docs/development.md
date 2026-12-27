@@ -199,22 +199,23 @@ That is the month from 1 January. Through 31 December the cap is 60 minutes a da
 December had $1.43 billed when this was set, and its last 7 days cost at most $6.80 of GPU
 (65 min/day at $0.90/h) plus $2.34 of web function, about $10.57 for the month.
 
-The cap is on GPU time, not only on starts: each start books its 1-minute idle tail at once and
-the working time is added as model calls end (`hosted/remote.py`, `WorkerStatus`), kept in the
-accounts database so a restart does not reset it. A cap on starts alone would not bound processing, which keeps one
+The cap is on GPU time, not only on starts: each start books 141 seconds at once (boot, the idle
+minute, and what Modal bills on top) and the working time after the boot is added as model calls end
+(`hosted/remote.py`, `WorkerStatus`), kept in the accounts database so a restart does not reset it. A cap on starts alone would not bound processing, which keeps one
 start awake for as long as files arrive. The overshoot is the last idle tail plus a call that began
 before the limit. Past the cap the page says so and when
 answers return.
 
-**The count is too low** (measured on 27 Dec 2026, Modal's bill at $0.54/h against the `gpu_time`
-table):
+**Where the 141 seconds come from.** Until 27 Dec 2026 a start booked only its idle minute. Modal's
+bill of that day (at $0.54/h) showed more than the `gpu_time` table:
 
 | Same time | Starts | App | Modal | Missing per start |
 |---|---|---|---|---|
 | 12:00 to 13:00 UTC, questions asked after most starts | 8 | 1,006 s | 1,267 s | 33 s |
 | Earlier that day, GPU started, no finished call booked | 2 | 120 s | 282 s | 81 s |
 
-A start without a question books only its idle tail: the boot is added at the next start, and is lost
-if the web function went to sleep before that. The rest of the gap is not explained. So the table
-above is not a true worst case: 25 such starts a day would be about an hour of GPU, more than the
-$25 a month allows. Modal's own monthly limit is then the only guard.
+The boot of a start without a question was lost if the web function went to sleep before the next
+start: 25 such starts a day would have been about an hour of GPU, more than the $25 a month allows.
+Now a start books 60 s idle + 33 s that Modal bills for every start (not explained) + 48 s boot. In
+return, the first 48 s after a start are not counted again as working time. The two figures come from
+only ten starts, so compare the count with the bill again after a busy month.
