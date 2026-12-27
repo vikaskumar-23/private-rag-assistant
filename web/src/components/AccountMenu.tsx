@@ -23,6 +23,14 @@ import { GoogleButton } from './GoogleButton'
 export function AccountMenu({ onChange }: { onChange: () => void }) {
   const user = useSyncExternalStore(subscribe, currentUser)
   const [open, setOpen] = useState(false)
+  const signedIn = useRef(user !== null)
+
+  // A session can also end elsewhere (signed out everywhere, account deleted): the documents and
+  // chats on the page belong to it. Never for a visitor who was not signed in.
+  useEffect(() => {
+    if (signedIn.current && user === null) onChange()
+    signedIn.current = user !== null
+  }, [user, onChange])
 
   if (user)
     return (
