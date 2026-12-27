@@ -8,7 +8,7 @@
 
 Only screens marked "I checked this screen" go into the download, which says "I checked N of M".
 
-    uv run python -m evals.review_pages C:/Users/VK/dev/_review
+    uv run python -m evals.review_pages <output folder>
 """
 
 import html
