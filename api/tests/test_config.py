@@ -1,3 +1,4 @@
+import json
 import re
 from pathlib import Path
 
@@ -38,3 +39,12 @@ def test_num_gpu_environment_override(monkeypatch: pytest.MonkeyPatch) -> None:
     assert load_settings().ollama.num_gpu == 0
     monkeypatch.delenv("PRAG_NUM_GPU")
     assert load_settings().ollama.num_gpu is None
+
+
+def test_the_app_uses_what_the_public_questions_chose(client) -> None:
+    report = json.loads((API_DIR / "reports" / "hr_choose.json").read_text(encoding="utf-8"))
+    chosen = next(a["setup"] for a in report["answers"] if a["id"] == report["winner"])
+    settings, retriever = load_settings(), client.state.retriever
+    assert settings.retrieval.neighbours == chosen["neighbours"] > 0
+    assert (settings.chunking.size, settings.chunking.overlap) == (400, 75)
+    assert (retriever.cfg, retriever.overlap) == (settings.retrieval, settings.chunking.overlap)

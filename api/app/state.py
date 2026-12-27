@@ -65,7 +65,9 @@ class AppState:
             db_path=db_path,
             embedder=embedder,
             store=store,
-            retriever=Retriever(store, embedder, settings.retrieval, reranker),
+            retriever=Retriever(
+                store, embedder, settings.retrieval, reranker, settings.chunking.overlap
+            ),
             transcriber=transcriber or Transcriber(settings.whisper, data_dir / "models"),
         )
         from app.services.ingest import Progress

@@ -126,8 +126,8 @@ not delay the first visible token.
 **Choice.** `qwen3.5:4b-q8_0` with temperature 0, a fixed rubric and JSON-schema output
 (`faithful`, `correct`, `reason`).
 
-**Evidence.** A second AI model, not a person, marked 30 of its answers without seeing the verdicts;
-they agreed on 27 (`evals/judge_labels_second_ai.jsonl`). The judge is the 8-bit build of the same
+**Evidence.** A second AI model, not a person, marked 60 of its answers without seeing the verdicts;
+they agreed on 48 (`evals/judge_labels_second_ai.jsonl`). The judge is the 8-bit build of the same
 family as the default answer model, which can favour that family's style. A person's marks can be
 added with `evals/label_answers.py` and then take precedence.
 

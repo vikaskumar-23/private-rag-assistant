@@ -30,8 +30,8 @@ def load_testset(path: Path | None = None) -> list[dict[str, Any]]:
     return [json.loads(line) for line in lines if line.strip()]
 
 
-def testset_sha() -> str:
-    return hashlib.sha256((EVALS_DIR / "testset.jsonl").read_bytes()).hexdigest()[:16]
+def testset_sha(path: Path | None = None) -> str:
+    return hashlib.sha256((path or EVALS_DIR / "testset.jsonl").read_bytes()).hexdigest()[:16]
 
 
 def load_corpus(documents: Iterable[str] | None = None) -> dict[str, list[str]]:
@@ -73,8 +73,9 @@ def make_retriever(
     embedder: Embedder,
     cfg: RetrievalSettings,
     reranker: Any = None,
+    overlap: int = 0,
 ) -> Retriever:
-    retriever = Retriever(store, embedder, cfg, reranker)
+    retriever = Retriever(store, embedder, cfg, reranker, overlap)
     retriever.reload(chunks)
     return retriever
 
@@ -221,7 +222,7 @@ def app_retriever(settings: Settings, embedder: Embedder) -> Retriever:
     store, chunks = build_index(load_corpus(), settings.chunking, embedder)
     cfg = settings.retrieval
     reranker = Reranker(cfg.reranker_model) if cfg.rerank else None
-    return make_retriever(store, chunks, embedder, cfg, reranker)
+    return make_retriever(store, chunks, embedder, cfg, reranker, settings.chunking.overlap)
 
 
 def passage_texts(passages: list[Passage]) -> list[str]:

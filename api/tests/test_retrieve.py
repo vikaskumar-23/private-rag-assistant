@@ -131,7 +131,7 @@ def _page_retriever(neighbours: int, page: str) -> tuple[Retriever, list[ChunkRe
         for i, text in enumerate(chunk_fixed(page, 60, 15))
     ]
     other_page = ChunkRecord("doc:4:0", "doc", 4, 0, "The next page.")
-    retriever = Retriever(None, None, _cfg(neighbours=neighbours))
+    retriever = Retriever(None, None, _cfg(neighbours=neighbours), overlap=15)
     retriever.reload([*chunks, other_page])
     return retriever, chunks
 
@@ -149,6 +149,38 @@ def test_neighbours_extend_a_passage_without_repeating_the_overlap() -> None:
     assert wide.text in PAGE  # exactly the page's own words, so the source view can mark them
     assert wide.text.startswith(chunks[3].text) and wide.text.endswith(chunks[7].text)
     assert (wide.chunk_id, wide.page) == (chunks[5].id, 3)
+
+
+REPEATING_PAGES = {
+    "a table full of zeros": " ".join(["Costs 2026"] + ["0"] * 300),
+    "a contents page": " ".join(f"{i} Part {i} . . . . . . . . . . . . {i}" for i in range(30)),
+    "the same words again": "the cost of the cost of the whole cost of the plan " * 12,
+    "words that end alike": "100 1 0 1 10 100 1 0 100 0 1 1 10 100 0 100 100 0 0 0 0 0 0 0 100 1",
+    "long web addresses": " ".join(f"see https://example.org/{'report' * 4}/{i}" for i in range(9)),
+    "text without spaces": "".join(chr(0x4E00 + i % 90) for i in range(400)),
+}
+
+
+@pytest.mark.parametrize("page", REPEATING_PAGES.values(), ids=REPEATING_PAGES.keys())
+@pytest.mark.parametrize("reach", [1, 2])
+def test_text_the_page_repeats_is_not_lost(page: str, reach: int) -> None:
+    page = " ".join(page.split())
+    retriever, chunks = _page_retriever(reach, page)
+    for i, chunk in enumerate(chunks):
+        [wide] = retriever.with_neighbours([_found(chunk)])
+        assert wide.text in page
+        near = chunks[max(0, i - reach) : i + reach + 1]
+        assert wide.text.startswith(near[0].text) and wide.text.endswith(near[-1].text)
+    whole = retriever.with_neighbours([_found(chunk) for chunk in chunks])
+    assert [p.text for p in whole] == [page]
+
+
+def test_a_missing_neighbour_is_skipped() -> None:
+    retriever, chunks = _page_retriever(1, PAGE)
+    retriever.reload([c for c in chunks if c.idx != 4])
+    [wide] = retriever.with_neighbours([_found(chunks[5])])
+    assert wide.text in PAGE
+    assert wide.text.startswith(chunks[5].text) and wide.text.endswith(chunks[6].text)
 
 
 def test_neighbours_stay_on_the_page_and_zero_changes_nothing() -> None:

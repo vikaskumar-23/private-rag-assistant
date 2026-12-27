@@ -120,7 +120,7 @@ def main() -> None:
             "options": options,
             "limit": args.limit,
             "questions": args.questions,
-            "testset_sha": testset_sha(),
+            "testset_sha": testset_sha(EVALS_DIR / args.questions),
         },
         args.resume,
     )
