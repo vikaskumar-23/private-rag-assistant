@@ -99,6 +99,19 @@ def test_signed_out_questions_are_limited_per_address(c):
     assert blocked.status_code == 429 and "1 questions" in blocked.json()["detail"]
 
 
+def test_a_question_that_fails_is_not_counted(c, fake_ollama):
+    c.state.settings.accounts.signed_out_questions_per_day = 1
+    c.state.settings.accounts.server_questions_per_day = 1
+    visitor = {"X-Visitor": str(uuid.uuid4())}
+    for body, status in (({"session_id": "none", "content": "hi"}, 404), ({}, 422)):
+        assert c.post("/api/chat", data=body, headers=visitor).status_code == status
+    fake_ollama.error = "the model is off"
+    assert "the model is off" in _ask(c, visitor).text
+    fake_ollama.error = None
+    assert _ask(c, visitor).status_code == 200
+    assert _ask(c, visitor).status_code == 429
+
+
 def test_the_server_has_a_daily_limit_of_its_own(c):
     c.state.settings.accounts.server_questions_per_day = 1
     assert _ask(c, _signup(c, "ann@example.com")).status_code == 200

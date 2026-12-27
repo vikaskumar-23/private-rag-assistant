@@ -154,7 +154,8 @@ the environment: `modal deploy hosted/modal_app.py`.
   if Google is used, and when it was made. Google's token, name and picture are not stored.
 - Limits: 30 questions a day per account, 10 without an account per address, a server-wide daily cap,
   20 documents and 50 MB (documents and chat images) per account, 2 MB per audio file. New accounts:
-  10 a day per address and 100 in all.
+  10 a day per address and 100 in all. A question that is refused or fails before the first word is
+  not counted.
 - Ten wrong passwords block the address and the email for 15 minutes. The address alone would not be
   enough: a caller who skips the website can make it up. Google sign-in still works meanwhile.
 - Signing out ends every session of the account, on all devices. Addresses are kept only as a keyed

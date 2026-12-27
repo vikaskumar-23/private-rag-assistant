@@ -24,8 +24,8 @@ from typing import Any
 
 from app.config import Settings, load_settings
 from app.rag.embed import Embedder, EmbeddingCache
-from app.rag.ingest import extract_pages
 from app.rag.llm import chat_options
+from app.rag.pdf import extract_pages
 from app.rag.prompt import build_messages, is_refusal, parse_citations
 from app.rag.retrieve import Reranker, Retriever
 from app.rag.types import Passage

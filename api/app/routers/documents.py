@@ -9,8 +9,7 @@ from fastapi.responses import FileResponse
 
 from app import repo
 from app.deps import ConnDep, StateDep
-from app.rag.ingest import PdfError, extract_page
-from app.rag.pdf import ParseLimitError
+from app.rag.pdf import ParseLimitError, PdfError, extract_page
 from app.schemas import Document, PageText
 from app.services.ingest import document_file, process_documents, read_pages, start_processing
 from app.uploads import IMAGE_TYPES, UPLOAD, account_room, image_extension, require_room

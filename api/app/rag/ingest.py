@@ -6,13 +6,6 @@ from collections.abc import Callable
 import numpy as np
 
 from app.config import ChunkingSettings
-from app.rag.pdf import (  # noqa: F401  (re-exported for existing callers)
-    PdfError,
-    clean_page,
-    extract_page,
-    extract_pages,
-    page_count,
-)
 from app.rag.types import ChunkRecord
 
 EmbedFn = Callable[[list[str]], list[list[float]]]

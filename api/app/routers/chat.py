@@ -4,7 +4,7 @@ import sqlite3
 import uuid
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, File, Form, HTTPException, Response, UploadFile
+from fastapi import APIRouter, File, Form, HTTPException, Request, Response, UploadFile
 from fastapi.responses import FileResponse, StreamingResponse
 from starlette.background import BackgroundTask
 
@@ -76,8 +76,13 @@ def set_scope(session_id: str, body: Scope, conn: ConnDep) -> Scope:
     return Scope(document_ids=repo.get_scope(conn, session_id))
 
 
+def _no_limit() -> None:
+    """The local app counts no questions."""
+
+
 @router.post("/chat")
 def chat(
+    request: Request,
     state: StateDep,
     conn: ConnDep,
     session_id: Annotated[str, Form()],
@@ -89,6 +94,9 @@ def chat(
     _require_session(conn, session_id)
     if not content.strip():
         raise HTTPException(422, "Message is empty")
+    # The hosted copy limits questions per day: counted only when nothing else refuses them
+    count_question = getattr(request.state, "count_question", _no_limit)
+    give_back = getattr(request.state, "give_back_question", _no_limit)
     attachment = None
     if image is not None:
         data = read_limited(image, state.settings.limits.max_image_mb)
@@ -99,8 +107,11 @@ def chat(
         with UPLOAD:
             if state.settings.accounts.enabled:
                 require_room(len(data), account_room(state))
+            count_question()
             (state.images_dir / name).write_bytes(data)
         attachment = f"images/{name}"
+    else:
+        count_question()
     stream = with_heartbeat(
         stream_answer(
             state,
@@ -109,6 +120,7 @@ def chat(
             kind=kind,
             model=model,
             attachment=attachment,
+            on_failure=give_back,
         )
     )
     return StreamingResponse(

@@ -104,7 +104,7 @@ def signup(body: Credentials, request: Request, response: Response) -> dict:
     accounts.count_signup(address)
     user = accounts.store.create_user(body.email, hash_password(body.password))
     if user is None:
-        accounts.give_back_signup(address)
+        accounts.give_back("signups", address)
         raise HTTPException(409, "An account with this email already exists")
     return _signed_in(response, request, accounts, user)
 
@@ -157,7 +157,7 @@ def _google_account(
                 accounts.count_signup(address)
                 if created := store.create_user(identity.email, "", identity.sub):
                     return created
-                accounts.give_back_signup(address)
+                accounts.give_back("signups", address)
                 user = existing()  # a password sign-up took the email in this moment
     if user and user["google_sub"] == identity.sub:
         return user

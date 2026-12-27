@@ -12,9 +12,9 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from app import repo
-from app.rag.ingest import extract_pages, make_chunks
+from app.rag.ingest import make_chunks
 from app.rag.llm import OllamaError, model_options
-from app.rag.pdf import ParseLimitError, PdfError, extract_pages_limited
+from app.rag.pdf import ParseLimitError, PdfError, extract_pages, extract_pages_limited
 from app.rag.prompt import DESCRIBE_IMAGE
 from app.state import AppState
 

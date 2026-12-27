@@ -14,8 +14,9 @@ from typing import Any
 
 from app.config import API_DIR, ChunkingSettings, RetrievalSettings, Settings
 from app.rag.embed import Embedder, EmbeddingCache
-from app.rag.ingest import extract_pages, make_chunks
+from app.rag.ingest import make_chunks
 from app.rag.llm import OllamaClient
+from app.rag.pdf import extract_pages
 from app.rag.retrieve import Reranker, Retriever
 from app.rag.types import ChunkRecord, Passage
 from app.rag.vectors import VectorStore
@@ -175,7 +176,12 @@ def write_report(name: str, data: dict[str, Any]) -> Path:
 
 
 def judge_options(settings: Settings) -> dict[str, Any]:
-    options: dict[str, Any] = {"temperature": 0, "seed": settings.chat.seed}
+    # num_ctx: Ollama's own default depends on the GPU, and a small one could cut the passages off
+    options: dict[str, Any] = {
+        "temperature": 0,
+        "seed": settings.chat.seed,
+        "num_ctx": settings.chat.num_ctx,
+    }
     if settings.ollama.num_gpu is not None:
         options["num_gpu"] = settings.ollama.num_gpu
     return options

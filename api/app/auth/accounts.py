@@ -8,6 +8,7 @@ import os
 import re
 from collections.abc import Callable
 from datetime import timedelta
+from functools import partial
 from pathlib import Path
 
 from fastapi import HTTPException, Request
@@ -131,8 +132,9 @@ class Accounts:
     def state_for(self, request: Request) -> AppState:
         """Replaces the app's get_state: the signed-in user's folder, or a sample copy."""
         user = self.signed_in_user(request)
-        if request.method == "POST" and request.url.path == "/api/chat":
-            self._count_question(user["id"] if user else self.address(request), bool(user))
+        who = user["id"] if user else self.address(request)
+        request.state.count_question = partial(self._count_question, who, bool(user))
+        request.state.give_back_question = partial(self.give_back, "questions", who)
         request.state.user_id = user["id"] if user else None
         if user:
             return self.users.get(user["id"])
@@ -150,9 +152,9 @@ class Accounts:
         if full:
             raise HTTPException(429, "Too many new accounts from this network today")
 
-    def give_back_signup(self, address: str) -> None:
-        for who in ("server", address):
-            self.store.give_back("signups", who)
+    def give_back(self, column: str, who: str) -> None:
+        for name in ("server", who):
+            self.store.give_back(column, name)
 
     def _count_question(self, who: str, signed_in: bool) -> None:
         cfg = self.settings.accounts

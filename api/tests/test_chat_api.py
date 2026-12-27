@@ -58,6 +58,14 @@ def test_plain_chat_streams_tokens_and_saves_both_messages(client: TestClient) -
     ]
 
 
+def test_an_answer_cut_at_the_length_limit_says_so(client: TestClient) -> None:
+    client.state.settings.chat.max_tokens = 2  # the fake answer has two words
+    session_id = _new_session(client)
+    _chat(client, session_id, "Say hello")
+    answer = client.get(f"/api/sessions/{session_id}/messages").json()[1]["content"]
+    assert answer.startswith("Hello there.") and "length limit" in answer
+
+
 def test_first_message_becomes_session_title(client: TestClient) -> None:
     session_id = _new_session(client)
     _chat(client, session_id, "What is the notice period for resignation in the policy? " * 3)
