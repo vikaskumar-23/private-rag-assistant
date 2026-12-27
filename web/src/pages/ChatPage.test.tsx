@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router'
 import { api, type Message } from '../api'
@@ -167,6 +167,32 @@ test('Stop tells the server, then closes the stream and shows what was stored', 
   expect(api.stopAnswer).toHaveBeenCalledWith('s4')
   expect(signal!.aborted).toBe(true)
   expect(screen.getByRole('button', { name: 'Send' })).toBeInTheDocument()
+})
+
+test('a follow-up keeps its text and Stop when the last stream ends late', async () => {
+  vi.mocked(waitForWorker).mockResolvedValue()
+  vi.mocked(api.listMessages).mockResolvedValue([])
+  let endFirst = () => {}
+  vi.mocked(api.sendMessage)
+    .mockImplementationOnce(async function* () {
+      yield {
+        event: 'done',
+        data: { message_id: 2, citations: [], refused: false, mode: 'chat' },
+      }
+      await new Promise<void>((resolve) => (endFirst = resolve)) // the server is still saving
+    })
+    .mockImplementationOnce(async function* () {
+      yield { event: 'token', data: { t: 'Second answer' } }
+      await new Promise(() => {})
+    })
+  render(pageAt('/chat/s5'))
+  await userEvent.type(box(), 'First?{Enter}')
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Send' })).toBeInTheDocument())
+  await userEvent.type(box(), 'Second?{Enter}')
+  await conversation().findByText('Second answer')
+  await act(async () => endFirst())
+  expect(conversation().getByText('Second answer')).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Stop answer' })).toBeInTheDocument()
 })
 
 test('the hosted copy offers no ready-made questions, only what the samples are about', async () => {
