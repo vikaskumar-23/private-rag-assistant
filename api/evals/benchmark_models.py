@@ -21,11 +21,11 @@ import subprocess
 from typing import Any
 
 from app.config import load_settings
+from app.rag.llm import chat_options
 from app.rag.prompt import build_messages, is_refusal
 from evals.common import (
     app_retriever,
     append_jsonl,
-    chat_options,
     eval_embedder,
     generate,
     gpu_state,

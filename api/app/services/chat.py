@@ -8,11 +8,11 @@ import base64
 import logging
 import sqlite3
 import textwrap
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from typing import Any
 
 from app import repo
-from app.rag.llm import OllamaError
+from app.rag.llm import OllamaError, chat_options
 from app.rag.prompt import (
     NOT_FOUND,
     build_messages,
@@ -25,6 +25,7 @@ from app.sse import sse
 from app.state import AppState
 
 DEFAULT_TITLE = "New chat"
+CUT_OFF = "\n\n*The answer stops here because it reached the length limit. Ask for the rest.*"
 
 log = logging.getLogger(__name__)
 
@@ -37,15 +38,17 @@ def stream_answer(
     kind: str,
     model: str | None,
     attachment: str | None = None,
+    on_failure: Callable[[], None] = lambda: None,
 ) -> Iterator[str]:
-    """`attachment` is an image path relative to the uploads folder (already saved)."""
+    """`attachment` is an image path relative to the uploads folder (already saved). `on_failure` is
+    called when an error, not the reader, ends it before the first word."""
     settings = state.settings
     if attachment is not None:
         kind, model = "image", settings.ollama.vision_model
     model = model or settings.ollama.chat_model
     conn = state.connect()
     answer: list[str] = []
-    saved = False
+    saved = failed = False
 
     def finish(citations: list[dict[str, Any]] | None, refused: bool, mode: str) -> str:
         nonlocal saved
@@ -84,6 +87,7 @@ def stream_answer(
                     if busy
                     else f"{', '.join(new)} is not processed yet. Click Process documents first."
                 )
+                failed = True
                 yield sse("error", {"detail": detail})
                 return
             passages = state.retriever.retrieve(content, scope)
@@ -95,14 +99,7 @@ def stream_answer(
             passages = state.retriever.with_neighbours(passages)
             filenames = repo.document_names(conn, sorted({p.document_id for p in passages}))
 
-        options = {
-            "temperature": settings.chat.temperature,
-            "num_ctx": settings.chat.num_ctx,
-            "num_predict": settings.chat.max_tokens,
-            "seed": settings.chat.seed,
-        }
-        if settings.ollama.num_gpu is not None:
-            options["num_gpu"] = settings.ollama.num_gpu
+        options = chat_options(settings)
         if attachment is not None:
             image = base64.b64encode((state.uploads_dir / attachment).read_bytes()).decode()
             messages = build_vision_messages(content, history, image)
@@ -112,6 +109,9 @@ def stream_answer(
             if part.content:
                 answer.append(part.content)
                 yield sse("token", {"t": part.content})
+            if (part.stats or {}).get("eval_count", 0) >= options["num_predict"]:
+                answer.append(CUT_OFF)
+                yield sse("token", {"t": CUT_OFF})
 
         if passages is None:
             yield finish(None, refused=False, mode="vision" if attachment else "chat")
@@ -120,8 +120,10 @@ def stream_answer(
             citations = [] if refused else parse_citations("".join(answer), passages, filenames)
             yield finish(citations, refused=refused, mode="rag")
     except OllamaError as exc:
+        failed = True
         yield sse("error", {"detail": str(exc)})
     except Exception as exc:
+        failed = True
         log.exception("Answering failed in session %s", session_id)
         yield sse("error", {"detail": f"Something went wrong while answering: {exc}"})
     finally:
@@ -133,3 +135,5 @@ def stream_answer(
             log.exception("Could not save the partial answer in session %s", session_id)
         finally:
             conn.close()
+            if failed and not answer:
+                on_failure()

@@ -126,8 +126,8 @@ not delay the first visible token.
 **Choice.** `qwen3.5:4b-q8_0` with temperature 0, a fixed rubric and JSON-schema output
 (`faithful`, `correct`, `reason`).
 
-**Evidence.** A second AI model, not a person, marked 30 of its answers without seeing the verdicts;
-they agreed on 27 (`evals/judge_labels_second_ai.jsonl`). The judge is the 8-bit build of the same
+**Evidence.** A second AI model, not a person, marked 60 of its answers without seeing the verdicts;
+they agreed on 48 (`evals/judge_labels_second_ai.jsonl`). The judge is the 8-bit build of the same
 family as the default answer model, which can favour that family's style. A person's marks can be
 added with `evals/label_answers.py` and then take precedence.
 
@@ -170,6 +170,9 @@ login. One route both signs in and signs up.
 
 - An account is found by Google's id for the person (`sub`), never by the email alone. Because nobody
   checks the email of a password account, one with the same email is linked only after its password.
+- A stranger may have signed up with the email first. If Google runs the mailbox (Gmail or Workspace),
+  its owner can remove that password instead: its sessions end, the files and chats stay. For any other
+  address Google checked the email only once, so the password is still needed.
 - A Google-only account is deleted with a new Google token (at most 5 minutes old) for the same id, as
   others are with their password: a session alone never deletes.
 - Two first sign-ins of one person at the same moment (a double click, two tabs) make one account: the
@@ -180,9 +183,29 @@ login. One route both signs in and signs up.
 **Cost.** One dependency (`google-auth`, hosted copy only), and the hosted page loads a script from
 Google when the sign-in dialog opens. A lost Google account cannot be recovered here either.
 
+## Shares of the hosted copy's daily limits
+
+**Context.** The backend's address is public, so a caller can skip the website and send any
+`X-Forwarded-For` they like. Limits per address then stop nobody: one caller could use every question
+and GPU minute of the day.
+
+**Choice.** Limits that do not depend on what the caller claims stand next to the ones per address: a
+share for all visitors without an account together, and one per connecting address. The GPU starts only
+for a caller who may still ask something. The rest of the day is left for people with accounts.
+
+**Cost.** On a busy day visitors reach their share before the server's limit, and are asked to sign in.
+One person can still take the visitors' share for a day, and someone with many real addresses can
+make several accounts; the daily GPU cap and the monthly spending limit bound what that costs.
+
+**Not checked.** Modal's documentation says the connecting address is the client's, but not what its
+servers do with an `X-Forwarded-For` header sent by a caller. Exact limits would need a secret header that Vercel
+adds and the backend checks.
+
 ## Telemetry and privacy
 
 Chroma's anonymized telemetry and the Hugging Face hub telemetry are switched off in
 `app/__init__.py`. On your own computer the only network access is the one-time download of the reranker and
 Whisper weights; after that the app works offline. The API binds to localhost, and
-state-changing requests need an `X-PrivateRAG` header so other websites cannot post to it.
+state-changing requests need an `X-PrivateRAG` header so other websites cannot post to it. It also
+answers only to the names `localhost` and `127.0.0.1`, so a website that points its own name at your
+computer ("DNS rebinding") is refused.

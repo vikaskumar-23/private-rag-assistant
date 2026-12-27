@@ -58,6 +58,14 @@ def test_plain_chat_streams_tokens_and_saves_both_messages(client: TestClient) -
     ]
 
 
+def test_an_answer_cut_at_the_length_limit_says_so(client: TestClient) -> None:
+    client.state.settings.chat.max_tokens = 2  # the fake answer has two words
+    session_id = _new_session(client)
+    _chat(client, session_id, "Say hello")
+    answer = client.get(f"/api/sessions/{session_id}/messages").json()[1]["content"]
+    assert answer.startswith("Hello there.") and "length limit" in answer
+
+
 def test_first_message_becomes_session_title(client: TestClient) -> None:
     session_id = _new_session(client)
     _chat(client, session_id, "What is the notice period for resignation in the policy? " * 3)
@@ -291,3 +299,22 @@ def test_state_changing_requests_need_the_app_header(client) -> None:
     response = client.post("/api/sessions", json={}, headers={"X-PrivateRAG": ""})
     assert response.status_code == 403
     assert client.get("/api/sessions", headers={"X-PrivateRAG": ""}).status_code == 200
+
+
+def test_another_name_for_this_computer_is_refused(client) -> None:
+    """A website can point its own name at this computer; it must not read the chats."""
+    for host, status in (("evil.example:8101", 400), ("localhost:8101", 200), ("127.0.0.1", 200)):
+        assert client.get("/api/sessions", headers={"Host": host}).status_code == status
+
+
+def test_a_chat_is_deleted_even_if_its_image_cannot_be(client, monkeypatch) -> None:
+    chat = client.post("/api/sessions", json={}).json()["id"]
+    image = {"image": ("a.png", b"\x89PNG\r\n\x1a\n" + b"\x00" * 64, "image/png")}
+    client.post("/api/chat", data={"session_id": chat, "content": "What is it?"}, files=image)
+
+    def in_use(*_args, **_kwargs):
+        raise PermissionError("open in another program")
+
+    monkeypatch.setattr("pathlib.Path.unlink", in_use)
+    assert client.delete(f"/api/sessions/{chat}").status_code == 204
+    assert client.get("/api/sessions").json() == []

@@ -80,11 +80,13 @@ class Retriever:
         embedder: Embedder,
         cfg: RetrievalSettings,
         reranker: Any = None,
+        overlap: int = 0,
     ) -> None:
         self.store = store
         self.embedder = embedder
         self.cfg = cfg
         self.reranker = reranker
+        self.overlap = overlap  # chunking.overlap, for with_neighbours
         self._chunks: dict[str, ChunkRecord] = {}
         self._bm25 = BM25Index([])
 
@@ -143,7 +145,8 @@ class Retriever:
                 spans.remove(other)
             touching[0][1].update(near)
         return [
-            replace(p, text=_join([_text(chunks, p, i) for i in sorted(idxs)])) for p, idxs in spans
+            replace(p, text=_join([_text(chunks, p, i) for i in sorted(idxs)], self.overlap))
+            for p, idxs in spans
         ]
 
 
@@ -152,21 +155,25 @@ def _text(chunks: dict[str, ChunkRecord], passage: Passage, idx: int) -> str:
     return chunk.text if chunk else passage.text
 
 
-def _join(texts: list[str]) -> str:
-    """Neighbouring chunks as one text; the words they share at the cut are kept once."""
+def _join(texts: list[str], overlap: int) -> str:
+    """Neighbouring chunks as one text; the words they share at the cut are kept once.
+
+    Chunks share fewer than `overlap` characters. A longer match is text the page itself repeats."""
     joined = texts[0]
     for text in texts[1:]:
         shared = next(
             (
                 n
-                for n in range(min(len(joined), len(text)), 0, -1)
-                if joined.endswith(text[:n])
-                and text[n : n + 1] in ("", " ")
-                and joined[-n - 1 : -n] in ("", " ")
+                for n in range(min(len(joined), len(text), overlap - 1), 0, -1)
+                if joined.endswith(text[:n]) and joined[-n - 1 : -n] in ("", " ")
             ),
             0,
         )
-        joined += text[shared:] if shared else f" {text}"
+        # Chinese or Japanese has no spaces, so it is cut inside the text. A long web address also
+        # has none near the cut, but it ends at a space.
+        spaced = " " in joined[-overlap:] or joined[-1].isascii()
+        gap = " " if spaced and not shared else ""
+        joined += gap + text[shared:]
     return joined
 
 

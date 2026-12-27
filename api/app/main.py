@@ -3,6 +3,7 @@
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
+from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from app.config import load_settings
 from app.routers import chat, documents, results, system, transcribe
@@ -19,6 +20,10 @@ def create_app(state: AppState | None = None) -> FastAPI:
     )
     app.state.prag = state
     app.add_middleware(RequireAppHeader)
+    if not state.settings.accounts.enabled:
+        # Without a login, a website that points its own name at this computer ("DNS rebinding")
+        # would count as the same site and could read everything.
+        app.add_middleware(TrustedHostMiddleware, allowed_hosts=["localhost", "127.0.0.1"])
 
     @app.exception_handler(UnicodeEncodeError)
     def not_text(request: Request, exc: UnicodeEncodeError) -> JSONResponse:

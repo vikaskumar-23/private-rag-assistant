@@ -1,10 +1,11 @@
-"""accounts.sqlite: users and daily question counts. Each user's own data lives in their folder."""
+"""accounts.sqlite: users and daily counts. Each user's own data lives in their folder."""
 
 import hashlib
 import hmac
 import sqlite3
 import threading
 import uuid
+from collections.abc import Iterable
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -19,10 +20,11 @@ CREATE TABLE IF NOT EXISTS users (
   google_sub     TEXT             -- Google's id for the person, never their token
 );
 CREATE TABLE IF NOT EXISTS usage (
-  who        TEXT NOT NULL,   -- user id, 'addr:<hmac>' or 'server'
+  who        TEXT NOT NULL,   -- user id, 'addr:<hmac>', 'visitors' or 'server'
   day        TEXT NOT NULL,
   questions  INTEGER NOT NULL DEFAULT 0,
   signups    INTEGER NOT NULL DEFAULT 0,
+  seconds    REAL NOT NULL DEFAULT 0,  -- hosted copy: GPU time this caller caused
   PRIMARY KEY (who, day)
 );
 CREATE TABLE IF NOT EXISTS gpu_time (  -- hosted copy: how long the GPU worker was awake each day
@@ -52,13 +54,17 @@ class AccountStore:
         self.conn.row_factory = sqlite3.Row
         self.conn.execute("PRAGMA journal_mode = WAL")
         self.conn.executescript(SCHEMA)
-        self._add_google_column()
+        self._add_new_columns()
         self._forget_old_addresses()
 
-    def _add_google_column(self) -> None:
-        """Files saved before Google sign-in lack the column; adding it leaves every row alone."""
-        if "google_sub" not in {c["name"] for c in self.conn.execute("PRAGMA table_info(users)")}:
-            self.conn.execute("ALTER TABLE users ADD COLUMN google_sub TEXT")
+    def _add_new_columns(self) -> None:
+        """Files saved by an older version lack these; adding them leaves every row alone."""
+        for table, column, kind in (
+            ("users", "google_sub", "TEXT"),
+            ("usage", "seconds", "REAL NOT NULL DEFAULT 0"),
+        ):
+            if column not in {c["name"] for c in self.conn.execute(f"PRAGMA table_info({table})")}:
+                self.conn.execute(f"ALTER TABLE {table} ADD COLUMN {column} {kind}")
         self.conn.execute("CREATE UNIQUE INDEX IF NOT EXISTS users_google ON users (google_sub)")
 
     def close(self) -> None:
@@ -102,9 +108,13 @@ class AccountStore:
         rows = self._run("SELECT * FROM users WHERE google_sub = ?", (google_sub,))
         return dict(rows[0]) if rows else None
 
-    def link_google(self, user_id: str, google_sub: str) -> bool:
-        """False if the account or this Google id is linked already."""
-        sql = "UPDATE users SET google_sub = ? WHERE id = ? AND google_sub IS NULL RETURNING id"
+    def link_google(self, user_id: str, google_sub: str, remove_password: bool = False) -> bool:
+        """False if the account or this Google id is linked already. Removing the password also
+        ends every session that was started with it."""
+        changes = "google_sub = ?"
+        if remove_password:
+            changes += ", password_hash = '', token_version = token_version + 1"
+        sql = f"UPDATE users SET {changes} WHERE id = ? AND google_sub IS NULL RETURNING id"
         try:
             return bool(self._run(sql, (google_sub, user_id)))
         except sqlite3.IntegrityError:
@@ -119,11 +129,15 @@ class AccountStore:
             self.conn.execute("DELETE FROM users WHERE id = ?", (user_id,))
             self.conn.execute("DELETE FROM usage WHERE who = ?", (user_id,))
 
-    def count(self, who: str, column: str = "questions") -> int:
+    def count(self, who: str, column: str = "questions") -> float:
         rows = self._run(f"SELECT {column} FROM usage WHERE who = ? AND day = ?", (who, today()))
         return rows[0][0] if rows else 0
 
-    def take(self, column: str, limits: dict[str, int]) -> str | None:
+    def full(self, column: str, limits: dict[str, float]) -> str | None:
+        """The first name that is at its limit today."""
+        return next((w for w, limit in limits.items() if self.count(w, column) >= limit), None)
+
+    def take(self, column: str, limits: dict[str, float]) -> str | None:
         """Count one for every name if all are still under their limits; otherwise return the one
         that is not. In one step, so parallel requests cannot all pass the check first."""
         assert column in ("questions", "signups")
@@ -149,6 +163,14 @@ class AccountStore:
         self._run(
             f"UPDATE usage SET {column} = {column} - 1 WHERE who = ? AND day = ?", (who, today())
         )
+
+    def add_seconds(self, names: Iterable[str], seconds: float) -> None:
+        for who in names:
+            self._run(
+                "INSERT INTO usage (who, day, seconds) VALUES (?, ?, ?)"
+                " ON CONFLICT (who, day) DO UPDATE SET seconds = seconds + excluded.seconds",
+                (who, today(), seconds),
+            )
 
     def gpu_today(self) -> tuple[float, int]:
         """Seconds the GPU worker was awake today, and how often it started."""

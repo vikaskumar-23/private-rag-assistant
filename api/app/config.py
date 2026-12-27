@@ -78,7 +78,12 @@ class AccountSettings(_Section):
     questions_per_day: int = 30
     signed_out_questions_per_day: int = 10
     signups_per_address_per_day: int = 3
+    server_signups_per_day: int = 100
     server_questions_per_day: int = 300
+    # Parts of the server's day (questions, sign-ups, GPU time), so that no one can use it all up:
+    visitors_share: float = 0.6  # everyone without an account together
+    caller_gpu_share: float = 0.5  # one account, or one address without an account
+    connection_share: float = 0.8  # one connecting address; the site's proxy counts as one
     google_client_id: str = ""  # public, not a secret; empty turns Sign in with Google off
     max_documents: int = 20
     max_file_mb: int = 20

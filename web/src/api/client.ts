@@ -20,8 +20,6 @@ export interface ApiClient {
   createSession(): Promise<Session>
   deleteSession(id: string): Promise<void>
   listMessages(sessionId: string): Promise<Message[]>
-  getScope(sessionId: string): Promise<string[]>
-  setScope(sessionId: string, documentIds: string[]): Promise<string[]>
   sendMessage(input: SendMessageInput, signal?: AbortSignal): AsyncIterable<ChatEvent>
   transcribe(audio: Blob, filename: string): Promise<Transcript>
   listDocuments(): Promise<DocumentInfo[]>

@@ -26,7 +26,7 @@ def parse_visitor_id(header: str | None) -> str:
 
 class VisitorStates:
     """One app state per visitor, in its own folder; the longest idle ones are removed when there
-    are too many."""
+    are too many, but never one that a request is using."""
 
     def __init__(
         self,
@@ -41,28 +41,39 @@ class VisitorStates:
         self.max_live, self.clock = max_live, clock
         self.delete_on_evict = delete_on_evict  # False for accounts: their data is kept
         self._states: dict[str, tuple[Any, float]] = {}
+        self._held: list[str] = []  # one entry per running request; append and remove are atomic
         self._lock = threading.Lock()
         root.mkdir(parents=True, exist_ok=True)
 
-    def get(self, visitor: str) -> tuple[Any, bool]:
-        """The visitor's state, and whether it was just created (so earlier data is gone)."""
+    def hold(self, visitor: str) -> Any:
+        """Like get, and kept until release()."""
+        self._held.append(visitor)  # first, so that no other request can remove it in between
+        try:
+            return self.get(visitor)
+        except BaseException:
+            self.release(visitor)
+            raise
+
+    def release(self, visitor: str) -> None:
+        self._held.remove(visitor)
+
+    def get(self, visitor: str) -> Any:
         with self._lock:
             if visitor in self._states:
                 state = self._states[visitor][0]
                 self._states[visitor] = (state, self.clock())
-                return state, False
+                return state
             while len(self._states) >= self.max_live:
-                oldest = min(self._states, key=lambda v: self._states[v][1])
-                self._remove(oldest)
+                idle = [v for v in self._states if v not in self._held]
+                if not idle:  # above max_live by at most the requests that run at once
+                    break
+                self._remove(min(idle, key=lambda v: self._states[v][1]))
             folder = self.root / visitor
             if self.sample is not None and not folder.exists():
                 shutil.copytree(self.sample, folder)
             state = self.factory(folder)
             self._states[visitor] = (state, self.clock())
-            return state, True
-
-    def live(self) -> int:
-        return len(self._states)
+            return state
 
     def drop(self, visitor: str) -> None:
         """Close and delete one visitor's data now (account deletion)."""

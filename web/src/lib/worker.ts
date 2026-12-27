@@ -1,3 +1,5 @@
+import { authHeaders, refresh } from '../api/session'
+
 interface WaitOptions {
   intervalMs?: number
   timeoutMs?: number
@@ -13,8 +15,18 @@ export async function waitForWorker(
   { intervalMs = 2000, timeoutMs = 360_000, signal }: WaitOptions = {},
 ): Promise<void> {
   const call = async (method: 'POST' | 'GET', path: string) => {
-    const response = await fetch(path, { method, headers: { 'X-PrivateRAG': '1' }, signal })
-    if (!response.ok) throw new Error('The model server could not be reached. Try again soon.')
+    const send = () =>
+      fetch(path, { method, headers: { 'X-PrivateRAG': '1', ...authHeaders() }, signal })
+    let response = await send()
+    if (response.status === 401 && (await refresh())) response = await send()
+    if (!response.ok) {
+      const body = (await response.json().catch(() => null)) as { detail?: unknown } | null
+      throw new Error(
+        typeof body?.detail === 'string'
+          ? body.detail
+          : 'The model server could not be reached. Try again soon.',
+      )
+    }
     return (await response.json()) as { state: string; waited_s?: number; detail?: string }
   }
   let status = await call('POST', '/api/worker/start')

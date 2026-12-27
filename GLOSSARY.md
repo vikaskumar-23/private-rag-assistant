@@ -6,11 +6,11 @@ The words PrivateRAG uses, in code, interface and docs, with one meaning each.
 |---|---|
 | Document | A PDF or an image the user added. An image counts as one page. |
 | Page | One page of a document, numbered from 1 in PDF order (not the printed page label). |
-| Chunk | A short piece of one page's text; the unit that is searched and cited. A chunk never spans two pages. |
+| Chunk | A short piece of one page's text; the unit that is searched. A chunk never spans two pages. The website calls it a passage. |
 | Chat (session) | One conversation: its messages and its scope. |
 | Message | One question or one answer in a chat. A question is typed, spoken (voice) or asked about an image. |
 | Scope | The documents a chat may answer from. An empty scope means every document. A chat is plain, without passages, only when there are no documents at all. |
-| Passage | A chunk returned by retrieval for a question, shown to the model with a number. |
+| Passage | What the model reads and cites: a chunk found for a question, joined with its neighbours and shown to the model with a number. |
 | Neighbours | The chunks just before and after a match on the same page. The model reads them too, because an answer often goes on there. |
 | Citation | A `[n]` marker in an answer that points to passage n, and so to one document and page. |
 | Source drawer | The panel that shows a cited page with the cited passage highlighted. |

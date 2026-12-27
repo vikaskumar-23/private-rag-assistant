@@ -170,10 +170,51 @@ def test_a_password_account_is_linked_only_with_its_password(c):
     assert c.post("/api/auth/login", json=body).status_code == 200
 
 
+def test_the_mailbox_owner_can_remove_a_password_someone_else_registered(c):
+    """Signing up proves nothing about the email, so a stranger must not keep its owner out."""
+    stranger = {"email": "asha@gmail.com", "password": PASSWORD}
+    their_session = _signup(c, "asha@gmail.com")
+    their_cookie = c.cookies["privaterag_refresh"]
+    for _ in range(10):  # nor by blocking the email's password
+        routes._failed("ignored", "ignored", "asha@gmail.com")
+
+    asked = _google(c, _token(email="asha@gmail.com"))
+    assert asked.status_code == 409 and asked.json()["detail"]["can_replace"] is True
+    assert _users(c)[0]["password_hash"] and _users(c)[0]["google_sub"] is None  # only asked
+    taken = _google(c, _token(email="asha@gmail.com"), replace_password=True)
+    assert taken.json()["has_password"] is False
+    assert c.get("/api/auth/me", headers=_bearer(taken)).status_code == 200
+    assert c.post("/api/auth/refresh").status_code == 200
+    assert len(_users(c)) == 1
+
+    assert c.get("/api/auth/me", headers=their_session).status_code == 401
+    c.cookies.clear()
+    late = c.post("/api/auth/refresh", headers={"Cookie": f"privaterag_refresh={their_cookie}"})
+    assert late.status_code == 401
+    routes._failed_logins.clear()
+    assert c.post("/api/auth/login", json=stranger).status_code == 401
+
+
+def test_a_workspace_mailbox_counts_as_googles_too(c):
+    _signup(c, "asha@example.com")
+    answer = _google(c, _token(hd="example.com"), replace_password=True)
+    assert answer.status_code == 200 and answer.json()["has_password"] is False
+
+
+def test_a_mailbox_google_does_not_run_still_needs_the_password(c):
+    _signup(c, "asha@example.com")
+    answer = _google(c, _token(), replace_password=True)
+    assert answer.status_code == 409 and answer.json()["detail"]["can_replace"] is False
+    assert _users(c)[0]["google_sub"] is None
+
+
 def test_another_google_account_cannot_take_over_a_linked_email(c):
     _signup(c, "asha@example.com")
     assert _google(c, _token(), link_password=PASSWORD).status_code == 200
     other = _google(c, _token(sub="google-sub-2"), link_password=PASSWORD)
+    assert other.status_code == 409 and other.json()["detail"]["code"] == "email_taken"
+    # Not even by removing the password, if Google later gives the address to someone else.
+    other = _google(c, _token(sub="google-sub-2", hd="example.com"), replace_password=True)
     assert other.status_code == 409 and other.json()["detail"]["code"] == "email_taken"
     assert [u["google_sub"] for u in _users(c)] == ["google-sub-1"]
 

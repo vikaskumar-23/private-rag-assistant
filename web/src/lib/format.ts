@@ -23,25 +23,9 @@ export function groupByDay<T extends { created_at: string }>(
   return groups
 }
 
-export function formatBytes(bytes: number): string {
-  if (bytes >= 1e9) return `${(bytes / 1e9).toFixed(1)} GB`
-  if (bytes >= 1e6) return `${(bytes / 1e6).toFixed(1)} MB`
-  return `${Math.round(bytes / 1e3)} KB`
-}
-
 export function percent(fraction: number): string {
   const value = fraction * 100
   return `${Number.isInteger(value) ? value : value.toFixed(1)}%`
-}
-
-export function shortDateTime(iso: string): string {
-  return new Date(iso).toLocaleString('en-GB', {
-    day: 'numeric',
-    month: 'short',
-    year: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-  })
 }
 
 /** "qwen3.5:4b-q4_K_M" -> "Qwen 3.5, 4B, 4-bit": model tags in plain words. */

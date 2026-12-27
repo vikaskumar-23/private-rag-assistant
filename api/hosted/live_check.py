@@ -91,7 +91,7 @@ def run(a, ha, b, hb, pdf_bytes, base, common, check) -> None:
         ).status_code
         == 401,
     )
-    b.post("/api/worker/start")
+    b.post("/api/worker/start", headers=hb)
     for _ in range(150):  # wait for the GPU worker without holding a request open
         if b.get("/api/worker/status").json()["state"] == "ready":
             break

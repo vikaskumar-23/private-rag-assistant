@@ -40,11 +40,10 @@ def _states(tmp_path: Path, **kw) -> VisitorStates:
 def test_each_visitor_gets_their_own_folder(tmp_path: Path) -> None:
     states = _states(tmp_path)
     a, b = str(uuid.uuid4()), str(uuid.uuid4())
-    sa, fresh_a = states.get(a)
-    sb, _ = states.get(b)
-    assert fresh_a and sa.folder != sb.folder
+    sa, sb = states.get(a), states.get(b)
+    assert sa.folder != sb.folder
     assert sa.folder.parent == tmp_path / "visitors"
-    assert states.get(a) == (sa, False)
+    assert states.get(a) is sa
 
 
 def test_new_visitors_start_from_the_prepared_sample_folder(tmp_path: Path) -> None:
@@ -52,7 +51,7 @@ def test_new_visitors_start_from_the_prepared_sample_folder(tmp_path: Path) -> N
     sample.mkdir()
     (sample / "sample.txt").write_text("ready")
     states = _states(tmp_path, sample=sample)
-    state, _ = states.get(str(uuid.uuid4()))
+    state = states.get(str(uuid.uuid4()))
     assert (state.folder / "sample.txt").read_text() == "ready"
 
 
@@ -60,13 +59,13 @@ def test_the_oldest_idle_visitor_is_closed_and_deleted_when_full(tmp_path: Path)
     clock = [0.0]
     states = _states(tmp_path, max_live=2, clock=lambda: clock[0])
     ids = [str(uuid.uuid4()) for _ in range(3)]
-    first, _ = states.get(ids[0])
+    first = states.get(ids[0])
     clock[0] = 1
     states.get(ids[1])
     clock[0] = 2
     states.get(ids[2])
     assert first.closed and not first.folder.exists()
-    assert states.live() == 2
+    assert len(list(states.root.iterdir())) == 2
 
 
 def test_the_model_lock_serialises_model_calls_only() -> None:
@@ -111,3 +110,20 @@ def test_a_real_app_state_releases_its_files_when_closed(tmp_path: Path, monkeyp
 
     shutil.rmtree(folder)  # fails on Windows if SQLite or ChromaDB still hold a file
     assert not folder.exists()
+
+
+def test_a_visitor_whose_request_still_runs_is_not_removed(tmp_path: Path) -> None:
+    clock = iter(range(100))
+    states = _states(tmp_path, max_live=2, clock=lambda: next(clock))
+    busy, idle, *more = (str(uuid.uuid4()) for _ in range(5))
+    running = states.hold(busy)  # the longest idle by the clock
+    other = states.get(idle)
+    states.get(more[0])
+    assert not running.closed and running.folder.exists() and other.closed
+    states.hold(more[0])
+    states.hold(more[1])  # all are in use: one more is allowed
+    assert not running.closed and len(states._states) == 3
+    for visitor in (busy, more[0], more[1]):
+        states.release(visitor)
+    states.get(more[2])
+    assert running.closed and len(states._states) == 2  # back within the limit

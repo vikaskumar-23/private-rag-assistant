@@ -13,6 +13,7 @@ import time
 from typing import Any
 
 from app.config import load_settings
+from app.rag.llm import chat_options
 from app.rag.prompt import NOT_FOUND, build_messages, is_refusal, parse_citations
 from app.rag.retrieve import Retriever, should_refuse
 from app.rag.types import Passage
@@ -21,7 +22,6 @@ from evals.common import (
     REPORTS_DIR,
     app_retriever,
     append_jsonl,
-    chat_options,
     eval_embedder,
     generate,
     guard_checkpoint,
@@ -120,7 +120,7 @@ def main() -> None:
             "options": options,
             "limit": args.limit,
             "questions": args.questions,
-            "testset_sha": testset_sha(),
+            "testset_sha": testset_sha(EVALS_DIR / args.questions),
         },
         args.resume,
     )

@@ -73,7 +73,7 @@ def _merge_table(conn: sqlite3.Connection, table: str, deletions: bool) -> None:
             continue
         if mine and COUNTERS & mine.keys():
             for c in COUNTERS & mine.keys():
-                mine[c] += max(0, row[c] - (old[c] if old else 0))
+                mine[c] += max(0, row[c] - ((old and old[c]) or 0))
             change(k, mine)
         elif old is None and row != mine and (mine is None or numbered):
             if mine:  # both containers gave this number to a new message

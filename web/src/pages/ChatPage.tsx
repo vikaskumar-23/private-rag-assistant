@@ -240,7 +240,7 @@ function ChatPage() {
                         streaming={!draft.done}
                         onOpenCitation={setCitation}
                       />
-                    ) : (
+                    ) : draft.done ? null : (
                       <p role="status" className="text-ink-soft">
                         {draft.question.image
                           ? 'Looking at the image…'

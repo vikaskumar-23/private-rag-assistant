@@ -5,6 +5,7 @@ from typing import Annotated
 from fastapi import APIRouter, File, HTTPException, UploadFile
 
 from app.deps import StateDep
+from app.rag.llm import OllamaError
 from app.schemas import Transcript
 from app.speech import TranscriptionError
 from app.uploads import read_limited
@@ -30,5 +31,7 @@ def transcribe(state: StateDep, audio: Annotated[UploadFile, File()]) -> dict:
         return state.transcriber.transcribe(str(path))
     except TranscriptionError as exc:
         raise HTTPException(400, str(exc)) from exc
+    except OllamaError as exc:  # the hosted copy's GPU is at its daily limit
+        raise HTTPException(503, str(exc)) from exc
     finally:
         path.unlink(missing_ok=True)

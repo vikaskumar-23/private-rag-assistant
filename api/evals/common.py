@@ -14,8 +14,9 @@ from typing import Any
 
 from app.config import API_DIR, ChunkingSettings, RetrievalSettings, Settings
 from app.rag.embed import Embedder, EmbeddingCache
-from app.rag.ingest import extract_pages, make_chunks
+from app.rag.ingest import make_chunks
 from app.rag.llm import OllamaClient
+from app.rag.pdf import extract_pages
 from app.rag.retrieve import Reranker, Retriever
 from app.rag.types import ChunkRecord, Passage
 from app.rag.vectors import VectorStore
@@ -30,8 +31,8 @@ def load_testset(path: Path | None = None) -> list[dict[str, Any]]:
     return [json.loads(line) for line in lines if line.strip()]
 
 
-def testset_sha() -> str:
-    return hashlib.sha256((EVALS_DIR / "testset.jsonl").read_bytes()).hexdigest()[:16]
+def testset_sha(path: Path | None = None) -> str:
+    return hashlib.sha256((path or EVALS_DIR / "testset.jsonl").read_bytes()).hexdigest()[:16]
 
 
 def load_corpus(documents: Iterable[str] | None = None) -> dict[str, list[str]]:
@@ -73,8 +74,9 @@ def make_retriever(
     embedder: Embedder,
     cfg: RetrievalSettings,
     reranker: Any = None,
+    overlap: int = 0,
 ) -> Retriever:
-    retriever = Retriever(store, embedder, cfg, reranker)
+    retriever = Retriever(store, embedder, cfg, reranker, overlap)
     retriever.reload(chunks)
     return retriever
 
@@ -173,21 +175,13 @@ def write_report(name: str, data: dict[str, Any]) -> Path:
     return path
 
 
-def chat_options(settings: Settings, max_tokens: int | None = None) -> dict[str, Any]:
-    """The same generation options the app uses (fixed seed, so reruns are comparable)."""
-    options: dict[str, Any] = {
-        "temperature": settings.chat.temperature,
-        "num_ctx": settings.chat.num_ctx,
-        "num_predict": max_tokens or settings.chat.max_tokens,
-        "seed": settings.chat.seed,
-    }
-    if settings.ollama.num_gpu is not None:
-        options["num_gpu"] = settings.ollama.num_gpu
-    return options
-
-
 def judge_options(settings: Settings) -> dict[str, Any]:
-    options: dict[str, Any] = {"temperature": 0, "seed": settings.chat.seed}
+    # num_ctx: Ollama's own default depends on the GPU, and a small one could cut the passages off
+    options: dict[str, Any] = {
+        "temperature": 0,
+        "seed": settings.chat.seed,
+        "num_ctx": settings.chat.num_ctx,
+    }
     if settings.ollama.num_gpu is not None:
         options["num_gpu"] = settings.ollama.num_gpu
     return options
@@ -221,7 +215,7 @@ def app_retriever(settings: Settings, embedder: Embedder) -> Retriever:
     store, chunks = build_index(load_corpus(), settings.chunking, embedder)
     cfg = settings.retrieval
     reranker = Reranker(cfg.reranker_model) if cfg.rerank else None
-    return make_retriever(store, chunks, embedder, cfg, reranker)
+    return make_retriever(store, chunks, embedder, cfg, reranker, settings.chunking.overlap)
 
 
 def passage_texts(passages: list[Passage]) -> list[str]:

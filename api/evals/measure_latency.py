@@ -13,12 +13,12 @@ import time
 from typing import Any
 
 from app.config import load_settings
+from app.rag.llm import chat_options
 from app.rag.prompt import build_messages
 from app.rag.retrieve import should_refuse
 from evals.benchmark_models import gpu_name, gpu_share
 from evals.common import (
     app_retriever,
-    chat_options,
     eval_embedder,
     generate,
     load_testset,

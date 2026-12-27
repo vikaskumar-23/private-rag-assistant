@@ -9,6 +9,7 @@ from fastapi.testclient import TestClient
 from app import repo
 from app.auth import routes
 from app.auth.store import AccountStore
+from app.rag.llm import StreamPart
 from tests.test_accounts_api import PASSWORD, _signup, _upload, accounts_client  # noqa: F401
 
 JSON = {"Content-Type": "application/json"}
@@ -99,6 +100,19 @@ def test_signed_out_questions_are_limited_per_address(c):
     assert blocked.status_code == 429 and "1 questions" in blocked.json()["detail"]
 
 
+def test_a_question_that_fails_is_not_counted(c, fake_ollama):
+    c.state.settings.accounts.signed_out_questions_per_day = 1
+    c.state.settings.accounts.server_questions_per_day = 1
+    visitor = {"X-Visitor": str(uuid.uuid4())}
+    for body, status in (({"session_id": "none", "content": "hi"}, 404), ({}, 422)):
+        assert c.post("/api/chat", data=body, headers=visitor).status_code == status
+    fake_ollama.error = "the model is off"
+    assert "the model is off" in _ask(c, visitor).text
+    fake_ollama.error = None
+    assert _ask(c, visitor).status_code == 200
+    assert _ask(c, visitor).status_code == 429
+
+
 def test_the_server_has_a_daily_limit_of_its_own(c):
     c.state.settings.accounts.server_questions_per_day = 1
     assert _ask(c, _signup(c, "ann@example.com")).status_code == 200
@@ -114,6 +128,18 @@ def test_sign_ups_are_limited_per_address(c):
     _signup(c, "bob@example.com")
     body["email"] = "cat@example.com"
     assert c.post("/api/auth/signup", json=body).status_code == 429
+
+
+def test_sign_ups_have_a_daily_limit_for_the_whole_server(c):
+    c.state.settings.accounts.server_signups_per_day = 1
+    _signup(c, "ann@example.com")
+    other = {"X-Forwarded-For": "203.0.113.7"}
+    body = {"email": "ann@example.com", "password": PASSWORD}
+    assert c.post("/api/auth/signup", json=body, headers=other).status_code == 429
+    c.state.settings.accounts.server_signups_per_day = 2
+    assert c.post("/api/auth/signup", json=body, headers=other).status_code == 409
+    body["email"] = "bob@example.com"  # the refused sign-up was given back
+    assert c.post("/api/auth/signup", json=body, headers=other).status_code == 201
 
 
 def test_parallel_requests_cannot_pass_the_daily_limits(c):
@@ -138,6 +164,19 @@ def test_ten_wrong_passwords_block_the_address_for_a_while(c):
     for times in routes._failed_logins.values():
         times[:] = [t - 901 for t in times]
     assert _login(c).status_code == 200
+
+
+def test_made_up_addresses_do_not_allow_more_password_guesses(c):
+    _signup(c, "ann@example.com")
+
+    def guess(n, email="ann@example.com", password="wrong password"):
+        body = {"email": email, "password": password}
+        address = {"X-Forwarded-For": f"203.0.113.{n}"}
+        return c.post("/api/auth/login", json=body, headers=address).status_code
+
+    assert [guess(n) for n in range(10)] == [401] * 10
+    assert guess(11, "ANN@example.com", PASSWORD) == 429
+    assert guess(12, "bob@example.com") == 401  # other accounts are not blocked
 
 
 def test_address_keys_are_deleted_after_two_days(tmp_path):
@@ -188,7 +227,7 @@ def test_a_document_deleted_while_it_is_indexed_leaves_nothing(c, tmp_path, monk
     ann = _signup(c, "ann@example.com")
     (doc,) = _upload(c, ann, tmp_path).json()
     (user_id,) = [r["id"] for r in c.app.state.accounts.store._run("SELECT id FROM users")]
-    state = c.app.state.accounts.users.get(user_id)[0]
+    state = c.app.state.accounts.users.get(user_id)
     add = state.store.add
 
     def delete_then_add(*args, **kwargs):  # the delete arrives while the vectors are written
@@ -219,3 +258,69 @@ def test_half_a_character_is_a_wrong_input_not_a_crash(c, method, path, body):
     session = c.post("/api/sessions", headers=ann, json={}).json()["id"]
     url = path.replace("{session}", session)
     assert c.request(method, url, content=body, headers={**ann, **JSON}).status_code == 422
+
+
+# Callers that make up their address, and visitors as a group
+
+
+def _made_up(n):
+    return {"X-Visitor": str(uuid.uuid4()), "X-Forwarded-For": f"203.0.113.{n}"}
+
+
+def test_made_up_addresses_cannot_use_up_the_questions_of_accounts(c):
+    c.state.settings.accounts.server_questions_per_day = 5
+    ann = _signup(c, "ann@example.com")
+    answers = [_ask(c, _made_up(n)) for n in range(5)]
+    assert [a.status_code for a in answers] == [200] * 3 + [429] * 2  # 60% of 5
+    assert "Sign in" in answers[-1].json()["detail"]
+    assert _ask(c, ann).status_code == 200
+
+
+def test_made_up_addresses_cannot_use_up_the_sign_ups_of_a_day(c):
+    c.state.settings.accounts.server_signups_per_day = 5
+
+    def signup(client, n):
+        body = {"email": f"user{n}@example.com", "password": PASSWORD}
+        return client.post("/api/auth/signup", json=body, headers=_made_up(n)).status_code
+
+    assert [signup(c, n) for n in range(5)] == [201] * 4 + [429]  # 80% of 5
+    elsewhere = TestClient(c.app, headers={"X-PrivateRAG": "1"}, client=("198.51.100.1", 1))
+    assert signup(elsewhere, 6) == 201
+
+
+def test_a_visitor_is_kept_until_their_answer_has_ended(c, fake_ollama, monkeypatch):
+    accounts, asking = c.app.state.accounts, str(uuid.uuid4())
+    accounts.visitors.max_live = 1
+    held = []
+
+    def stream(*args, **kwargs):
+        accounts.visitors.get(str(uuid.uuid4()))  # someone new arrives while the answer is written
+        held.extend(accounts.visitors._held)
+        yield StreamPart("Hello")
+        yield StreamPart("", True, {})
+
+    monkeypatch.setattr(fake_ollama, "chat_stream", stream)
+    assert "Hello" in _ask(c, {"X-Visitor": asking}).text
+    assert held == [asking]
+    assert asking in accounts.visitors._states
+    c.get("/api/sessions")  # refused, without a visitor id
+    assert accounts.visitors._held == []
+
+
+def test_old_failed_sign_ins_do_not_pile_up():
+    now = routes.time.time()
+    routes._failed_logins.update({f"addr:{n}": [now - 1000] for n in range(10_000)})
+    routes._failed_logins["addr:recent"] = [now - 10]
+    routes._failed(401, "Wrong", "addr:new")
+    assert set(routes._failed_logins) == {"addr:recent", "addr:new"}
+
+
+def test_an_accounts_file_of_an_older_version_gets_the_new_column(tmp_path):
+    store = AccountStore(tmp_path / "a.sqlite")
+    store.take("questions", {"server": 5})
+    store._run("ALTER TABLE usage DROP COLUMN seconds")
+    store.close()
+    store = AccountStore(tmp_path / "a.sqlite")
+    store.add_seconds(["server"], 2.5)
+    assert (store.count("server"), store.count("server", "seconds")) == (1, 2.5)
+    store.close()

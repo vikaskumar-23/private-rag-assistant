@@ -170,6 +170,22 @@ def test_accounts_from_both_containers_of_a_redeploy_are_kept(tmp_path):
     saved.close()
 
 
+def test_counts_are_merged_when_the_common_version_lacks_a_new_column(tmp_path):
+    def start(live):
+        store = AccountStore(live / DB)
+        store.take("questions", {"server": 100})
+        store._run("ALTER TABLE usage DROP COLUMN seconds")
+        store.close()
+
+    old, new = _two_containers(tmp_path, "_accounts", start)
+    a, b = AccountStore(old.live / "_accounts" / DB), AccountStore(new.live / "_accounts" / DB)
+    a.add_seconds(["server"], 20), b.add_seconds(["server"], 5)
+    old.save("_accounts", chroma=False)
+    new.save("_accounts", chroma=False)
+    assert (b.count("server"), b.count("server", "seconds")) == (1, 25)
+    a.close(), b.close()
+
+
 def test_an_account_made_on_the_other_container_is_found_before_the_next_save(tmp_path):
     old, new = _two_containers(tmp_path, "_accounts", lambda live: AccountStore(live / DB).close())
     a, b = AccountStore(old.live / "_accounts" / DB), AccountStore(new.live / "_accounts" / DB)

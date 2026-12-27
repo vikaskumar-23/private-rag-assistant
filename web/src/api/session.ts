@@ -5,6 +5,7 @@ const VISITOR_KEY = 'privaterag-visitor'
 let token: string | null = null
 let email: string | null = null
 let password = false
+let changes = 0 // of the session, to notice one that happens during a refresh
 const listeners = new Set<() => void>()
 
 export function visitorId(): string {
@@ -35,6 +36,7 @@ export function subscribe(listener: () => void): () => void {
 }
 
 function set(next: { access_token: string; email: string; has_password: boolean } | null) {
+  changes += 1
   token = next?.access_token ?? null
   email = next?.email ?? null
   password = next?.has_password ?? false
@@ -58,8 +60,12 @@ async function refused(response: Response): Promise<never> {
   const body = (await response.json().catch(() => null)) as { detail?: unknown } | null
   const detail = body?.detail
   if (typeof detail === 'string') throw new Error(detail)
-  const { code, message } = (detail ?? {}) as { code?: string; message?: string }
-  if (code === 'link_required') throw new LinkRequired(message)
+  const { code, message, can_replace } = (detail ?? {}) as {
+    code?: string
+    message?: string
+    can_replace?: boolean
+  }
+  if (code === 'link_required') throw new LinkRequired(message, can_replace)
   throw new Error(message ?? 'Something went wrong. Try again.')
 }
 
@@ -69,8 +75,17 @@ export async function signIn(kind: 'login' | 'signup', address: string, password
   set(await response.json())
 }
 
-/** A password account already uses this email; its password is needed once to add Google to it. */
-export class LinkRequired extends Error {}
+/** A password account already uses this email; its password is needed once to add Google to it.
+ * With `canReplace` the owner of the email can remove that password instead. */
+export class LinkRequired extends Error {
+  canReplace: boolean
+  constructor(message?: string, canReplace = false) {
+    super(message)
+    this.canReplace = canReplace
+  }
+}
+
+export type GoogleLink = { link_password: string } | { replace_password: true }
 
 /** The id Google's button needs; empty if Google sign-in is off or the server cannot be reached. */
 export async function googleClientId(): Promise<string> {
@@ -83,18 +98,23 @@ export async function googleClientId(): Promise<string> {
   }
 }
 
-export async function signInWithGoogle(credential: string, linkPassword?: string) {
-  const response = await post('/api/auth/google', { credential, link_password: linkPassword })
+export async function signInWithGoogle(credential: string, link?: GoogleLink) {
+  const response = await post('/api/auth/google', { credential, ...link })
   if (!response.ok) await refused(response)
   set(await response.json())
 }
 
+/** False if there is no new token. Only a refused cookie (401) ends the session: a server or
+ * network that fails for a moment must not sign anyone out. */
 export async function refresh(): Promise<boolean> {
+  const before = changes
   try {
     const response = await post('/api/auth/refresh')
-    if (!response.ok) return false
-    set(await response.json())
-    return true
+    const next = response.ok ? await response.json() : null
+    // Signed in or out meanwhile: this answer is about the old session.
+    if (changes !== before) return token !== null
+    if (next || response.status === 401) set(next)
+    return response.ok
   } catch {
     return false
   }

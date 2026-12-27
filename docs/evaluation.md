@@ -16,7 +16,8 @@ Sources, licences and checksums: [`api/evals/corpus/SOURCES.md`](../api/evals/co
 drafted by an AI agent and checked against the source pages by a second AI model, not by a person: 62
 of 63 expected answers matched their page and none of the 15 unanswerable ones is answered anywhere in
 the six PDFs. The one mismatch, q061, was corrected (all adoption amounts go
-in box 12 with code T, not only the excess); the app had refused q061, so no score changed. Each question names
+in box 12 with code T, not only the excess); the app had refused q061 in the run of that
+time, so no score changed. Each question names
 the page that answers it, so a reviewer can check it against the PDF:
 
 | Type | Count | What it tests |
@@ -143,8 +144,10 @@ app than 60 of 63.
 The tables above use six documents and questions made for this project. This test uses questions
 from outside it: the English part of [ViDoRe V3 HR](https://huggingface.co/datasets/vidore/vidore_v3_hr)
 (CC BY 4.0, [paper](https://arxiv.org/abs/2601.08620)), 14 European Commission reports with 1,110
-pages and 318 questions. People marked which pages answer each question. 193 questions have at least one page
-with the whole answer; the others need several pages. Every question comes with a reference answer.
+pages and 318 questions. People wrote 167 of them and a language model 151 (`written_by` in the question
+file). People checked which pages answer each question. 193 questions have at least one page
+with the whole answer; the others need several pages. The reference answers come from people's answers, which a
+language model merged into one per question.
 
 The rules, committed before the first run (`evals/run_hr.py`):
 
@@ -163,7 +166,9 @@ What it cannot show: none of these questions is unanswerable, so refusals are me
 sets only; and the judge is a model, not a person.
 
 **Result for the search: no change.** On the choosing questions the app's search was at most 5 questions
-behind the best one. On the 200 others, re-ranking did not find the right page more often than the same
+behind the best one. Only the chunks of 1,200 characters reached the 5 of rule 2 (96 against 91); they were in the
+answer test already and lost there by rule 4. The search was also run on the 200 others without re-ranking and with
+vectors alone, for comparison; this chose nothing. There, re-ranking did not find the right page more often than the same
 search without it, or than vectors alone; both differences could be chance (p = 0.30 and 0.20). The
 large gain from re-ranking on the project's own questions does not carry over to these documents.
 
@@ -199,8 +204,7 @@ Of the 200 final questions, 22 were answered correctly only with the chosen sett
 <!-- /results:hr_answers -->
 
 Most answers still miss at least one key fact: these questions often need several pages, and the
-model is small. A reading of 26 of the judge's marks (13 "correct", 13 "not correct", by an AI model,
-not by a person) found no undeserved "correct" and four "not correct" that were strict.
+model is small. No person has checked the judge's marks.
 
 **The project's own questions with the same setting.** These did not choose anything; they show that the
 change does not hurt, and that the refusals stay right:
@@ -329,8 +333,7 @@ uv run python -m evals.label_answers
 
 It shows 30 answered questions one by one (question, reference answer, passages, answer, but not
 the judge's verdict), asks two yes/no questions for each, then recomputes the agreement and the
-tables. `--list`, `--show qNNN` and `--label qNNN --faithful yes --correct no` do the same one
-answer at a time.
+tables.
 
 Labels go to `api/evals/judge_labels.jsonl` (not there yet). Each stores a hash
 of the answer text it was written for, and agreement only counts labels whose answer is unchanged

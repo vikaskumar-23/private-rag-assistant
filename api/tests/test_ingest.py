@@ -5,15 +5,13 @@ import pytest
 
 from app.config import ChunkingSettings
 from app.rag.ingest import (
-    PdfError,
     chunk_fixed,
     chunk_semantic,
-    clean_page,
-    extract_pages,
     make_chunks,
     neighbour_distances,
     split_sentences,
 )
+from app.rag.pdf import PdfError, clean_page, extract_pages
 from tests.fakes import bag_of_words_vector
 from tests.pdfs import make_pdf
 

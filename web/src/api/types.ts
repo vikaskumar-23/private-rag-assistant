@@ -67,6 +67,8 @@ export interface ProcessProgress {
   pages: number
   chunks: number
   failed: number
+  /** Why the last failed document failed, if there is a useful reason. */
+  error?: string | null
 }
 
 export interface PageText {

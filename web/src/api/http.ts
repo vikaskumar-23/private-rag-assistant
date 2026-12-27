@@ -66,16 +66,6 @@ export function createHttpClient(baseUrl: string, options: HttpOptions = {}): Ap
     createSession: () => request('/api/sessions', json('POST', {})),
     deleteSession: (id) => request(`/api/sessions/${id}`, { method: 'DELETE' }),
     listMessages: (id) => request(`/api/sessions/${id}/messages`),
-    getScope: async (id) =>
-      (await request<{ document_ids: string[] }>(`/api/sessions/${id}/scope`)).document_ids,
-    setScope: async (id, documentIds) =>
-      (
-        await request<{ document_ids: string[] }>(
-          `/api/sessions/${id}/scope`,
-          json('PUT', { document_ids: documentIds }),
-        )
-      ).document_ids,
-
     async *sendMessage(input: SendMessageInput, signal?: AbortSignal): AsyncIterable<ChatEvent> {
       const form = new FormData()
       form.set('session_id', input.sessionId)

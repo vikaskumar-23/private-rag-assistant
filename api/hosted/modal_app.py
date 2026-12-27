@@ -8,7 +8,8 @@
 - worker: Ollama (chat, vision, embeddings), the re-ranker and Whisper, on one T4. It scales to
   zero after one idle minute; at most one runs. Models are baked into the image at build time.
 Cost guards: one container of each, short idle windows, per-account and per-address question
-limits and a server-wide daily cap (kept on the Volume, so they survive scaling to zero).
+limits, server-wide daily caps, and a limited share of both the questions and the GPU time for
+visitors without an account (kept on the Volume, so they survive scaling to zero).
 """
 
 import os
@@ -93,7 +94,6 @@ def _download_models() -> None:
 def _build_samples() -> None:
     """The sample documents, processed at build time so signed-out visitors can ask at once."""
     import shutil
-    import sys
 
     sys.path.insert(0, "/root/api")
     _start_ollama()
@@ -165,48 +165,6 @@ def _model_blobs() -> dict[str, list[Path]]:
     return blobs
 
 
-@app.function(image=image, gpu="T4", timeout=1200)
-def probe_boot() -> dict:
-    """Measurement only (`modal run hosted/modal_app.py::probe_boot`): load both models twice with
-    a large CUDA kernel cache, restarting Ollama in between. A fast second load means the boot
-    time is the CUDA driver compiling kernels, which a saved cache can skip."""
-    import httpx
-
-    sys.path.insert(0, "/root/api")
-    from app.rag.llm import OllamaClient
-
-    env = {**os.environ, "CUDA_CACHE_MAXSIZE": str(4 * 2**30), "CUDA_CACHE_PATH": "/tmp/cuda"}
-    out: dict = {}
-    for attempt in ("first", "second"):
-        log = open(f"/tmp/ollama-{attempt}.log", "w")  # noqa: SIM115
-        server = subprocess.Popen(["ollama", "serve"], stdout=log, stderr=log, env=env)
-        while True:
-            try:
-                httpx.get("http://127.0.0.1:11434/api/version", timeout=1)
-                break
-            except httpx.HTTPError:
-                time.sleep(0.5)
-        client = OllamaClient("http://127.0.0.1:11434", 600, "10m")
-        started = time.time()
-        client.embed(EMBED_MODEL, ["warm up"])
-        out[f"{attempt}_embed_s"] = round(time.time() - started, 1)
-        started = time.time()
-        client.chat(
-            CHAT_MODEL, [{"role": "user", "content": "Say ok."}], options={"num_predict": 1}
-        )
-        out[f"{attempt}_chat_s"] = round(time.time() - started, 1)
-        server.terminate()
-        server.wait()
-        time.sleep(2)
-    du = subprocess.run(["du", "-sm", "/tmp/cuda"], capture_output=True, text=True).stdout
-    out["cuda_cache_mb"] = du.split()[0] if du else "0"
-    print(out)
-    for line in Path("/tmp/ollama-first.log").read_text().splitlines():
-        if any(k in line for k in ("inference compute", "compute=", "library=", "started in")):
-            print(line[:300])
-    return out
-
-
 @app.cls(
     image=image,
     gpu=["T4", "L4"],  # an L4 only when no T4 is free
@@ -219,10 +177,10 @@ class Worker:
     @modal.enter()
     def start(self) -> None:
         import subprocess
-        import sys
         import threading
 
         booted = time.time()
+        self.stopped: set[str] = set()  # answers nobody reads any more
         phases: list[str] = []
 
         def mark(name: str) -> None:  # boot timing per step, printed once ready
@@ -278,12 +236,24 @@ class Worker:
         return self.client.chat(model, messages, options=options, format=format)
 
     @modal.method()
-    def chat_stream(self, model: str, messages: list, options: dict | None = None):
+    def chat_stream(
+        self, model: str, messages: list, options: dict | None = None, answer_id: str = ""
+    ):
         started, first = time.time(), None
         for part in self.client.chat_stream(model, messages, options=options):
+            if answer_id in self.stopped:
+                self.stopped.discard(answer_id)
+                print(f"timing chat: stopped after {time.time() - started:.1f} s")
+                return
             first = first or time.time() - started
             yield part.content, part.done, part.stats
         print(f"timing chat: first token {first or 0:.1f} s, all {time.time() - started:.1f} s")
+
+    @modal.method()
+    def stop_chat(self, answer_id: str) -> None:
+        """Ends that chat_stream at its next word. Modal's own cancel would shut the container down,
+        because its calls run at the same time in threads."""
+        self.stopped.add(answer_id)
 
     @modal.method()
     def embed(self, model: str, inputs: list[str], options: dict | None = None) -> list:
@@ -322,7 +292,6 @@ class Worker:
 @modal.concurrent(max_inputs=32)
 @modal.asgi_app()
 def web():
-    import os
     import sys
     from datetime import UTC, datetime
 
@@ -337,13 +306,14 @@ def web():
     from app.rag.llm import ModelInfo
     from app.state import AppState
     from hosted.remote import (
-        GpuLimitError,
         RemoteOllama,
         RemoteReranker,
         RemoteTranscriber,
         WorkerStatus,
+        add_worker_routes,
         gpu_seconds_per_day,
     )
+    from hosted.saving import log_failures, save_after_writes
     from hosted.storage import Storage
 
     worker = Worker()
@@ -357,14 +327,16 @@ def web():
     settings.accounts.server_questions_per_day = 100
     # A college or a phone network shares one address, so several people can sign up from it.
     settings.accounts.signups_per_address_per_day = 10
+    settings.limits.max_audio_mb = 2  # minutes of recorded speech; 25 MB can be hours of GPU time
     settings.cors_origins = [o for o in os.environ.get("PRAG_CORS_ORIGINS", "").split(",") if o]
     paths = settings.paths.model_copy(update={"data_dir": "/tmp/app"})
     settings = settings.model_copy(update={"paths": paths})
 
+    @log_failures
     def saved(user: str, chroma: bool) -> None:
         if storage.save(user, chroma=chroma) and user != "_accounts":
             # Rows from the other container of a redeploy came in: search the same documents.
-            fastapi_app.state.accounts.users.get(user)[0].reload_index()
+            fastapi_app.state.accounts.users.get(user).reload_index()
 
     accounts_db = storage.open_live("_accounts") / "privaterag.sqlite"
     gpu_log = AccountStore(accounts_db)
@@ -375,7 +347,8 @@ def web():
 
         def add_gpu(self, seconds: float, start: bool = False) -> None:
             gpu_log.add_gpu(seconds, start)
-            saved("_accounts", False)
+            if start:  # the rest is saved after the request, see save_after_writes
+                saved("_accounts", False)
 
     status = WorkerStatus(
         worker,
@@ -400,50 +373,20 @@ def web():
         "forget_user": storage.forget,
         "catch_up": lambda: storage.catch_up("_accounts"),
         "store_path": accounts_db,
+        "gpu": status,
     }
     template.hosting = hosting  # read by create_app when accounts are on
     fastapi_app = create_app(template)
 
-    @fastapi_app.post("/api/worker/start")
-    def start_worker() -> dict:
-        try:
-            status.start()
-        except GpuLimitError as exc:
-            return {"state": "limit", "detail": str(exc)}
-        return {"state": status.state(), "gpu": status.gpu}
-
-    @fastapi_app.get("/api/worker/status")
-    def worker_status() -> dict:
-        state = status.state()
-        if state == "asleep" and status.over_limit():
-            return {"state": "limit", "waited_s": 0}
-        waited = time.time() - status.started_at if state == "starting" else 0
-        return {"state": state, "waited_s": round(waited), "gpu": status.gpu}
+    add_worker_routes(fastapi_app, status)
 
     @fastapi_app.middleware("http")
-    async def save_after_writes(request: Request, call_next):
+    async def refuse_when_full(request: Request, call_next):
         if request.method == "POST" and request.url.path == "/api/documents":
             used = await run_in_threadpool(storage.total_bytes)
             if used > VOLUME_CAP_BYTES:  # keep the Volume well inside the free storage
                 return JSONResponse({"detail": "The hosted copy is full. Try the samples."}, 507)
-        response = await call_next(request)
-        user = getattr(request.state, "user_id", None)
-        path = request.url.path
-        if request.method in ("POST", "PUT", "DELETE") and response.status_code < 400:
-            if path.startswith("/api/auth/") and path != "/api/auth/refresh":
-                await run_in_threadpool(saved, "_accounts", False)  # before the response
-            elif user and path != "/api/documents/process":
-                chroma = request.method == "DELETE" and path.startswith("/api/documents/")
-                body = response.body_iterator
+        return await call_next(request)
 
-                async def then_save():
-                    async for chunk in body:
-                        yield chunk
-                    await run_in_threadpool(saved, user, chroma)
-                    if path == "/api/chat":
-                        await run_in_threadpool(saved, "_accounts", False)  # question counts
-
-                response.body_iterator = then_save()
-        return response
-
+    save_after_writes(fastapi_app, saved)
     return fastapi_app

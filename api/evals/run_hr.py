@@ -10,6 +10,7 @@ The rules were fixed before the first run (docs/evaluation.md, "A public questio
 - Answers: the setup with the most correct answers wins. Setups within TIE questions of the
   best count as equal, and the one that sends the model the least text wins.
 - `report` runs today's app and the winner once on the 200 and is published whatever it shows.
+A stopped run goes on with --resume, which refuses answers made with other settings.
 Needs evals.fetch_hr first. Quality only: no timings, because this runs on another machine.
 """
 
@@ -23,7 +24,8 @@ from typing import Any
 
 from app.config import Settings, load_settings
 from app.rag.embed import Embedder, EmbeddingCache
-from app.rag.ingest import extract_pages
+from app.rag.llm import chat_options
+from app.rag.pdf import extract_pages
 from app.rag.prompt import build_messages, is_refusal, parse_citations
 from app.rag.retrieve import Reranker, Retriever
 from app.rag.types import Passage
@@ -31,14 +33,15 @@ from evals.common import (
     REPORTS_DIR,
     append_jsonl,
     build_index,
-    chat_options,
     generate,
+    guard_checkpoint,
     load_testset,
     make_retriever,
     ollama_client,
     passage_texts,
     read_jsonl,
     run_metadata,
+    testset_sha,
     write_report,
 )
 from evals.judge import VERDICT_SCHEMA, build_judge_messages, parse_verdict
@@ -63,24 +66,25 @@ class Setup:
 
 
 APP = Setup("app")
+VECTOR = Setup("vector", mode="vector", rerank=False)
+HYBRID = Setup("hybrid", rerank=False)
+BIGGER = [Setup("app-800", 800, 150), Setup("app-1200", 1200, 200)]
 SEARCH = [
     APP,
-    Setup("vector", mode="vector", rerank=False),
-    Setup("hybrid", rerank=False),
+    VECTOR,
+    HYBRID,
     Setup("keyword", mode="keyword", rerank=False),
     Setup("vector-rerank", mode="vector"),
     Setup("recursive-app", chunking="recursive"),
     Setup("mxbai-vector", mode="vector", rerank=False, embed_model="mxbai-embed-large"),
     Setup("mxbai-app", embed_model="mxbai-embed-large"),
-    Setup("app-800", 800, 150),
-    Setup("app-1200", 1200, 200),
+    *BIGGER,
 ]
 ANSWERS = [
     APP,
     Setup("app-near1", neighbours=1),
     Setup("app-near2", neighbours=2),
-    Setup("app-800", 800, 150),
-    Setup("app-1200", 1200, 200),
+    *BIGGER,
 ]
 
 
@@ -122,8 +126,9 @@ def pick(rows: list[dict[str, Any]]) -> str:
 
 
 class Bench:
-    def __init__(self, settings: Settings, device: str) -> None:
+    def __init__(self, settings: Settings, device: str, resume: bool = False) -> None:
         self.settings = settings
+        self.resume = resume
         self.dir = settings.data_dir / "eval" / "hr"
         self.client = ollama_client(settings)
         self.cache = EmbeddingCache(settings.data_dir / "cache" / "eval_embeddings.sqlite")
@@ -151,7 +156,8 @@ class Bench:
             }
         )
         store, chunks = self.indexes[key]
-        return make_retriever(store, chunks, embedder, cfg, self.reranker if s.rerank else None)
+        reranker = self.reranker if s.rerank else None
+        return make_retriever(store, chunks, embedder, cfg, reranker, s.overlap)
 
     def search(self, s: Setup, questions: list[dict[str, Any]]) -> dict[str, Any]:
         # The whole candidate list, so that ten different pages are ranked where possible.
@@ -178,11 +184,29 @@ class Bench:
 
     def answers(self, s: Setup, questions: list[dict[str, Any]], part: str) -> dict[str, Any]:
         """Answers as the app gives them, graded against the dataset's reference answer. Each
-        graded answer is saved at once, so a stopped run continues where it was."""
-        path = self.dir / f"answers_{part}_{s.id}.jsonl"
+        graded answer is saved at once, so a stopped run can go on with --resume."""
+        name = f"answers_{part}_{s.id}"
+        path = self.dir / f"{name}.jsonl"
+        if self.resume and path.exists() and not (self.dir / f"{name}_meta.json").exists():
+            raise SystemExit(f"{path} does not say which settings made it. Run without --resume.")
+        model, options = self.settings.eval.answer_model, chat_options(self.settings)
+        guard_checkpoint(
+            self.dir,
+            name,
+            {
+                "setup": asdict(s),
+                "answer_model": model,
+                "judge_model": JUDGE,
+                "retrieval": self.settings.retrieval.model_dump(),
+                "options": options,
+                "testset_sha": testset_sha(self.dir / "questions.jsonl"),
+            },
+            self.resume,
+        )
+        if not self.resume:
+            path.unlink(missing_ok=True)
         done = {r["id"]: r for r in read_jsonl(path)}
         todo = [q for q in questions if q["id"] not in done]
-        model = self.settings.eval.answer_model
         retriever = self.retriever(s, self.settings.retrieval.top_k)
         found = {
             q["id"]: retriever.with_neighbours(retriever.retrieve(q["question"], None))
@@ -191,7 +215,7 @@ class Bench:
 
         def write(q: dict[str, Any]) -> str:
             messages = build_messages(q["question"], [], found[q["id"]])
-            return generate(self.client, model, messages, chat_options(self.settings))["answer"]
+            return generate(self.client, model, messages, options)["answer"]
 
         def grade(q: dict[str, Any], answer: str) -> dict[str, Any]:
             passages = found[q["id"]]
@@ -246,14 +270,56 @@ class Bench:
         return result
 
 
+def answer_setups(search: list[dict[str, Any]]) -> list[Setup]:
+    """The setups that write answers: ANSWERS, plus the best search if it beats the app's enough."""
+    best = max(search, key=lambda r: (r["found_top5"], r["ndcg_at_10"]))
+    app = next(r for r in search if r["id"] == APP.id)
+    if best["found_top5"] < app["found_top5"] + MIN_GAIN or best["id"] in {s.id for s in ANSWERS}:
+        return ANSWERS
+    return [*ANSWERS, next(s for s in SEARCH if s.id == best["id"])]
+
+
+def choose(bench: Bench, questions: list[dict[str, Any]]) -> dict[str, Any]:
+    search = [bench.search(s, questions) for s in SEARCH]
+    answers = [bench.answers(s, questions, "choose") for s in answer_setups(search)]
+    return {"search": search, "answers": answers, "winner": pick(answers)}
+
+
+def final_report(
+    bench: Bench, questions: list[dict[str, Any]], chosen: dict[str, Any]
+) -> dict[str, Any]:
+    winner = Setup(**next(a["setup"] for a in chosen["answers"] if a["id"] == chosen["winner"]))
+    search = [
+        bench.search(s, questions)
+        for s in {s.id: s for s in [APP, VECTOR, HYBRID, winner]}.values()
+    ]
+    answers = {
+        s.id: bench.answers(s, questions, "report")
+        for s in {APP.id: APP, winner.id: winner}.values()
+    }
+    found = {r["id"]: {q: k is not None and k <= 5 for q, k in r["ranks"].items()} for r in search}
+    pairs = {f"search: app, {o}": paired(found["app"], found[o]) for o in found if o != "app"}
+    if winner != APP:
+        pairs[f"answers: {winner.id}, app"] = paired(
+            answers[winner.id]["correct_by_question"], answers["app"]["correct_by_question"]
+        )
+    return {
+        "winner": winner.id,
+        "search": search,
+        "answers": list(answers.values()),
+        "paired": pairs,
+    }
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("part", choices=["choose", "report"])
     parser.add_argument("--where", required=True, help="the machine, for the report")
     parser.add_argument("--device", default="cpu", help="where the re-ranker runs")
+    parser.add_argument("--resume", action="store_true", help="keep the answers already saved")
     args = parser.parse_args()
     settings = load_settings()
-    bench = Bench(settings, args.device)
+    bench = Bench(settings, args.device, args.resume)
     choosing, reporting = split(load_testset(bench.dir / "questions.jsonl"))
     meta = {
         **run_metadata(),
@@ -264,36 +330,13 @@ def main() -> None:
         "rules": {"choose": CHOOSE, "seed": SEED, "min_gain": MIN_GAIN, "tie": TIE},
     }
     if args.part == "choose":
-        search = [bench.search(s, choosing) for s in SEARCH]
-        candidates = list(ANSWERS)
-        best = max(search, key=lambda r: (r["found_top5"], r["ndcg_at_10"]))
-        tested = {s.id for s in ANSWERS}
-        if best["found_top5"] >= search[0]["found_top5"] + MIN_GAIN and best["id"] not in tested:
-            candidates.append(next(s for s in SEARCH if s.id == best["id"]))
-        answers = [bench.answers(s, choosing, "choose") for s in candidates]
-        winner = pick(answers)
-        print("winner:", winner, flush=True)
-        report = {**meta, "search": search, "answers": answers, "winner": winner}
-        write_report("hr_choose", report)
-        return
-    chosen = json.loads((REPORTS_DIR / "hr_choose.json").read_text(encoding="utf-8"))
-    winner = Setup(**next(a["setup"] for a in chosen["answers"] if a["id"] == chosen["winner"]))
-    setups = {s.id: s for s in [APP, SEARCH[1], SEARCH[2], winner]}
-    search = [bench.search(s, reporting) for s in setups.values()]
-    answers = [
-        bench.answers(s, reporting, "report") for s in {APP.id: APP, winner.id: winner}.values()
-    ]
-    found = {r["id"]: {q: k is not None and k <= 5 for q, k in r["ranks"].items()} for r in search}
-    pairs = {f"search: app, {o}": paired(found["app"], found[o]) for o in found if o != "app"}
-    if winner != APP:
-        pairs[f"answers: {winner.id}, app"] = paired(
-            answers[1]["correct_by_question"], answers[0]["correct_by_question"]
-        )
-    write_report(
-        "hr_report",
-        {**meta, "winner": winner.id, "search": search, "answers": answers, "paired": pairs},
-    )
-    print(pairs, flush=True)
+        report = choose(bench, choosing)
+        print("winner:", report["winner"], flush=True)
+    else:
+        chosen = json.loads((REPORTS_DIR / "hr_choose.json").read_text(encoding="utf-8"))
+        report = final_report(bench, reporting, chosen)
+        print(report["paired"], flush=True)
+    write_report(f"hr_{args.part}", {**meta, **report})
 
 
 if __name__ == "__main__":

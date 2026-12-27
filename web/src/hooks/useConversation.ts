@@ -63,6 +63,7 @@ export function useConversation(sessionId: string | undefined, onSettled: () => 
       const controller = new AbortController()
       abortRef.current = controller
       const imageUrl = outgoing.image ? URL.createObjectURL(outgoing.image) : null
+      let notSent = true // until the server's first event
       setSendError(null)
       setDraft({
         question: outgoing,
@@ -78,6 +79,7 @@ export function useConversation(sessionId: string | undefined, onSettled: () => 
           { sessionId: target, ...outgoing },
           controller.signal,
         )) {
+          notSent = false
           if (event.event === 'token') {
             setDraft((d) => d && { ...d, answer: d.answer + event.data.t })
           } else if (event.event === 'done') {
@@ -92,7 +94,10 @@ export function useConversation(sessionId: string | undefined, onSettled: () => 
       } finally {
         abortRef.current = null
         await load()
-        setDraft(null)
+        // The server stored nothing of a refused question: keep it on the page with the reason.
+        setDraft((d) =>
+          notSent && d && !controller.signal.aborted ? { ...d, imageUrl: null, done: true } : null,
+        )
         if (imageUrl) URL.revokeObjectURL(imageUrl)
         onSettled()
       }

@@ -75,9 +75,11 @@ test('signing in with Google starts the same kind of session', async () => {
 test('Google sign-in tells a needed password apart from other refusals', async () => {
   const refusal = (detail: unknown) => new Response(JSON.stringify({ detail }), { status: 409 })
   vi.spyOn(globalThis, 'fetch')
-    .mockResolvedValueOnce(refusal({ code: 'link_required', message: 'exists' }))
+    .mockResolvedValueOnce(refusal({ code: 'link_required', message: 'exists', can_replace: true }))
     .mockResolvedValueOnce(refusal({ code: 'email_taken', message: 'Another Google account.' }))
-  await expect(signInWithGoogle('t')).rejects.toBeInstanceOf(LinkRequired)
+  const needed = await signInWithGoogle('t').catch((err: unknown) => err)
+  expect(needed).toBeInstanceOf(LinkRequired)
+  expect((needed as LinkRequired).canReplace).toBe(true)
   await expect(signInWithGoogle('t')).rejects.toThrow('Another Google account.')
 })
 
@@ -89,4 +91,44 @@ test('no client id is the same as Google sign-in being off', async () => {
   expect(await googleClientId()).toBe('client-1')
   expect(await googleClientId()).toBe('')
   expect(await googleClientId()).toBe('')
+})
+
+async function signedIn(token: string) {
+  vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(ok({ access_token: token, email: 'a@b.co' }))
+  await signIn('login', 'a@b.co', 'correct horse')
+}
+
+test('a session that was ended elsewhere is forgotten, one the server cannot check is kept', async () => {
+  await signedIn('kept')
+  const fetchMock = vi.spyOn(globalThis, 'fetch')
+  fetchMock.mockResolvedValueOnce(new Response('{}', { status: 503 }))
+  expect(await refresh()).toBe(false)
+  fetchMock.mockRejectedValueOnce(new TypeError('offline'))
+  expect(await refresh()).toBe(false)
+  expect(authHeaders().Authorization).toBe('Bearer kept')
+  fetchMock.mockResolvedValueOnce(new Response('{}', { status: 401 }))
+  expect(await refresh()).toBe(false)
+  expect(authHeaders().Authorization).toBeUndefined()
+  expect(currentUser()).toBeNull()
+})
+
+test('a late refresh answer changes neither a newer sign-in nor a sign-out', async () => {
+  let answer: (response: Response) => void = () => {}
+  const fetchMock = vi.spyOn(globalThis, 'fetch')
+  const slowRefresh = () => {
+    fetchMock.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)))
+    return refresh()
+  }
+  let pending = slowRefresh()
+  await signedIn('new')
+  answer(new Response('{}', { status: 401 }))
+  expect(await pending).toBe(true)
+  expect(authHeaders().Authorization).toBe('Bearer new')
+
+  pending = slowRefresh()
+  fetchMock.mockResolvedValueOnce(new Response(null, { status: 204 }))
+  await signOut()
+  answer(ok({ access_token: 'old', email: 'a@b.co' }))
+  expect(await pending).toBe(false)
+  expect(currentUser()).toBeNull()
 })

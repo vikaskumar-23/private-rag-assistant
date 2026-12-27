@@ -56,8 +56,11 @@ class FakeOllama:
             yield StreamPart(word)
         yield StreamPart("", done=True, stats={"eval_count": len(words), "eval_duration": 1})
 
-    def chat(self, model: str, messages: list[dict[str, Any]], **_: Any) -> str:
-        return "".join(p.content for p in self.chat_stream(model, messages))
+    def chat(
+        self, model: str, messages: list[dict[str, Any]], *, options: dict | None = None
+    ) -> str:
+        parts = self.chat_stream(model, messages, options=options)
+        return "".join(p.content for p in parts)
 
     def embed(
         self, model: str, inputs: list[str], options: dict | None = None

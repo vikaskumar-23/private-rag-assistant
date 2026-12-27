@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react'
+import { act, fireEvent, render, screen } from '@testing-library/react'
 import * as session from '../api/session'
 import { AccountMenu } from './AccountMenu'
 
@@ -22,4 +22,24 @@ test('signed in: shows the email and offers sign out', () => {
   render(<AccountMenu onChange={() => {}} />)
   expect(screen.getByText('a@b.co')).toBeInTheDocument()
   expect(screen.getByRole('button', { name: 'Sign out' })).toBeInTheDocument()
+})
+
+test('a session that ended elsewhere clears the page once, a visitor keeps theirs', async () => {
+  const fetchMock = vi
+    .spyOn(globalThis, 'fetch')
+    .mockImplementation(async () => new Response('{}', { status: 401 }))
+  const onChange = vi.fn()
+  render(<AccountMenu onChange={onChange} />)
+  await act(() => session.refresh())
+  expect(onChange).not.toHaveBeenCalled()
+
+  fetchMock.mockResolvedValueOnce(
+    new Response(JSON.stringify({ access_token: 'abc', email: 'a@b.co', has_password: true })),
+  )
+  await act(() => session.signIn('login', 'a@b.co', 'correct horse'))
+  expect(onChange).not.toHaveBeenCalled()
+
+  await act(() => session.refresh())
+  await act(() => session.refresh())
+  expect(onChange).toHaveBeenCalledTimes(1)
 })

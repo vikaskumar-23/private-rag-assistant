@@ -259,6 +259,14 @@ def test_public_question_tables_mark_the_winner_and_leave_gaps_where_nothing_ran
     assert "22 were answered correctly only with the chosen setting and 5 only without" in answers
     assert "| Keywords only (BM25) | 77 | 0.500 | - | - |" in hr_search_table(choose, final)
 
+    # The rules also allow today's app to win, or another search setup to join the answer test.
+    choose["winner"], final["paired"] = "app", {}
+    choose["answers"].append(row("mxbai-app", 118, 30))
+    answers = hr_answers_table(choose, final)
+    assert "(used) | 25 | 56 |" in answers and "sign test" not in answers
+    assert "| Hybrid + re-rank, larger embedding model | 30 | - |" in answers
+    assert answers.endswith("Judge: `a judge`. Run on a server.")
+
 
 def test_neighbours_table_counts_questions_and_skips_refusals_that_cannot_be_right() -> None:
     run = {"answerable": 63, "faithfulness": 0.9, "correctness": 57 / 63, "false_refusal": 3 / 63}

@@ -134,8 +134,6 @@ export function createShowcaseClient(
     },
     deleteSession: async () => demoOnly(),
     listMessages: async (id) => [...(messages[id] ?? [])],
-    getScope: async () => [],
-    setScope: async (_id, ids) => ids,
     async *sendMessage(input): AsyncIterable<ChatEvent> {
       const recorded = recordings(await fixtures()).find((r) => r.content === input.content)
       if (!recorded) demoOnly()

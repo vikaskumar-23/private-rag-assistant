@@ -119,7 +119,7 @@ cited answer and signing out. `PRAG_CHECK_SIGNED_OUT_ONLY=1` stops before the ac
 the environment: `modal deploy hosted/modal_app.py`.
 
 - **web** (CPU): the FastAPI app, no models. Each account's data is a local working copy saved to a
-  small Modal Volume by `hosted/storage.py` (new versions, pointer file switched last). During a
+  small Modal Volume by `hosted/saving.py` and `hosted/storage.py` (new versions, pointer file switched last). During a
   redeploy the old and the new container run side by side for a while. The one that saves second
   adds the other one's rows to its own copy first (`hosted/merge.py`), so neither side's accounts,
   chats or documents are lost. A document that was processed in the other container shows as added
@@ -138,6 +138,10 @@ the environment: `modal deploy hosted/modal_app.py`.
   waited 12 minutes for a free L4, so there is none; an L4 start may still compile its kernels (not
   measured). The page asks it to start and polls `/api/worker/status`, so no web
   request (capped at 150 s by the host) waits through a cold start.
+- Stop, or a closed page: the web function tells the worker (`Worker.stop_chat`), which then ends the
+  model's answer at its next word. Closing the stream is not enough: in a test on Modal the worker's
+  generator ran on to its end. Modal's own cancel would shut the container down, because one container
+  serves several calls at once.
 - The site reaches the backend through a Vercel rewrite of `/api`, so the sign-in cookie is
   first-party.
 - Secrets (`PRAG_TOKEN_SECRET`, `PRAG_ADDRESS_SECRET`) live in the Modal Secret `privaterag-hosted`,
@@ -153,7 +157,21 @@ the environment: `modal deploy hosted/modal_app.py`.
 - Stored for an account: email, password hash (none for a Google-only account), Google's account id
   if Google is used, and when it was made. Google's token, name and picture are not stored.
 - Limits: 30 questions a day per account, 10 without an account per address, a server-wide daily cap,
-  20 documents and 50 MB (documents and chat images) per account.
+  20 documents and 50 MB (documents and chat images) per account, 2 MB per audio file. New accounts:
+  10 a day per address and 100 in all. A question that is refused or fails before the first word is
+  not counted.
+- Shares, so that one caller with made-up addresses cannot use up the day for everyone (`AccountSettings`
+  in `config.py`): all visitors without an account together get at most 60% of the day's questions and
+  GPU time, one account or address at most 50% of the GPU time, and one connecting address at most 80%
+  of the questions, GPU time and new accounts. Visitors of the website all connect through Vercel's
+  addresses, which is why the last share is that high. The time the GPU is awake counts for whoever
+  asked it for something last.
+- Chats without an account are temporary: when more than 20 visitors are open, the one idle for longest
+  is closed and its copy deleted, but never while one of its requests is running.
+- If a save to the Volume fails, the request still succeeds and the log has the error. The change is
+  stored with the next save that works.
+- Ten wrong passwords block the address and the email for 15 minutes. The address alone would not be
+  enough: a caller who skips the website can make it up. Google sign-in still works meanwhile.
 - Signing out ends every session of the account, on all devices. Addresses are kept only as a keyed
   hash, for today and yesterday.
 - Uploaded PDFs are first read in a child process with a 120 s time limit and, on Linux, a 1 GB memory
@@ -179,8 +197,8 @@ December had $1.43 billed when this was set, and its last 7 days cost at most $6
 (65 min/day at $0.90/h) plus $2.34 of web function, about $10.57 for the month.
 
 The cap is on GPU time, not only on starts: each start books its 1-minute idle tail at once and
-every awake spell adds its length (`hosted/remote.py`, `WorkerStatus`), kept in the accounts database
-so a restart does not reset it. A cap on starts alone would not bound processing, which keeps one
+the working time is added as model calls end (`hosted/remote.py`, `WorkerStatus`), kept in the
+accounts database so a restart does not reset it. A cap on starts alone would not bound processing, which keeps one
 start awake for as long as files arrive. The overshoot is the last idle tail plus a call that began
 before the limit. Past the cap the page says so and when
 answers return.

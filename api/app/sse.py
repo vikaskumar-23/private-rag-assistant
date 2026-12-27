@@ -34,7 +34,8 @@ def with_heartbeat(events: Iterator[str], every_s: float = 10) -> Iterator[str]:
                 close()
             items.put(end)
 
-    threading.Thread(target=pump, daemon=True).start()
+    worker = threading.Thread(target=pump, daemon=True)
+    worker.start()
     try:
         while True:
             try:
@@ -49,3 +50,4 @@ def with_heartbeat(events: Iterator[str], every_s: float = 10) -> Iterator[str]:
             yield item
     finally:
         stop.set()
+        worker.join(5)  # the answer so far is stored before the hosted copy saves the database

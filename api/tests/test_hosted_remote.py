@@ -38,7 +38,7 @@ def fake_worker():
     return SimpleNamespace(
         chat=Method(lambda model, messages, options=None, format=None: "described"),
         chat_stream=Method(
-            lambda model, messages, options=None: iter(
+            lambda model, messages, options=None, answer_id="": iter(
                 [("Hi ", False, None), ("", True, {"eval_count": 2})]
             )
         ),
@@ -58,7 +58,26 @@ def fake_worker():
             ]
         ),
         ping=Method(lambda: "ready"),
+        stop_chat=Method(lambda answer_id: None),
     )
+
+
+def test_only_an_answer_that_is_left_early_is_stopped_on_the_worker():
+    worker, stopped, asked = fake_worker(), [], []
+
+    def words(model, messages, options=None, answer_id=""):
+        asked.append(answer_id)
+        yield from [("Hi ", False, None), ("there", False, None)]
+
+    worker.chat_stream, worker.stop_chat = Method(words), Method(stopped.append)
+    ollama = RemoteOllama(worker, WorkerStatus(worker))
+    list(ollama.chat_stream("m", []))
+    assert stopped == []
+    left = ollama.chat_stream("m", [])
+    next(left)
+    left.close()
+    assert stopped == [asked[1]] and asked[0] != asked[1]
+    assert ollama.status.calls == 0
 
 
 def test_the_proxy_has_the_ollama_client_methods_the_app_uses(tmp_path):
@@ -112,6 +131,18 @@ def test_starts_past_the_daily_gpu_time_are_refused(tmp_path):
     with pytest.raises(GpuLimitError):
         status.start()
     assert store.gpu_today() == (390.0, 3)  # the boot ping counts as 10 s of work
+    store.close()
+
+
+def test_time_asleep_does_not_count_as_gpu_time(tmp_path):
+    worker, clock = fake_worker(), [0.0]
+    store = AccountStore(tmp_path / "a.sqlite")
+    status = WorkerStatus(worker, 120, lambda: clock[0], budget=store, limit_s=300)
+    RemoteOllama(worker, status).embed("e", ["a"])
+    clock[0] = 100
+    assert status.spent_s() == 220  # 120 booked for the idle tail, 100 awake
+    clock[0] = 1500
+    assert status.state() == "asleep" and not status.over_limit()
     store.close()
 
 
@@ -173,4 +204,65 @@ def test_the_limit_message_says_when_live_answers_return(tmp_path):
     assert status.over_limit()  # the start booked a 120 s idle tail
     with pytest.raises(GpuLimitError, match="5:30 am India time"):
         status.wake()
+    store.close()
+
+
+def test_a_failed_save_does_not_book_the_same_awake_time_again(tmp_path, monkeypatch):
+    clock, store = [0.0], AccountStore(tmp_path / "a.sqlite")
+    status = WorkerStatus(fake_worker(), 60, lambda: clock[0], budget=store)
+    status.start()
+    assert status.state() == "ready"
+    clock[0] = 40
+    status.used()
+    clock[0] = 200
+    add_gpu = store.add_gpu
+
+    def booked_but_not_saved(seconds, start=False):
+        add_gpu(seconds, start)
+        raise OSError("the volume is away")
+
+    monkeypatch.setattr(store, "add_gpu", booked_but_not_saved)
+    for _ in range(3):
+        with pytest.raises(OSError):
+            status.start()
+        clock[0] += 100
+    monkeypatch.undo()
+    seconds, starts = store.gpu_today()
+    assert seconds - 60 * starts == 40  # the first spell, once
+    store.close()
+
+
+def test_a_cold_model_call_is_one_start_however_long_it_takes(tmp_path):
+    worker, clock = fake_worker(), [0.0]
+    store = AccountStore(tmp_path / "a.sqlite")
+    status = WorkerStatus(worker, 60, lambda: clock[0], budget=store)
+    ollama = RemoteOllama(worker, status)
+
+    def cold(query, texts):
+        clock[0] = 30
+        assert status.state() == "starting"
+        ollama.embed("e", ["a"])  # someone else asks while the first call boots the worker
+        return [1.0]
+
+    worker.rerank = Method(cold)
+    RemoteReranker(worker, status).score("q", ["a"])
+    # 60 s of idle tail and 30 s of work, stored now: this process may end before the next start.
+    assert store.gpu_today() == (90.0, 1)
+    assert status.spent_s() == 90
+    store.close()
+
+
+def test_a_cold_stream_that_is_stopped_leaves_the_worker_awake(tmp_path):
+    worker, clock = fake_worker(), [0.0]
+    store = AccountStore(tmp_path / "a.sqlite")
+    status = WorkerStatus(worker, 60, lambda: clock[0], budget=store)
+    answer = RemoteOllama(worker, status).chat_stream("m", [])
+    next(answer)
+    clock[0] = 90
+    assert status.state() == "ready"
+    answer.close()
+    clock[0] = 100
+    assert status.state() == "ready"  # it sleeps 60 s after the reader left
+    status.wake()
+    assert store.gpu_today() == (150.0, 1)  # one start and 90 s of work
     store.close()

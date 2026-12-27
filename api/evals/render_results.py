@@ -289,17 +289,19 @@ def hr_answers_table(choose: dict[str, Any], final: dict[str, Any]) -> str:
         "|---|---|---|---|",
     ]
     for a in choose["answers"]:
-        name = READ_NAMES[a["id"]]
+        name = READ_NAMES.get(a["id"]) or HR_NAMES[a["id"]]
         rows.append(
             f"| {f'**{name}** (used)' if a['id'] == choose['winner'] else name} | {a['correct']} "
             f"| {other[a['id']]['correct'] if a['id'] in other else '-'} | {a['mean_chars']:,} |"
         )
-    pair = final["paired"][f"answers: {choose['winner']}, app"]
-    return "\n".join(rows) + (
-        f"\n\nOf the {m} final questions, {pair['only_first']} were answered correctly only with "
+    pair = final["paired"].get(f"answers: {choose['winner']}, app")  # none when the app won
+    compared = pair and (
+        f"Of the {m} final questions, {pair['only_first']} were answered correctly only with "
         f"the chosen setting and {pair['only_second']} only without it "
         f"(sign test, p = {pair['p']:.4f}). "
-        f"Judge: `{final['judge_model']}`. Run on {final['where']}."
+    )
+    return "\n".join(rows) + (
+        f"\n\n{compared or ''}Judge: `{final['judge_model']}`. Run on {final['where']}."
     )
 
 
