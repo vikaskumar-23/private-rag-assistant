@@ -215,6 +215,21 @@ export interface ExtraComparisonsReport {
   }[]
 }
 
+/** Public questions from outside the project (evals/run_hr.py): "choose" picks, "report" checks. */
+export interface PublicReport {
+  where: string
+  judge_model: string
+  winner: string
+  search: { id: string; questions: number; found_top5: number }[]
+  answers: { id: string; questions: number; correct: number; mean_chars: number }[]
+}
+
+/** The project's own questions with 0, 1 and 2 neighbouring chunks. */
+export interface NeighboursReport {
+  used: number
+  runs: { questions: string; neighbours: number; answerable: number; correctness: number }[]
+}
+
 export interface ImagesReport {
   generated_at: string
   where: string
@@ -292,4 +307,7 @@ export interface Results {
   extra_comparisons?: ExtraComparisonsReport | null
   extra_reworded?: ExtraComparisonsReport | null
   images?: ImagesReport | null
+  hr_choose?: PublicReport | null
+  hr_report?: PublicReport | null
+  neighbours?: NeighboursReport | null
 }

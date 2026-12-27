@@ -127,3 +127,49 @@ test('labels from a second AI are never called a person check', () => {
   ).toBeInTheDocument()
   expect(screen.queryByText(/labelled by a person/)).not.toBeInTheDocument()
 })
+
+test('longer passages: the final public questions are shown, the choosing ones in the details', () => {
+  const report = { where: 'a college server', judge_model: 'gemma4:31b', winner: 'app-near1' }
+  const row = (id: string, questions: number, correct: number) => ({
+    id,
+    questions,
+    correct,
+    mean_chars: 2000,
+  })
+  const search = [
+    { id: 'app', questions: 200, found_top5: 158 },
+    { id: 'hybrid', questions: 200, found_top5: 165 },
+  ]
+  const answers = {
+    ...results.answers!,
+    items: results.answers!.items!.map((i) => ({ ...i, refused_before_model: false })),
+  }
+  render(
+    <ExperimentsView
+      results={{
+        ...results,
+        answers,
+        hr_choose: {
+          ...report,
+          search: [],
+          answers: [row('app', 118, 25), row('app-near1', 118, 36)],
+        },
+        hr_report: { ...report, search, answers: [row('app', 200, 56), row('app-near1', 200, 73)] },
+        neighbours: {
+          used: 1,
+          runs: [{ questions: 'reworded', neighbours: 1, answerable: 63, correctness: 46 / 63 }],
+        },
+      }}
+    />,
+  )
+  expect(
+    screen.getByText(/answered 73 of 200 public questions correctly instead of 56/),
+  ).toBeVisible()
+  expect(screen.getByText(/no clear difference \(158 with it, 165 without\)/)).toBeVisible()
+  expect(screen.getByText(/36 of 118/)).toBeInTheDocument()
+  expect(
+    screen.getByText(/Public questions: gemma4:31b.*Our own: qwen3.5:4b-q8_0/),
+  ).toBeInTheDocument()
+  expect(screen.getByText(/The model decides\. It refused 15 of the 15/)).toBeInTheDocument()
+  expect(screen.queryByText(/came from the score/)).not.toBeInTheDocument()
+})
