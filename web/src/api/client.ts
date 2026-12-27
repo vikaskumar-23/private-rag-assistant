@@ -21,6 +21,8 @@ export interface ApiClient {
   deleteSession(id: string): Promise<void>
   listMessages(sessionId: string): Promise<Message[]>
   sendMessage(input: SendMessageInput, signal?: AbortSignal): AsyncIterable<ChatEvent>
+  /** Ends the answer being written in this chat; resolves once what it has so far is stored. */
+  stopAnswer(sessionId: string): Promise<void>
   transcribe(audio: Blob, filename: string): Promise<Transcript>
   listDocuments(): Promise<DocumentInfo[]>
   uploadDocuments(files: File[]): Promise<DocumentInfo[]>

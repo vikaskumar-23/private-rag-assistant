@@ -178,6 +178,7 @@ export function createShowcaseClient(
         },
       }
     },
+    stopAnswer: async () => {},
     transcribe: async () => demoOnly(),
     listDocuments: async (): Promise<DocumentInfo[]> =>
       (await fixtures()).documents.map((d) =>

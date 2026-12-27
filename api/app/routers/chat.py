@@ -1,7 +1,10 @@
 import logging
 import re
 import sqlite3
+import threading
+import time
 import uuid
+from collections.abc import Iterator
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, File, Form, HTTPException, Request, Response, UploadFile
@@ -13,6 +16,7 @@ from app.deps import ConnDep, StateDep
 from app.schemas import Message, Scope, Session, SessionCreate
 from app.services.chat import stream_answer
 from app.sse import with_heartbeat
+from app.state import AppState
 from app.uploads import (
     IMAGE_TYPES,
     UPLOAD,
@@ -76,6 +80,32 @@ def set_scope(session_id: str, body: Scope, conn: ConnDep) -> Scope:
     return Scope(document_ids=repo.get_scope(conn, session_id))
 
 
+def _stoppable(
+    state: AppState, session_id: str, stop: threading.Event, events: Iterator[str]
+) -> Iterator[str]:
+    """Lists the answer in `state.answering` until it has ended and is stored."""
+    state.answering[session_id] = stop
+    try:
+        yield from events
+    finally:
+        if state.answering.get(session_id) is stop:
+            del state.answering[session_id]
+
+
+@router.post("/sessions/{session_id}/stop", status_code=204)
+def stop_answer(session_id: str, state: StateDep, conn: ConnDep) -> Response:
+    """Ends the answer being written, and returns once what it has so far is stored. The page asks
+    for this because a proxy (Vercel, for the hosted copy) may not pass on a closed connection."""
+    _require_session(conn, session_id)
+    stop = state.answering.get(session_id)
+    if stop is not None:
+        stop.set()
+        deadline = time.monotonic() + 5  # it ends at the model's next word
+        while state.answering.get(session_id) is stop and time.monotonic() < deadline:
+            time.sleep(0.02)
+    return Response(status_code=204)
+
+
 def _no_limit() -> None:
     """The local app counts no questions."""
 
@@ -112,17 +142,17 @@ def chat(
         attachment = f"images/{name}"
     else:
         count_question()
-    stream = with_heartbeat(
-        stream_answer(
-            state,
-            session_id=session_id,
-            content=content.strip(),
-            kind=kind,
-            model=model,
-            attachment=attachment,
-            on_failure=give_back,
-        )
+    answer = stream_answer(
+        state,
+        session_id=session_id,
+        content=content.strip(),
+        kind=kind,
+        model=model,
+        attachment=attachment,
+        on_failure=give_back,
     )
+    stop = threading.Event()
+    stream = with_heartbeat(_stoppable(state, session_id, stop, answer), stop=stop)
     return StreamingResponse(
         stream,
         media_type="text/event-stream",

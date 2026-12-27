@@ -13,6 +13,7 @@ vi.mock('../api', () => ({
     createSession: vi.fn(),
     listMessages: vi.fn(),
     sendMessage: vi.fn(),
+    stopAnswer: vi.fn(async () => {}),
     attachmentUrl: () => '',
   },
 }))
@@ -139,6 +140,33 @@ test('a refused question stays on the page with the reason', async () => {
   expect(conversation().getByText(question)).toBeInTheDocument()
   expect(conversation().queryByRole('status')).not.toBeInTheDocument()
   expect(box()).toBeEnabled()
+})
+
+test('Stop tells the server, then closes the stream and shows what was stored', async () => {
+  const stored = [
+    { id: 1, role: 'user', kind: 'text', content: question },
+    { id: 2, role: 'assistant', kind: 'text', content: 'At least' },
+  ] as Message[]
+  vi.mocked(waitForWorker).mockResolvedValue()
+  vi.mocked(api.listMessages).mockResolvedValue([])
+  let signal: AbortSignal | undefined
+  vi.mocked(api.sendMessage).mockImplementation(async function* (_input, s) {
+    signal = s
+    yield { event: 'token', data: { t: 'At least fif' } }
+    await new Promise((resolve) => s!.addEventListener('abort', resolve))
+  })
+  vi.mocked(api.stopAnswer).mockImplementation(async () => {
+    expect(signal!.aborted).toBe(false) // closed first, the answer so far might not be stored yet
+    vi.mocked(api.listMessages).mockResolvedValue(stored)
+  })
+  render(pageAt('/chat/s4'))
+  await userEvent.type(box(), `${question}{Enter}`)
+  await conversation().findByText('At least fif')
+  await userEvent.click(screen.getByRole('button', { name: 'Stop answer' }))
+  expect(await conversation().findByText('At least')).toBeInTheDocument()
+  expect(api.stopAnswer).toHaveBeenCalledWith('s4')
+  expect(signal!.aborted).toBe(true)
+  expect(screen.getByRole('button', { name: 'Send' })).toBeInTheDocument()
 })
 
 test('the hosted copy offers no ready-made questions, only what the samples are about', async () => {

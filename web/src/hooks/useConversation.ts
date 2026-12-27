@@ -26,7 +26,7 @@ export function useConversation(sessionId: string | undefined, onSettled: () => 
   const [loadError, setLoadError] = useState<string | null>(null)
   const [draft, setDraft] = useState<Draft | null>(null)
   const [sendError, setSendError] = useState<string | null>(null)
-  const abortRef = useRef<AbortController | null>(null)
+  const stopRef = useRef<(() => void) | null>(null)
 
   const load = useCallback(async () => {
     if (!sessionId) return
@@ -54,14 +54,19 @@ export function useConversation(sessionId: string | undefined, onSettled: () => 
     }
     return () => {
       cancelled = true
-      abortRef.current?.abort()
+      stopRef.current?.()
     }
   }, [sessionId])
 
   const send = useCallback(
     async (target: string, outgoing: Outgoing) => {
       const controller = new AbortController()
-      abortRef.current = controller
+      // The server is told first: behind a proxy it may not notice that the connection was closed.
+      stopRef.current = () =>
+        void api
+          .stopAnswer(target)
+          .catch(() => {})
+          .finally(() => controller.abort())
       const imageUrl = outgoing.image ? URL.createObjectURL(outgoing.image) : null
       let notSent = true // until the server's first event
       setSendError(null)
@@ -92,7 +97,7 @@ export function useConversation(sessionId: string | undefined, onSettled: () => 
       } catch (e) {
         if (!controller.signal.aborted) setSendError((e as Error).message)
       } finally {
-        abortRef.current = null
+        stopRef.current = null
         await load()
         // The server stored nothing of a refused question: keep it on the page with the reason.
         setDraft((d) =>
@@ -105,7 +110,7 @@ export function useConversation(sessionId: string | undefined, onSettled: () => 
     [load, onSettled],
   )
 
-  const stop = useCallback(() => abortRef.current?.abort(), [])
+  const stop = useCallback(() => stopRef.current?.(), [])
 
   return { messages, loading, loadError, draft, sendError, send, stop }
 }
