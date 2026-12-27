@@ -54,7 +54,7 @@ On your own computer (`accounts.enabled` off) these routes do not exist.
 | POST | `/api/auth/google` | `{credential}`, the ID token of Google's button, in; a session out. The first time it creates the account |
 | POST | `/api/auth/refresh`, `/api/auth/logout` | New access token from the cookie / end every session |
 | GET | `/api/auth/me` | `{email, has_password}` |
-| POST / GET | `/api/worker/start`, `/api/worker/status` | Start the GPU worker / its `state` (`asleep`, `starting`, `ready`, `limit`). At the daily limit, start also sends a `detail` text |
+| POST / GET | `/api/worker/start`, `/api/worker/status` | Start the GPU worker / its `state` (`asleep`, `starting`, `ready`, `limit`). At the daily limit, start also sends a `detail` text. Start takes the same headers as a question (`Authorization` or `X-Visitor`) and answers 429 if the caller has no question or GPU time left today, 401 for a token that has ended |
 | DELETE | `/api/auth/account` | `{password}`, or `{credential}`: a Google token at most 5 minutes old for the account's own Google id |
 
 A session is `{access_token, email, has_password}` plus an httpOnly refresh cookie.
@@ -64,7 +64,8 @@ verified the email, 503 if Google's certificates cannot be fetched, and 409 with
 `detail: {code, message}` in two cases: `link_required` (a password account has this email: send the
 token again with `link_password`) and `email_taken` (the email belongs to another Google account).
 Ten failed attempts from one address in 15 minutes, of any kind, give 429. New accounts are limited to
-3 a day for each address (10 on the hosted copy), whichever way they are made. The day starts at 00:00 UTC.
+3 a day for each address (10 on the hosted copy), whichever way they are made. The day starts at 00:00 UTC. The other daily limits are in
+[development.md](development.md); reaching one gives 429 with the reason in `detail`.
 
 ## Cross-site protection
 

@@ -9,6 +9,7 @@ from fastapi.testclient import TestClient
 from app import repo
 from app.auth import routes
 from app.auth.store import AccountStore
+from app.rag.llm import StreamPart
 from tests.test_accounts_api import PASSWORD, _signup, _upload, accounts_client  # noqa: F401
 
 JSON = {"Content-Type": "application/json"}
@@ -257,3 +258,69 @@ def test_half_a_character_is_a_wrong_input_not_a_crash(c, method, path, body):
     session = c.post("/api/sessions", headers=ann, json={}).json()["id"]
     url = path.replace("{session}", session)
     assert c.request(method, url, content=body, headers={**ann, **JSON}).status_code == 422
+
+
+# Callers that make up their address, and visitors as a group
+
+
+def _made_up(n):
+    return {"X-Visitor": str(uuid.uuid4()), "X-Forwarded-For": f"203.0.113.{n}"}
+
+
+def test_made_up_addresses_cannot_use_up_the_questions_of_accounts(c):
+    c.state.settings.accounts.server_questions_per_day = 5
+    ann = _signup(c, "ann@example.com")
+    answers = [_ask(c, _made_up(n)) for n in range(5)]
+    assert [a.status_code for a in answers] == [200] * 3 + [429] * 2  # 60% of 5
+    assert "Sign in" in answers[-1].json()["detail"]
+    assert _ask(c, ann).status_code == 200
+
+
+def test_made_up_addresses_cannot_use_up_the_sign_ups_of_a_day(c):
+    c.state.settings.accounts.server_signups_per_day = 5
+
+    def signup(client, n):
+        body = {"email": f"user{n}@example.com", "password": PASSWORD}
+        return client.post("/api/auth/signup", json=body, headers=_made_up(n)).status_code
+
+    assert [signup(c, n) for n in range(5)] == [201] * 4 + [429]  # 80% of 5
+    elsewhere = TestClient(c.app, headers={"X-PrivateRAG": "1"}, client=("198.51.100.1", 1))
+    assert signup(elsewhere, 6) == 201
+
+
+def test_a_visitor_is_kept_until_their_answer_has_ended(c, fake_ollama, monkeypatch):
+    accounts, asking = c.app.state.accounts, str(uuid.uuid4())
+    accounts.visitors.max_live = 1
+    held = []
+
+    def stream(*args, **kwargs):
+        accounts.visitors.get(str(uuid.uuid4()))  # someone new arrives while the answer is written
+        held.extend(accounts.visitors._held)
+        yield StreamPart("Hello")
+        yield StreamPart("", True, {})
+
+    monkeypatch.setattr(fake_ollama, "chat_stream", stream)
+    assert "Hello" in _ask(c, {"X-Visitor": asking}).text
+    assert held == [asking]
+    assert asking in accounts.visitors._states
+    c.get("/api/sessions")  # refused, without a visitor id
+    assert accounts.visitors._held == []
+
+
+def test_old_failed_sign_ins_do_not_pile_up():
+    now = routes.time.time()
+    routes._failed_logins.update({f"addr:{n}": [now - 1000] for n in range(10_000)})
+    routes._failed_logins["addr:recent"] = [now - 10]
+    routes._failed(401, "Wrong", "addr:new")
+    assert set(routes._failed_logins) == {"addr:recent", "addr:new"}
+
+
+def test_an_accounts_file_of_an_older_version_gets_the_new_column(tmp_path):
+    store = AccountStore(tmp_path / "a.sqlite")
+    store.take("questions", {"server": 5})
+    store._run("ALTER TABLE usage DROP COLUMN seconds")
+    store.close()
+    store = AccountStore(tmp_path / "a.sqlite")
+    store.add_seconds(["server"], 2.5)
+    assert (store.count("server"), store.count("server", "seconds")) == (1, 2.5)
+    store.close()

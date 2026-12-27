@@ -5,6 +5,7 @@ const VISITOR_KEY = 'privaterag-visitor'
 let token: string | null = null
 let email: string | null = null
 let password = false
+let changes = 0 // of the session, to notice one that happens during a refresh
 const listeners = new Set<() => void>()
 
 export function visitorId(): string {
@@ -35,6 +36,7 @@ export function subscribe(listener: () => void): () => void {
 }
 
 function set(next: { access_token: string; email: string; has_password: boolean } | null) {
+  changes += 1
   token = next?.access_token ?? null
   email = next?.email ?? null
   password = next?.has_password ?? false
@@ -89,12 +91,17 @@ export async function signInWithGoogle(credential: string, linkPassword?: string
   set(await response.json())
 }
 
+/** False if there is no new token. Only a refused cookie (401) ends the session: a server or
+ * network that fails for a moment must not sign anyone out. */
 export async function refresh(): Promise<boolean> {
+  const before = changes
   try {
     const response = await post('/api/auth/refresh')
-    if (!response.ok) return false
-    set(await response.json())
-    return true
+    const next = response.ok ? await response.json() : null
+    // Signed in or out meanwhile: this answer is about the old session.
+    if (changes !== before) return token !== null
+    if (next || response.status === 401) set(next)
+    return response.ok
   } catch {
     return false
   }

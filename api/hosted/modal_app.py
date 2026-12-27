@@ -8,7 +8,8 @@
 - worker: Ollama (chat, vision, embeddings), the re-ranker and Whisper, on one T4. It scales to
   zero after one idle minute; at most one runs. Models are baked into the image at build time.
 Cost guards: one container of each, short idle windows, per-account and per-address question
-limits and a server-wide daily cap (kept on the Volume, so they survive scaling to zero).
+limits, server-wide daily caps, and a limited share of both the questions and the GPU time for
+visitors without an account (kept on the Volume, so they survive scaling to zero).
 """
 
 import os
@@ -292,14 +293,14 @@ def web():
     from app.rag.llm import ModelInfo
     from app.state import AppState
     from hosted.remote import (
-        GpuLimitError,
         RemoteOllama,
         RemoteReranker,
         RemoteTranscriber,
         WorkerStatus,
+        add_worker_routes,
         gpu_seconds_per_day,
     )
-    from hosted.saving import save_after_writes
+    from hosted.saving import log_failures, save_after_writes
     from hosted.storage import Storage
 
     worker = Worker()
@@ -318,6 +319,7 @@ def web():
     paths = settings.paths.model_copy(update={"data_dir": "/tmp/app"})
     settings = settings.model_copy(update={"paths": paths})
 
+    @log_failures
     def saved(user: str, chroma: bool) -> None:
         if storage.save(user, chroma=chroma) and user != "_accounts":
             # Rows from the other container of a redeploy came in: search the same documents.
@@ -332,7 +334,8 @@ def web():
 
         def add_gpu(self, seconds: float, start: bool = False) -> None:
             gpu_log.add_gpu(seconds, start)
-            saved("_accounts", False)
+            if start:  # the rest is saved after the request, see save_after_writes
+                saved("_accounts", False)
 
     status = WorkerStatus(
         worker,
@@ -357,25 +360,12 @@ def web():
         "forget_user": storage.forget,
         "catch_up": lambda: storage.catch_up("_accounts"),
         "store_path": accounts_db,
+        "gpu": status,
     }
     template.hosting = hosting  # read by create_app when accounts are on
     fastapi_app = create_app(template)
 
-    @fastapi_app.post("/api/worker/start")
-    def start_worker() -> dict:
-        try:
-            status.start()
-        except GpuLimitError as exc:
-            return {"state": "limit", "detail": str(exc)}
-        return {"state": status.state(), "gpu": status.gpu}
-
-    @fastapi_app.get("/api/worker/status")
-    def worker_status() -> dict:
-        state = status.state()
-        if state == "asleep" and status.over_limit():
-            return {"state": "limit", "waited_s": 0}
-        waited = time.time() - status.started_at if state == "starting" else 0
-        return {"state": state, "waited_s": round(waited), "gpu": status.gpu}
+    add_worker_routes(fastapi_app, status)
 
     @fastapi_app.middleware("http")
     async def refuse_when_full(request: Request, call_next):

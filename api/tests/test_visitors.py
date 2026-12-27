@@ -110,3 +110,20 @@ def test_a_real_app_state_releases_its_files_when_closed(tmp_path: Path, monkeyp
 
     shutil.rmtree(folder)  # fails on Windows if SQLite or ChromaDB still hold a file
     assert not folder.exists()
+
+
+def test_a_visitor_whose_request_still_runs_is_not_removed(tmp_path: Path) -> None:
+    clock = iter(range(100))
+    states = _states(tmp_path, max_live=2, clock=lambda: next(clock))
+    busy, idle, *more = (str(uuid.uuid4()) for _ in range(5))
+    running = states.hold(busy)  # the longest idle by the clock
+    other = states.get(idle)
+    states.get(more[0])
+    assert not running.closed and running.folder.exists() and other.closed
+    states.hold(more[0])
+    states.hold(more[1])  # all are in use: one more is allowed
+    assert not running.closed and len(states._states) == 3
+    for visitor in (busy, more[0], more[1]):
+        states.release(visitor)
+    states.get(more[2])
+    assert running.closed and len(states._states) == 2  # back within the limit

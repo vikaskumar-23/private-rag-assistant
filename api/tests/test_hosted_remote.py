@@ -186,3 +186,64 @@ def test_the_limit_message_says_when_live_answers_return(tmp_path):
     with pytest.raises(GpuLimitError, match="5:30 am India time"):
         status.wake()
     store.close()
+
+
+def test_a_failed_save_does_not_book_the_same_awake_time_again(tmp_path, monkeypatch):
+    clock, store = [0.0], AccountStore(tmp_path / "a.sqlite")
+    status = WorkerStatus(fake_worker(), 60, lambda: clock[0], budget=store)
+    status.start()
+    assert status.state() == "ready"
+    clock[0] = 40
+    status.used()
+    clock[0] = 200
+    add_gpu = store.add_gpu
+
+    def booked_but_not_saved(seconds, start=False):
+        add_gpu(seconds, start)
+        raise OSError("the volume is away")
+
+    monkeypatch.setattr(store, "add_gpu", booked_but_not_saved)
+    for _ in range(3):
+        with pytest.raises(OSError):
+            status.start()
+        clock[0] += 100
+    monkeypatch.undo()
+    seconds, starts = store.gpu_today()
+    assert seconds - 60 * starts == 40  # the first spell, once
+    store.close()
+
+
+def test_a_cold_model_call_is_one_start_however_long_it_takes(tmp_path):
+    worker, clock = fake_worker(), [0.0]
+    store = AccountStore(tmp_path / "a.sqlite")
+    status = WorkerStatus(worker, 60, lambda: clock[0], budget=store)
+    ollama = RemoteOllama(worker, status)
+
+    def cold(query, texts):
+        clock[0] = 30
+        assert status.state() == "starting"
+        ollama.embed("e", ["a"])  # someone else asks while the first call boots the worker
+        return [1.0]
+
+    worker.rerank = Method(cold)
+    RemoteReranker(worker, status).score("q", ["a"])
+    # 60 s of idle tail and 30 s of work, stored now: this process may end before the next start.
+    assert store.gpu_today() == (90.0, 1)
+    assert status.spent_s() == 90
+    store.close()
+
+
+def test_a_cold_stream_that_is_stopped_leaves_the_worker_awake(tmp_path):
+    worker, clock = fake_worker(), [0.0]
+    store = AccountStore(tmp_path / "a.sqlite")
+    status = WorkerStatus(worker, 60, lambda: clock[0], budget=store)
+    answer = RemoteOllama(worker, status).chat_stream("m", [])
+    next(answer)
+    clock[0] = 90
+    assert status.state() == "ready"
+    answer.close()
+    clock[0] = 100
+    assert status.state() == "ready"  # it sleeps 60 s after the reader left
+    status.wake()
+    assert store.gpu_today() == (150.0, 1)  # one start and 90 s of work
+    store.close()

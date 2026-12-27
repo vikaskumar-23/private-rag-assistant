@@ -180,6 +180,24 @@ login. One route both signs in and signs up.
 **Cost.** One dependency (`google-auth`, hosted copy only), and the hosted page loads a script from
 Google when the sign-in dialog opens. A lost Google account cannot be recovered here either.
 
+## Shares of the hosted copy's daily limits
+
+**Context.** The backend's address is public, so a caller can skip the website and send any
+`X-Forwarded-For` they like. Limits per address then stop nobody: one caller could use every question
+and GPU minute of the day.
+
+**Choice.** Limits that do not depend on what the caller claims stand next to the ones per address: a
+share for all visitors without an account together, and one per connecting address. The GPU starts only
+for a caller who may still ask something. The rest of the day is left for people with accounts.
+
+**Cost.** On a busy day visitors reach their share before the server's limit, and are asked to sign in.
+One person can still take the visitors' share for a day, and someone with many real addresses can
+make several accounts; the daily GPU cap and the monthly spending limit bound what that costs.
+
+**Not checked.** Modal's documentation says the connecting address is the client's, but not what its
+servers do with an `X-Forwarded-For` header sent by a caller. Exact limits would need a secret header that Vercel
+adds and the backend checks.
+
 ## Telemetry and privacy
 
 Chroma's anonymized telemetry and the Hugging Face hub telemetry are switched off in

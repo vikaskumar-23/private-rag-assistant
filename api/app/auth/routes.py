@@ -76,6 +76,10 @@ def _refuse_after_failures(*names: str) -> None:
 
 
 def _failed(status: int, detail: str, *names: str) -> HTTPException:
+    if len(_failed_logins) > 10_000:  # names that nobody tries again are only dropped here
+        for name, times in list(_failed_logins.items()):
+            if not times or time.time() - times[-1] > 900:
+                _failed_logins.pop(name, None)
     for name in map(str.lower, names):
         _failed_logins[name].append(time.time())
     return HTTPException(status, detail)
@@ -100,11 +104,10 @@ def _google_identity(accounts: Accounts, token: str, address: str, status: int) 
 @router.post("/signup", status_code=201)
 def signup(body: Credentials, request: Request, response: Response) -> dict:
     accounts = _accounts(request)
-    address = accounts.address(request)
-    accounts.count_signup(address)
+    counted = accounts.count_signup(request)
     user = accounts.store.create_user(body.email, hash_password(body.password))
     if user is None:
-        accounts.give_back("signups", address)
+        accounts.give_back("signups", counted)
         raise HTTPException(409, "An account with this email already exists")
     return _signed_in(response, request, accounts, user)
 
@@ -133,12 +136,12 @@ def google_sign_in(body: GoogleCredential, request: Request, response: Response)
     address = accounts.address(request)
     _refuse_after_failures(address)
     identity = _google_identity(accounts, body.credential, address, 401)
-    user = _google_account(accounts, identity, body.link_password, address)
+    user = _google_account(accounts, identity, body.link_password, request)
     return _signed_in(response, request, accounts, user)
 
 
 def _google_account(
-    accounts: Accounts, identity: GoogleIdentity, link_password: str | None, address: str
+    accounts: Accounts, identity: GoogleIdentity, link_password: str | None, request: Request
 ) -> dict:
     """The account of this Google id, never found by the email alone: anyone can register an
     email with a password without owning it, so such an account is linked only with its password."""
@@ -154,10 +157,10 @@ def _google_account(
         with _new_google_account:
             user = existing()
             if user is None:
-                accounts.count_signup(address)
+                counted = accounts.count_signup(request)
                 if created := store.create_user(identity.email, "", identity.sub):
                     return created
-                accounts.give_back("signups", address)
+                accounts.give_back("signups", counted)
                 user = existing()  # a password sign-up took the email in this moment
     if user and user["google_sub"] == identity.sub:
         return user
@@ -173,7 +176,7 @@ def _google_account(
         )
     _refuse_after_failures(user["email"])
     if not verify_password(user["password_hash"], link_password):
-        raise _failed(401, "Wrong password", address, user["email"])
+        raise _failed(401, "Wrong password", accounts.address(request), user["email"])
     if not store.link_google(user["id"], identity.sub):
         raise HTTPException(409, "This account was changed in the meantime. Please try again.")
     return user

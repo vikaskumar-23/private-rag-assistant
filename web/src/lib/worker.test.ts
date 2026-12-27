@@ -1,3 +1,4 @@
+import { signIn } from '../api/session'
 import { waitForWorker } from './worker'
 
 test('starts the worker, polls the status route, and resolves once it is ready', async () => {
@@ -41,5 +42,36 @@ test('stopping ends the wait at once and asks nothing more', async () => {
   const waiting = waitForWorker(() => stop.abort(), { intervalMs: 60_000, signal: stop.signal })
   await expect(waiting).rejects.toThrow()
   expect(fetchMock).toHaveBeenCalledTimes(1)
+  vi.restoreAllMocks()
+})
+
+test('starts it as the signed-in user, with a new token if the old one has ended', async () => {
+  const user = (access_token: string) =>
+    new Response(JSON.stringify({ access_token, email: 'a@b.co' }))
+  const fetchMock = vi
+    .spyOn(globalThis, 'fetch')
+    .mockResolvedValueOnce(user('old'))
+    .mockResolvedValueOnce(new Response('{}', { status: 401 }))
+    .mockResolvedValueOnce(user('new'))
+    .mockResolvedValueOnce(new Response('{"state":"ready"}'))
+  await signIn('login', 'a@b.co', 'correct horse')
+  await waitForWorker(() => {})
+  const sent = fetchMock.mock.calls.map(([path, init]) => [
+    path,
+    (init!.headers as Record<string, string>).Authorization,
+  ])
+  expect(sent.slice(1)).toEqual([
+    ['/api/worker/start', 'Bearer old'],
+    ['/api/auth/refresh', undefined],
+    ['/api/worker/start', 'Bearer new'],
+  ])
+  vi.restoreAllMocks()
+})
+
+test('a refused start shows the reason the server gave', async () => {
+  vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+    new Response('{"detail":"You have asked 10 questions today."}', { status: 429 }),
+  )
+  await expect(waitForWorker(() => {})).rejects.toThrow('You have asked 10 questions today.')
   vi.restoreAllMocks()
 })
