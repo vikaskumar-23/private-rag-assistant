@@ -125,6 +125,22 @@ test('the first question stays in view on the page of the new chat', async () =>
   expect(screen.queryByText(/loading the conversation/i)).not.toBeInTheDocument()
 })
 
+test('a refused question stays on the page with the reason', async () => {
+  vi.mocked(waitForWorker).mockResolvedValue()
+  vi.mocked(api.createSession).mockResolvedValueOnce({ id: 's3', title: '', created_at: '' })
+  vi.mocked(api.listMessages).mockResolvedValue([])
+  // eslint-disable-next-line require-yield
+  vi.mocked(api.sendMessage).mockImplementation(async function* () {
+    throw new Error('You have asked 10 questions today. Try tomorrow.')
+  })
+  render(page)
+  await userEvent.type(box(), `${question}{Enter}`)
+  expect(await conversation().findByRole('alert')).toHaveTextContent(/10 questions today/)
+  expect(conversation().getByText(question)).toBeInTheDocument()
+  expect(conversation().queryByRole('status')).not.toBeInTheDocument()
+  expect(box()).toBeEnabled()
+})
+
 test('the hosted copy offers no ready-made questions, only what the samples are about', async () => {
   render(page)
   expect(await conversation().findByText(/try the samples: postgresql/i)).toBeInTheDocument()

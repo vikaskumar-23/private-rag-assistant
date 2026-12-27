@@ -174,19 +174,6 @@ def write_report(name: str, data: dict[str, Any]) -> Path:
     return path
 
 
-def chat_options(settings: Settings, max_tokens: int | None = None) -> dict[str, Any]:
-    """The same generation options the app uses (fixed seed, so reruns are comparable)."""
-    options: dict[str, Any] = {
-        "temperature": settings.chat.temperature,
-        "num_ctx": settings.chat.num_ctx,
-        "num_predict": max_tokens or settings.chat.max_tokens,
-        "seed": settings.chat.seed,
-    }
-    if settings.ollama.num_gpu is not None:
-        options["num_gpu"] = settings.ollama.num_gpu
-    return options
-
-
 def judge_options(settings: Settings) -> dict[str, Any]:
     options: dict[str, Any] = {"temperature": 0, "seed": settings.chat.seed}
     if settings.ollama.num_gpu is not None:

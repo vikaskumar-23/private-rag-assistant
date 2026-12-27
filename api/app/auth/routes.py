@@ -62,16 +62,22 @@ def _public(user: dict) -> dict:
     return {"email": user["email"], "has_password": bool(user["password_hash"])}
 
 
-def _refuse_after_failures(address: str) -> None:
-    """One limit for every way to guess: passwords, Google tokens, linking and deleting."""
-    recent = [t for t in _failed_logins[address] if time.time() - t < 900]
-    _failed_logins[address] = recent
-    if len(recent) >= 10:
-        raise HTTPException(429, "Too many attempts. Wait 15 minutes.")
+def _refuse_after_failures(*names: str) -> None:
+    """One limit for every way to guess: passwords, Google tokens, linking and deleting.
+
+    Counted per address and per email: a caller can forge the address, but not the email of the
+    account to break into. Anyone can thereby block an email's password for 15 minutes."""
+    for name in map(str.lower, names):
+        recent = [t for t in _failed_logins.pop(name, []) if time.time() - t < 900]
+        if recent:
+            _failed_logins[name] = recent
+        if len(recent) >= 10:
+            raise HTTPException(429, "Too many attempts. Wait 15 minutes.")
 
 
-def _failed(address: str, status: int, detail: str) -> HTTPException:
-    _failed_logins[address].append(time.time())
+def _failed(status: int, detail: str, *names: str) -> HTTPException:
+    for name in map(str.lower, names):
+        _failed_logins[name].append(time.time())
     return HTTPException(status, detail)
 
 
@@ -88,19 +94,17 @@ def _google_identity(accounts: Accounts, token: str, address: str, status: int) 
     except UnverifiedGoogleEmail:
         raise HTTPException(403, "Google has not verified this email address") from None
     except InvalidGoogleToken:
-        raise _failed(address, status, "Google sign-in failed. Please try again.") from None
+        raise _failed(status, "Google sign-in failed. Please try again.", address) from None
 
 
 @router.post("/signup", status_code=201)
 def signup(body: Credentials, request: Request, response: Response) -> dict:
     accounts = _accounts(request)
     address = accounts.address(request)
-    limit = accounts.settings.accounts.signups_per_address_per_day
-    if accounts.store.take("signups", {address: limit}):
-        raise HTTPException(429, "Too many new accounts from this network today")
+    accounts.count_signup(address)
     user = accounts.store.create_user(body.email, hash_password(body.password))
     if user is None:
-        accounts.store.give_back("signups", address)
+        accounts.give_back_signup(address)
         raise HTTPException(409, "An account with this email already exists")
     return _signed_in(response, request, accounts, user)
 
@@ -109,10 +113,10 @@ def signup(body: Credentials, request: Request, response: Response) -> dict:
 def login(body: Credentials, request: Request, response: Response) -> dict:
     accounts = _accounts(request)
     address = accounts.address(request)
-    _refuse_after_failures(address)
+    _refuse_after_failures(address, body.email)
     user = accounts.or_catch_up(lambda: accounts.store.by_email(body.email))
     if not verify_password(user["password_hash"] if user else None, body.password) or not user:
-        raise _failed(address, 401, "Wrong email or password")
+        raise _failed(401, "Wrong email or password", address, body.email)
     return _signed_in(response, request, accounts, user)
 
 
@@ -150,12 +154,10 @@ def _google_account(
         with _new_google_account:
             user = existing()
             if user is None:
-                limit = accounts.settings.accounts.signups_per_address_per_day
-                if store.take("signups", {address: limit}):
-                    raise HTTPException(429, "Too many new accounts from this network today")
+                accounts.count_signup(address)
                 if created := store.create_user(identity.email, "", identity.sub):
                     return created
-                store.give_back("signups", address)
+                accounts.give_back_signup(address)
                 user = existing()  # a password sign-up took the email in this moment
     if user and user["google_sub"] == identity.sub:
         return user
@@ -169,8 +171,9 @@ def _google_account(
             409,
             {"code": "link_required", "message": "An account with this email already exists."},
         )
+    _refuse_after_failures(user["email"])
     if not verify_password(user["password_hash"], link_password):
-        raise _failed(address, 401, "Wrong password")
+        raise _failed(401, "Wrong password", address, user["email"])
     if not store.link_google(user["id"], identity.sub):
         raise HTTPException(409, "This account was changed in the meantime. Please try again.")
     return user
@@ -216,13 +219,13 @@ def delete_account(body: Confirmation, request: Request, response: Response) -> 
     if user is None:
         raise HTTPException(401, "Not signed in")
     address = accounts.address(request)
-    _refuse_after_failures(address)
+    _refuse_after_failures(address, user["email"])
     if body.credential:  # 403, not 401: the session itself is fine
         identity = _google_identity(accounts, body.credential, address, 403)
         if identity.sub != user["google_sub"] or identity.age_s > FRESH_S:
-            raise _failed(address, 403, "Confirm with the Google account you sign in with")
+            raise _failed(403, "Confirm with the Google account you sign in with", address)
     elif not verify_password(user["password_hash"], body.password):
-        raise _failed(address, 403, "Wrong password")
+        raise _failed(403, "Wrong password", address, user["email"])
     accounts.users.drop(user["id"])
     accounts.store.delete(user["id"])
     if forget := accounts.hosting.get("forget_user"):

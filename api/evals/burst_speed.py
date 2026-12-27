@@ -15,11 +15,10 @@ import statistics
 import time
 
 from app.config import load_settings
-from app.rag.llm import OllamaError
+from app.rag.llm import OllamaError, chat_options
 from evals.benchmark_models import benchmark_prompts, gpu_name
 from evals.common import (
     append_jsonl,
-    chat_options,
     generate,
     gpu_state,
     machine_load,

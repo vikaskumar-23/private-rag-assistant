@@ -44,13 +44,12 @@ class VisitorStates:
         self._lock = threading.Lock()
         root.mkdir(parents=True, exist_ok=True)
 
-    def get(self, visitor: str) -> tuple[Any, bool]:
-        """The visitor's state, and whether it was just created (so earlier data is gone)."""
+    def get(self, visitor: str) -> Any:
         with self._lock:
             if visitor in self._states:
                 state = self._states[visitor][0]
                 self._states[visitor] = (state, self.clock())
-                return state, False
+                return state
             while len(self._states) >= self.max_live:
                 oldest = min(self._states, key=lambda v: self._states[v][1])
                 self._remove(oldest)
@@ -59,10 +58,7 @@ class VisitorStates:
                 shutil.copytree(self.sample, folder)
             state = self.factory(folder)
             self._states[visitor] = (state, self.clock())
-            return state, True
-
-    def live(self) -> int:
-        return len(self._states)
+            return state
 
     def drop(self, visitor: str) -> None:
         """Close and delete one visitor's data now (account deletion)."""

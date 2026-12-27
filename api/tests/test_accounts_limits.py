@@ -116,6 +116,18 @@ def test_sign_ups_are_limited_per_address(c):
     assert c.post("/api/auth/signup", json=body).status_code == 429
 
 
+def test_sign_ups_have_a_daily_limit_for_the_whole_server(c):
+    c.state.settings.accounts.server_signups_per_day = 1
+    _signup(c, "ann@example.com")
+    other = {"X-Forwarded-For": "203.0.113.7"}
+    body = {"email": "ann@example.com", "password": PASSWORD}
+    assert c.post("/api/auth/signup", json=body, headers=other).status_code == 429
+    c.state.settings.accounts.server_signups_per_day = 2
+    assert c.post("/api/auth/signup", json=body, headers=other).status_code == 409
+    body["email"] = "bob@example.com"  # the refused sign-up was given back
+    assert c.post("/api/auth/signup", json=body, headers=other).status_code == 201
+
+
 def test_parallel_requests_cannot_pass_the_daily_limits(c):
     c.state.settings.accounts.signups_per_address_per_day = 3
 
@@ -138,6 +150,19 @@ def test_ten_wrong_passwords_block_the_address_for_a_while(c):
     for times in routes._failed_logins.values():
         times[:] = [t - 901 for t in times]
     assert _login(c).status_code == 200
+
+
+def test_made_up_addresses_do_not_allow_more_password_guesses(c):
+    _signup(c, "ann@example.com")
+
+    def guess(n, email="ann@example.com", password="wrong password"):
+        body = {"email": email, "password": password}
+        address = {"X-Forwarded-For": f"203.0.113.{n}"}
+        return c.post("/api/auth/login", json=body, headers=address).status_code
+
+    assert [guess(n) for n in range(10)] == [401] * 10
+    assert guess(11, "ANN@example.com", PASSWORD) == 429
+    assert guess(12, "bob@example.com") == 401  # other accounts are not blocked
 
 
 def test_address_keys_are_deleted_after_two_days(tmp_path):
@@ -188,7 +213,7 @@ def test_a_document_deleted_while_it_is_indexed_leaves_nothing(c, tmp_path, monk
     ann = _signup(c, "ann@example.com")
     (doc,) = _upload(c, ann, tmp_path).json()
     (user_id,) = [r["id"] for r in c.app.state.accounts.store._run("SELECT id FROM users")]
-    state = c.app.state.accounts.users.get(user_id)[0]
+    state = c.app.state.accounts.users.get(user_id)
     add = state.store.add
 
     def delete_then_add(*args, **kwargs):  # the delete arrives while the vectors are written

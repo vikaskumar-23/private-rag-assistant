@@ -1,3 +1,4 @@
+import logging
 import re
 import sqlite3
 import uuid
@@ -5,6 +6,7 @@ from typing import Annotated, Literal
 
 from fastapi import APIRouter, File, Form, HTTPException, Response, UploadFile
 from fastapi.responses import FileResponse, StreamingResponse
+from starlette.background import BackgroundTask
 
 from app import repo
 from app.deps import ConnDep, StateDep
@@ -21,6 +23,7 @@ from app.uploads import (
 )
 
 router = APIRouter(prefix="/api")
+log = logging.getLogger(__name__)
 
 
 def _require_session(conn: sqlite3.Connection, session_id: str) -> None:
@@ -44,7 +47,10 @@ def delete_session(session_id: str, state: StateDep, conn: ConnDep) -> Response:
     if not repo.delete_session(conn, session_id):
         raise HTTPException(404, "Session not found")
     for relative in attachments:
-        (state.uploads_dir / relative).unlink(missing_ok=True)
+        try:
+            (state.uploads_dir / relative).unlink(missing_ok=True)
+        except OSError:  # e.g. still open on Windows; the chat itself is already gone
+            log.warning("Could not remove an image of deleted chat %s", session_id)
     return Response(status_code=204)
 
 
@@ -109,6 +115,7 @@ def chat(
         stream,
         media_type="text/event-stream",
         headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+        background=BackgroundTask(stream.close),  # Starlette does not close it: Stop needs this
     )
 
 

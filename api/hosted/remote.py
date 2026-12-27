@@ -56,8 +56,10 @@ class WorkerStatus:
 
     def spent_s(self) -> float:
         booked = self.budget.gpu_today()[0] if self.budget else 0.0
-        awake = self.clock() - self.spell_start if self.spell_start is not None else 0.0
-        return booked + max(0.0, awake)
+        if self.spell_start is None:
+            return booked
+        end = self.last_used if self.state() == "asleep" else self.clock()
+        return booked + max(0.0, end - self.spell_start)
 
     def over_limit(self) -> bool:
         return self.spent_s() >= self.limit_s()

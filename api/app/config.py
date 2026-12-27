@@ -78,6 +78,7 @@ class AccountSettings(_Section):
     questions_per_day: int = 30
     signed_out_questions_per_day: int = 10
     signups_per_address_per_day: int = 3
+    server_signups_per_day: int = 100
     server_questions_per_day: int = 300
     google_client_id: str = ""  # public, not a secret; empty turns Sign in with Google off
     max_documents: int = 20

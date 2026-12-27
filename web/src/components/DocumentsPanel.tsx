@@ -201,7 +201,9 @@ export function DocumentsPanel({
           </p>
         )}
         {progress && !running && progress.failed > 0 && (
-          <p className="mt-2 text-sm text-danger">{progress.failed} could not be read.</p>
+          <p className="mt-2 text-sm text-danger">
+            {progress.failed} could not be read{progress.error ? `: ${progress.error}` : ''}.
+          </p>
         )}
         {error && (
           <p role="alert" className="mt-2 text-sm text-danger">

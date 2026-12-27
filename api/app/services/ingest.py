@@ -13,7 +13,8 @@ from pathlib import Path
 
 from app import repo
 from app.rag.ingest import extract_pages, make_chunks
-from app.rag.pdf import extract_pages_limited
+from app.rag.llm import OllamaError, model_options
+from app.rag.pdf import ParseLimitError, PdfError, extract_pages_limited
 from app.rag.prompt import DESCRIBE_IMAGE
 from app.state import AppState
 
@@ -23,6 +24,8 @@ log = logging.getLogger(__name__)
 # marked "processing" but missing here was left by a process that stopped, and is claimed again.
 RUNNING: set[tuple[str, str]] = set()
 _RUNNING_LOCK = threading.Lock()
+
+DESCRIPTION_TOKENS = 4096  # a full page of small print takes about 2,000
 
 
 @dataclass
@@ -35,6 +38,7 @@ class Progress:
     pages: int = 0
     chunks: int = 0
     failed: int = 0
+    error: str | None = None  # why the last failed document failed
 
 
 def start_processing(state: AppState) -> list[dict] | None:
@@ -109,10 +113,12 @@ def ingest_document(state: AppState, document_id: str, progress: Progress | None
             progress.pages += len(pages)
             progress.chunks += len(chunks)
             return True
-        except Exception:
+        except Exception as exc:
             # Any failure (unreadable PDF, Ollama down, document deleted meanwhile) must leave
             # the document visibly failed rather than stuck in "processing".
             log.exception("Indexing failed for document %s", document_id)
+            known = isinstance(exc, OllamaError | PdfError | ParseLimitError)
+            progress.error = str(exc) if known else None
             try:
                 _forget_chunks(state, conn, document_id)
             except Exception:  # the next attempt forgets them first anyway
@@ -138,7 +144,8 @@ def describe_image(state: AppState, path: Path) -> str:
     """The local vision model writes what the image shows plus its visible text; that is indexed."""
     image = base64.b64encode(path.read_bytes()).decode()
     messages = [{"role": "user", "content": DESCRIBE_IMAGE, "images": [image]}]
-    return state.ollama.chat(state.settings.ollama.vision_model, messages).strip()
+    options = model_options(state.settings, DESCRIPTION_TOKENS)
+    return state.ollama.chat(state.settings.ollama.vision_model, messages, options=options).strip()
 
 
 def document_file(state: AppState, document_id: str) -> Path | None:

@@ -1,4 +1,4 @@
-import { dayLabel, formatBytes, groupByDay, percent } from './format'
+import { dayLabel, groupByDay, percent } from './format'
 
 const now = new Date('2026-12-23T15:00:00')
 
@@ -23,9 +23,7 @@ test('groupByDay keeps order and groups consecutive days', () => {
   ])
 })
 
-test('formatBytes and percent', () => {
-  expect(formatBytes(3_400_000_000)).toBe('3.4 GB')
-  expect(formatBytes(512_000)).toBe('512 KB')
+test('percent', () => {
   expect(percent(0.8571)).toBe('85.7%')
   expect(percent(1)).toBe('100%')
 })

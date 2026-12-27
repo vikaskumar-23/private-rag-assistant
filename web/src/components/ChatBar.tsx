@@ -196,6 +196,7 @@ export function ChatBar({
             ref={boxRef}
             value={text}
             rows={1}
+            maxLength={8000}
             onChange={(e) => setText(e.target.value)}
             onKeyDown={onKeyDown}
             disabled={disabled}

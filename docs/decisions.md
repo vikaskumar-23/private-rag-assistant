@@ -185,4 +185,6 @@ Google when the sign-in dialog opens. A lost Google account cannot be recovered 
 Chroma's anonymized telemetry and the Hugging Face hub telemetry are switched off in
 `app/__init__.py`. On your own computer the only network access is the one-time download of the reranker and
 Whisper weights; after that the app works offline. The API binds to localhost, and
-state-changing requests need an `X-PrivateRAG` header so other websites cannot post to it.
+state-changing requests need an `X-PrivateRAG` header so other websites cannot post to it. It also
+answers only to the names `localhost` and `127.0.0.1`, so a website that points its own name at your
+computer ("DNS rebinding") is refused.

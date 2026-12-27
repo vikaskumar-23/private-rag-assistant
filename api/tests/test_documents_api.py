@@ -74,6 +74,7 @@ def test_corrupt_pdf_is_marked_failed(client: TestClient, tmp_path: Path) -> Non
     _process(client)
     (doc,) = client.get("/api/documents").json()
     assert doc["status"] == "failed"
+    assert "Could not read PDF" in client.get("/api/documents/process").json()["error"]
 
 
 def test_scanned_pdf_without_text_is_ready_with_no_chunks(client: TestClient, tmp_path: Path):
@@ -135,6 +136,9 @@ def test_images_become_searchable_documents(client: TestClient, fake_ollama) -> 
     vision_call = fake_ollama.chat_calls[-1]
     assert vision_call["model"] == client.state.settings.ollama.vision_model
     assert vision_call["messages"][-1]["images"]
+    options = vision_call["options"]  # as in a chat, but long enough for a full page of text
+    assert options["num_ctx"] == client.state.settings.chat.num_ctx
+    assert options["num_predict"] == 4096
     page = client.get(f"/api/documents/{doc['id']}/pages/1").json()
     assert page["kind"] == "image" and "0.952" in page["text"]
     image = client.get(f"/api/documents/{doc['id']}/file")

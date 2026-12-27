@@ -16,9 +16,11 @@ import pypdfium2 as pdfium
 from app.config import load_settings
 from app.rag.embed import Embedder, EmbeddingCache
 from app.rag.ingest import make_chunks
+from app.rag.llm import model_options
 from app.rag.prompt import DESCRIBE_IMAGE
 from app.rag.retrieve import Reranker
 from app.rag.vectors import VectorStore
+from app.services.ingest import DESCRIPTION_TOKENS
 from evals.common import (
     CORPUS_DIR,
     append_jsonl,
@@ -54,6 +56,15 @@ def render(doc: str, page: int, out_dir) -> bytes:
     return path.read_bytes()
 
 
+def saved_descriptions(rows: list[dict], made_with: dict) -> dict[tuple[str, int], str]:
+    """Only those written by the same model with the same prompt and options."""
+    return {
+        (r["doc"], r["page"]): r["text"]
+        for r in rows
+        if all(r.get(key) == value for key, value in made_with.items())
+    }
+
+
 def main() -> None:
     import base64
 
@@ -70,16 +81,19 @@ def main() -> None:
     work = settings.data_dir / "eval" / "images"
     work.mkdir(parents=True, exist_ok=True)
     cache_path = work.parent / "image_descriptions.jsonl"
-    described = {(r["doc"], r["page"]): r["text"] for r in read_jsonl(cache_path)}
     client = ollama_client(settings)
     vision = settings.ollama.vision_model
+    options = model_options(settings, DESCRIPTION_TOKENS)
+    made_with = {"model": vision, "prompt": DESCRIBE_IMAGE, "options": options}
+    described = saved_descriptions(read_jsonl(cache_path), made_with)
     for doc, page in pages:
         if (doc, page) in described:
             continue
         image = base64.b64encode(render(doc, page, work)).decode()
-        text = client.chat(vision, [{"role": "user", "content": DESCRIBE_IMAGE, "images": [image]}])
+        message = {"role": "user", "content": DESCRIBE_IMAGE, "images": [image]}
+        text = client.chat(vision, [message], options=options)
         described[(doc, page)] = text.strip()
-        append_jsonl(cache_path, {"doc": doc, "page": page, "text": text.strip()})
+        append_jsonl(cache_path, {"doc": doc, "page": page, "text": text.strip(), **made_with})
         print(f"described {doc} page {page}", flush=True)
 
     embedder = Embedder(

@@ -333,8 +333,7 @@ uv run python -m evals.label_answers
 
 It shows 30 answered questions one by one (question, reference answer, passages, answer, but not
 the judge's verdict), asks two yes/no questions for each, then recomputes the agreement and the
-tables. `--list`, `--show qNNN` and `--label qNNN --faithful yes --correct no` do the same one
-answer at a time.
+tables.
 
 Labels go to `api/evals/judge_labels.jsonl` (not there yet). Each stores a hash
 of the answer text it was written for, and agreement only counts labels whose answer is unchanged

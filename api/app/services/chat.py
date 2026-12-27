@@ -12,7 +12,7 @@ from collections.abc import Iterator
 from typing import Any
 
 from app import repo
-from app.rag.llm import OllamaError
+from app.rag.llm import OllamaError, chat_options
 from app.rag.prompt import (
     NOT_FOUND,
     build_messages,
@@ -95,14 +95,7 @@ def stream_answer(
             passages = state.retriever.with_neighbours(passages)
             filenames = repo.document_names(conn, sorted({p.document_id for p in passages}))
 
-        options = {
-            "temperature": settings.chat.temperature,
-            "num_ctx": settings.chat.num_ctx,
-            "num_predict": settings.chat.max_tokens,
-            "seed": settings.chat.seed,
-        }
-        if settings.ollama.num_gpu is not None:
-            options["num_gpu"] = settings.ollama.num_gpu
+        options = chat_options(settings)
         if attachment is not None:
             image = base64.b64encode((state.uploads_dir / attachment).read_bytes()).decode()
             messages = build_vision_messages(content, history, image)

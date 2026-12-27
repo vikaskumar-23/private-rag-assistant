@@ -87,3 +87,16 @@ test('a document left processing by a stopped server can be processed again', ()
   fireEvent.click(screen.getByRole('button', { name: 'Process documents' }))
   expect(process).toHaveBeenCalled()
 })
+
+test('a failed document says why', () => {
+  render(
+    <DocumentsPanel
+      documents={[{ ...added, status: 'failed' }]}
+      progress={{ ...finished, failed: 1, error: 'more than 300 pages' }}
+      onProcess={noop}
+      onUpload={noop}
+      onRemove={noop}
+    />,
+  )
+  expect(screen.getByText('1 could not be read: more than 300 pages.')).toBeInTheDocument()
+})

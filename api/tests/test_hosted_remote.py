@@ -115,6 +115,18 @@ def test_starts_past_the_daily_gpu_time_are_refused(tmp_path):
     store.close()
 
 
+def test_time_asleep_does_not_count_as_gpu_time(tmp_path):
+    worker, clock = fake_worker(), [0.0]
+    store = AccountStore(tmp_path / "a.sqlite")
+    status = WorkerStatus(worker, 120, lambda: clock[0], budget=store, limit_s=300)
+    RemoteOllama(worker, status).embed("e", ["a"])
+    clock[0] = 100
+    assert status.spent_s() == 220  # 120 booked for the idle tail, 100 awake
+    clock[0] = 1500
+    assert status.state() == "asleep" and not status.over_limit()
+    store.close()
+
+
 def test_an_awake_worker_stops_taking_work_at_the_limit(tmp_path):
     worker, clock = fake_worker(), [0.0]
     store = AccountStore(tmp_path / "a.sqlite")

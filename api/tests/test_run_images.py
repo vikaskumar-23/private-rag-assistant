@@ -1,4 +1,4 @@
-from evals.run_images import image_questions, rank_of
+from evals.run_images import image_questions, rank_of, saved_descriptions
 
 
 def test_image_questions_are_the_table_questions_with_their_pages() -> None:
@@ -15,3 +15,10 @@ def test_image_questions_are_the_table_questions_with_their_pages() -> None:
 def test_rank_of_finds_the_first_passage_from_the_right_image() -> None:
     assert rank_of(["img:a.pdf:5", "img:a.pdf:3", "img:a.pdf:3"], [("a.pdf", 3)]) == 2
     assert rank_of(["img:a.pdf:5"], [("a.pdf", 3)]) is None
+
+
+def test_descriptions_of_another_model_or_prompt_are_not_reused() -> None:
+    now = {"model": "m2", "prompt": "Describe it", "options": {"num_ctx": 8192}}
+    old = {"doc": "a.pdf", "page": 3, "text": "old"}  # written before these were stored
+    rows = [old, {**old, **now, "model": "m1"}, {**old, **now, "page": 4, "text": "new"}]
+    assert saved_descriptions(rows, now) == {("a.pdf", 4): "new"}

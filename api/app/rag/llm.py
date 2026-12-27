@@ -7,6 +7,8 @@ from typing import Any
 
 import httpx
 
+from app.config import Settings
+
 _STAT_KEYS = (
     "total_duration",
     "load_duration",
@@ -15,6 +17,24 @@ _STAT_KEYS = (
     "eval_count",
     "eval_duration",
 )
+
+
+def model_options(settings: Settings, max_tokens: int) -> dict[str, Any]:
+    """What every call needs. The length limit ends the text of a model that repeats itself, and a
+    different num_ctx would make Ollama load the model again."""
+    options = {"num_ctx": settings.chat.num_ctx, "num_predict": max_tokens}
+    if settings.ollama.num_gpu is not None:
+        options["num_gpu"] = settings.ollama.num_gpu
+    return options
+
+
+def chat_options(settings: Settings, max_tokens: int | None = None) -> dict[str, Any]:
+    """For answers; the evaluation uses the same (fixed seed, so reruns are comparable)."""
+    return {
+        "temperature": settings.chat.temperature,
+        "seed": settings.chat.seed,
+        **model_options(settings, max_tokens or settings.chat.max_tokens),
+    }
 
 
 class OllamaError(RuntimeError):

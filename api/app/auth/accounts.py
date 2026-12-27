@@ -120,8 +120,8 @@ class Accounts:
     def address(self, request: Request) -> str:
         """The visitor's address: behind the site's proxy every request comes from the proxy.
 
-        shortcut: these headers can be forged by calling the backend directly; the server-wide
-        daily cap is the real guard against that."""
+        shortcut: these headers can be forged by calling the backend directly. The server-wide
+        daily caps on questions and sign-ups, and the count of failures per email, still hold."""
         forwarded = request.headers.get("x-vercel-forwarded-for") or request.headers.get(
             "x-forwarded-for", ""
         )
@@ -135,11 +135,24 @@ class Accounts:
             self._count_question(user["id"] if user else self.address(request), bool(user))
         request.state.user_id = user["id"] if user else None
         if user:
-            return self.users.get(user["id"])[0]
+            return self.users.get(user["id"])
         if request.method != "GET" and _NEEDS_ACCOUNT.match(request.url.path):
             raise HTTPException(401, "Sign in to add your own files. The samples work without it.")
         visitor = parse_visitor_id(request.headers.get("x-visitor"))
-        return self.visitors.get(visitor)[0]
+        return self.visitors.get(visitor)
+
+    def count_signup(self, address: str) -> None:
+        cfg = self.settings.accounts
+        limits = {"server": cfg.server_signups_per_day, address: cfg.signups_per_address_per_day}
+        full = self.store.take("signups", limits)
+        if full == "server":
+            raise HTTPException(429, "No more new accounts today. Try tomorrow.")
+        if full:
+            raise HTTPException(429, "Too many new accounts from this network today")
+
+    def give_back_signup(self, address: str) -> None:
+        for who in ("server", address):
+            self.store.give_back("signups", who)
 
     def _count_question(self, who: str, signed_in: bool) -> None:
         cfg = self.settings.accounts

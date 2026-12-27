@@ -119,7 +119,7 @@ cited answer and signing out. `PRAG_CHECK_SIGNED_OUT_ONLY=1` stops before the ac
 the environment: `modal deploy hosted/modal_app.py`.
 
 - **web** (CPU): the FastAPI app, no models. Each account's data is a local working copy saved to a
-  small Modal Volume by `hosted/storage.py` (new versions, pointer file switched last). During a
+  small Modal Volume by `hosted/saving.py` and `hosted/storage.py` (new versions, pointer file switched last). During a
   redeploy the old and the new container run side by side for a while. The one that saves second
   adds the other one's rows to its own copy first (`hosted/merge.py`), so neither side's accounts,
   chats or documents are lost. A document that was processed in the other container shows as added
@@ -153,7 +153,10 @@ the environment: `modal deploy hosted/modal_app.py`.
 - Stored for an account: email, password hash (none for a Google-only account), Google's account id
   if Google is used, and when it was made. Google's token, name and picture are not stored.
 - Limits: 30 questions a day per account, 10 without an account per address, a server-wide daily cap,
-  20 documents and 50 MB (documents and chat images) per account.
+  20 documents and 50 MB (documents and chat images) per account, 2 MB per audio file. New accounts:
+  10 a day per address and 100 in all.
+- Ten wrong passwords block the address and the email for 15 minutes. The address alone would not be
+  enough: a caller who skips the website can make it up. Google sign-in still works meanwhile.
 - Signing out ends every session of the account, on all devices. Addresses are kept only as a keyed
   hash, for today and yesterday.
 - Uploaded PDFs are first read in a child process with a 120 s time limit and, on Linux, a 1 GB memory
