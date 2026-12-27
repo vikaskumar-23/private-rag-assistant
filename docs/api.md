@@ -12,6 +12,7 @@ FastAPI serves interactive documentation at `http://localhost:8101/docs` (OpenAP
 | GET | `/api/sessions/{id}/messages` | Message history with citations |
 | GET / PUT | `/api/sessions/{id}/scope` | Documents the chat may answer from (`{document_ids}`); empty means all. The web app does not set it |
 | POST | `/api/chat` | Send a message; the answer streams as Server-Sent Events |
+| POST | `/api/sessions/{id}/stop` | End the answer being written in this chat; replies (204) once the part written so far is stored |
 | POST | `/api/transcribe` | Audio file in, `{text, language, duration_s}` out |
 | GET / POST | `/api/documents` | List / add PDFs and images (PNG, JPEG, WebP; multipart field `files`, repeatable) |
 | POST / GET | `/api/documents/process` | Process every added or failed document / progress of the run |
@@ -41,7 +42,8 @@ data: {"message_id": 13, "citations": [{"n": 1, "document_id": "…", "filename"
 
 `mode` is `chat` (no documents at all), `rag` (answered from documents) or `vision` (image
 attached). On failure, for example when Ollama is not running, the stream ends with
-`event: error` and `data: {"detail": "…"}`; the user's message is kept.
+`event: error` and `data: {"detail": "…"}`; the user's message is kept. An answer that was stopped ends
+without `done`, and what was written so far is kept.
 
 ## Hosted copy only
 

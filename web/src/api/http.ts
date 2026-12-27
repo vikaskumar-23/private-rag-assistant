@@ -88,6 +88,8 @@ export function createHttpClient(baseUrl: string, options: HttpOptions = {}): Ap
       }
     },
 
+    stopAnswer: (id) =>
+      request(`/api/sessions/${id}/stop`, { method: 'POST', signal: AbortSignal.timeout(8000) }),
     transcribe: (audio, filename) => {
       const form = new FormData()
       form.set('audio', audio, filename)

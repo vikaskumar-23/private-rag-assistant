@@ -197,9 +197,13 @@ for a caller who may still ask something. The rest of the day is left for people
 One person can still take the visitors' share for a day, and someone with many real addresses can
 make several accounts; the daily GPU cap and the monthly spending limit bound what that costs.
 
-**Not checked.** Modal's documentation says the connecting address is the client's, but not what its
-servers do with an `X-Forwarded-For` header sent by a caller. Exact limits would need a secret header that Vercel
-adds and the backend checks.
+**Measured on the live copy (27 Dec 2026).** Through the website, made-up address headers are ignored:
+the limits per address count the visitor's real address, and the connecting address is one of a few of
+Vercel's (3 different ones in about 80 requests). Sent directly to the backend, a made-up
+`X-Forwarded-For` is replaced by Modal (17 of 17), but a made-up `X-Vercel-Forwarded-For` counted as a
+new address every time (8 of 8). The connecting address stayed the caller's real one, so the two shares
+held: such a caller gets at most 60% of the day's questions without an account and 80% in all. Exact
+limits per address would need a secret header that Vercel adds and the backend checks.
 
 ## Telemetry and privacy
 

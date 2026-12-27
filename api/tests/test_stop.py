@@ -1,4 +1,4 @@
-"""Stop and a closed page end the model's work: tested with a real server and a real disconnect."""
+"""Stop and a closed connection end the model's work: tested with a real server."""
 
 import threading
 import time
@@ -73,6 +73,26 @@ def test_leaving_stops_the_model_and_keeps_the_answer_so_far(client, slow_model)
         _wait_for(lambda: len(http.get(f"/api/sessions/{chat}/messages").json()) == 2)
         time.sleep(0.2)
         assert len(slow_model) < WORDS / 2
+
+
+def test_stop_ends_the_answer_while_the_connection_stays_open(client, slow_model) -> None:
+    """As through the hosted site: its proxy keeps reading after the visitor has left."""
+    with served(create_app(client.state)) as http:
+        chat = http.post("/api/sessions", json={}).json()["id"]
+        assert http.post(f"/api/sessions/{chat}/stop").status_code == 204  # nothing to stop
+        assert http.post("/api/sessions/unknown/stop").status_code == 404
+        form = {"session_id": chat, "content": "hi"}
+        with http.stream("POST", "/api/chat", data=form) as response:
+            lines = response.iter_lines()
+            for _ in range(5):
+                next(line for line in lines if line == "event: token")
+            assert http.post(f"/api/sessions/{chat}/stop").status_code == 204
+            stored = http.get(f"/api/sessions/{chat}/messages").json()
+            assert "event: done" not in list(lines)
+        assert [m["role"] for m in stored] == ["user", "assistant"]
+        assert stored[1]["content"].startswith("word word")
+        assert len(slow_model) < WORDS / 2
+        assert client.state.answering == {}
 
 
 def test_the_hosted_copy_saves_after_the_stopped_answer_is_stored(

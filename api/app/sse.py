@@ -12,12 +12,14 @@ def sse(event: str, data: Any) -> str:
     return f"event: {event}\ndata: {json.dumps(data, ensure_ascii=False)}\n\n"
 
 
-def with_heartbeat(events: Iterator[str], every_s: float = 10) -> Iterator[str]:
+def with_heartbeat(
+    events: Iterator[str], every_s: float = 10, stop: threading.Event | None = None
+) -> Iterator[str]:
     """Pass `events` through, adding a comment whenever none came for `every_s`. On the hosted
     copy a browser stream that stayed silent for half a minute while the GPU booted never
-    delivered the answer. Closing this generator stops `events` too (the Stop button)."""
+    delivered the answer. Closing this generator, or setting `stop`, ends `events` too."""
     items: queue.Queue[Any] = queue.Queue()
-    stop = threading.Event()
+    stop = stop or threading.Event()
     end = object()
 
     def pump() -> None:
