@@ -94,6 +94,8 @@ def answers_table(report: dict[str, Any]) -> str:
         f"| {report['latency_ms']['p50'] / 1000:.1f} s "
         f"/ {report['latency_ms']['p95'] / 1000:.1f} s |",
     ]
+    if report.get("where"):  # another machine's times say nothing about the app
+        rows.pop()
     family = report["model"].split(":")[0] == report["judge_model"].split(":")[0]
     caveat = (
         " (same model family as the answer model, so its verdicts may be generous)"
@@ -102,6 +104,7 @@ def answers_table(report: dict[str, Any]) -> str:
     )
     return "\n".join(rows) + (
         f"\n\nAnswer model `{report['model']}`, judge `{report['judge_model']}`{caveat}."
+        + (f" Run on {report['where']}." if report.get("where") else "")
         + who_refused(report.get("items", []))
     )
 
@@ -119,6 +122,11 @@ def who_refused(items: list[dict[str, Any]]) -> str:
     un = [i for i in items if i["type"] == "unanswerable"]
     ans = [i for i in items if i["type"] != "unanswerable"]
     (u_thr, u_model), (a_thr, a_model) = split(un), split(ans)
+    if not u_thr + a_thr:
+        return (
+            f" The model itself refused {u_model} of the {len(un)} unanswerable questions and, "
+            f"by mistake, {a_model} of the {len(ans)} answerable ones."
+        )
     return (
         f" Of the {len(un)} unanswerable questions, the score threshold stopped {u_thr} before "
         f"the model and the model refused {u_model} itself. Of the {a_thr + a_model} answerable "
@@ -232,6 +240,87 @@ def extra_table(report: dict[str, Any], reworded: dict[str, Any] | None = None) 
     )
 
 
+HR_NAMES = {
+    "app": "Hybrid + re-rank (the app's search)",
+    "vector": "Meaning only (vector)",
+    "hybrid": "Hybrid, no re-ranking",
+    "keyword": "Keywords only (BM25)",
+    "vector-rerank": "Vector + re-rank",
+    "recursive-app": "Hybrid + re-rank, chunks cut at paragraphs and sentences",
+    "mxbai-vector": "Vector, larger embedding model (mxbai-embed-large)",
+    "mxbai-app": "Hybrid + re-rank, larger embedding model",
+    "app-800": "Hybrid + re-rank, 800-character chunks",
+    "app-1200": "Hybrid + re-rank, 1,200-character chunks",
+}
+READ_NAMES = {
+    "app": "The matching chunks only (400 characters each)",
+    "app-near1": "+ one chunk before and after",
+    "app-near2": "+ two chunks before and after",
+    "app-800": "Chunks of 800 characters",
+    "app-1200": "Chunks of 1,200 characters",
+}
+
+
+def hr_search_table(choose: dict[str, Any], final: dict[str, Any]) -> str:
+    other = {s["id"]: s for s in final["search"]}
+    n, m = choose["search"][0]["questions"], final["search"][0]["questions"]
+    rows = [
+        f"| Search | Right page in top 5, {n} choosing questions | nDCG@10 "
+        f"| Right page, {m} other questions | nDCG@10 |",
+        "|---|---|---|---|---|",
+    ]
+    for s in choose["search"]:
+        o = other.get(s["id"])
+        last = f"{o['found_top5']} | {o['ndcg_at_10']:.3f}" if o else "- | -"
+        name = HR_NAMES[s["id"]]
+        rows.append(
+            f"| {f'**{name}**' if s['id'] == 'app' else name} | {s['found_top5']} "
+            f"| {s['ndcg_at_10']:.3f} | {last} |"
+        )
+    return "\n".join(rows)
+
+
+def hr_answers_table(choose: dict[str, Any], final: dict[str, Any]) -> str:
+    other = {a["id"]: a for a in final["answers"]}
+    n, m = choose["answers"][0]["questions"], final["answers"][0]["questions"]
+    rows = [
+        f"| What the model reads | Correct of {n} (choosing) | Correct of {m} (final) "
+        "| Characters per question |",
+        "|---|---|---|---|",
+    ]
+    for a in choose["answers"]:
+        name = READ_NAMES[a["id"]]
+        rows.append(
+            f"| {f'**{name}** (used)' if a['id'] == choose['winner'] else name} | {a['correct']} "
+            f"| {other[a['id']]['correct'] if a['id'] in other else '-'} | {a['mean_chars']:,} |"
+        )
+    pair = final["paired"][f"answers: {choose['winner']}, app"]
+    return "\n".join(rows) + (
+        f"\n\nOf the {m} final questions, {pair['only_first']} were answered correctly only with "
+        f"the chosen setting and {pair['only_second']} only without it "
+        f"(sign test, p = {pair['p']:.4f}). "
+        f"Judge: `{final['judge_model']}`. Run on {final['where']}."
+    )
+
+
+def neighbours_table(report: dict[str, Any]) -> str:
+    rows = [
+        "| Questions | Chunks added on each side | Correct | Refused although answerable "
+        "| Refused rightly | Faithful |",
+        "|---|---|---|---|---|---|",
+    ]
+    for r in report["runs"]:
+        n, un = r["answerable"], r["unanswerable"]
+        used = " (used)" if r["neighbours"] == report["used"] else ""
+        rows.append(
+            f"| {r['questions']} | {r['neighbours']}{used} | {round(r['correctness'] * n)} of {n} "
+            f"| {round(r['false_refusal'] * n)} of {n} "
+            f"| {f'{round(r["correct_refusal"] * un)} of {un}' if un else '-'} "
+            f"| {pct(r['faithfulness'])} |"
+        )
+    return "\n".join(rows) + f"\n\nRun on {report['where']}."
+
+
 def _load(name: str) -> dict[str, Any] | None:
     path = REPORTS_DIR / f"{name}.json"
     return json.loads(path.read_text(encoding="utf-8")) if path.exists() else None
@@ -255,6 +344,12 @@ def main() -> None:
         blocks["latency"] = latency_table(latency)
     if extra := _load("extra_comparisons"):
         blocks["extra"] = extra_table(extra, _load("extra_reworded"))
+    choose, final = _load("hr_choose"), _load("hr_report")
+    if choose and final:
+        blocks["hr_search"] = hr_search_table(choose, final)
+        blocks["hr_answers"] = hr_answers_table(choose, final)
+    if neighbours := _load("neighbours"):
+        blocks["neighbours"] = neighbours_table(neighbours)
     for target in TARGETS:
         if not target.exists():
             continue

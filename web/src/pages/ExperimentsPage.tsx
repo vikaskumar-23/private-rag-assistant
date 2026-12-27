@@ -110,6 +110,15 @@ function Stage({
   )
 }
 
+/** What the model reads for each question, by the ids in evals/run_hr.py. */
+const READS: Record<string, string> = {
+  app: 'The matching passages only',
+  'app-near1': 'With the passage before and after',
+  'app-near2': 'With two passages before and after',
+  'app-800': 'Passages of 800 characters',
+  'app-1200': 'Passages of 1,200 characters',
+}
+
 /** Two options within this many questions of each other are called noise, not a difference. */
 const NOISE = 2
 
@@ -143,6 +152,14 @@ export function ExperimentsView({ results }: { results: Results }) {
   const rewordedKeyword = reworded?.variants.find((v) => v.id === 'keyword')
   const rewordedApp = reworded?.variants.find((v) => v.id === 'app')
   const images = results.images
+  const choose = results.hr_choose
+  const final = results.hr_report
+  const plain = final?.answers.find((x) => x.id === 'app')
+  const longer = final?.answers.find((x) => x.id === final.winner)
+  const publicSearch = (id: string) => final?.search.find((x) => x.id === id)
+  const reranked = publicSearch('app')
+  const notReranked = publicSearch('hybrid')
+  const step = plain && longer ? 1 : 0
   const extraVerdict =
     "Nothing found the right page more often than the app's setup, so it stays." +
     (keywordOnly && extra
@@ -190,7 +207,11 @@ export function ExperimentsView({ results }: { results: Results }) {
       <h1 className="text-2xl font-semibold">Experiments</h1>
       <p className="mt-1 max-w-[75ch] text-ink-soft">
         Several ways to do each step, tested on {a.questions} questions about {r.corpus.pages} pages
-        of {r.corpus.documents} public PDFs. A gap of one or two questions is within noise.
+        of {r.corpus.documents} public PDFs
+        {plain &&
+          choose?.answers[0] &&
+          `, and on ${plain.questions + choose.answers[0].questions} questions from a public data set`}
+        . A gap of one or two questions is within noise.
       </p>
 
       <section aria-label="Overall" className="mt-6 grid grid-cols-2 gap-3 lg:grid-cols-5">
@@ -222,12 +243,11 @@ export function ExperimentsView({ results }: { results: Results }) {
               <>
                 {' '}
                 A second AI agreed on {Math.round(agreement.overall * agreement.n)} of {agreement.n}{' '}
-                of its marks, no person has checked them, and the judge passed two unsupported
-                claims that the second AI caught.
+                of its marks, no person has checked them.
               </>
             )}
           </p>
-          {items.length > 0 && (
+          {items.some((i) => i.refused_before_model) && (
             <p>
               Of the {refusedWrong} mistaken refusals,{' '}
               {answerable.filter((i) => i.refused_before_model).length} came from the score
@@ -312,7 +332,7 @@ export function ExperimentsView({ results }: { results: Results }) {
         <Stage
           n={3}
           title="Re-rank the passages"
-          verdict={`Re-ranking the hybrid results raised it from ${hits(hybrid)} to ${hits(app)} of ${n}, the biggest step among these three.${lat ? ` It costs about ${seconds(lat.rerank_ms.p50)} per answer on a laptop CPU.` : ''}`}
+          verdict={`Re-ranking the hybrid results raised it from ${hits(hybrid)} to ${hits(app)} of ${n}, the biggest step among these three.${reranked && notReranked ? ` On ${reranked.questions} public questions it made no clear difference (${reranked.found_top5} with it, ${notReranked.found_top5} without).` : ''}${lat ? ` It costs about ${seconds(lat.rerank_ms.p50)} per answer on a laptop CPU.` : ''}`}
         >
           <Bars
             options={[
@@ -329,9 +349,70 @@ export function ExperimentsView({ results }: { results: Results }) {
           />
         </Stage>
 
-        {b && (
+        {plain && longer && (
           <Stage
             n={4}
+            title="Show the model the text around each match"
+            verdict={`Small passages are found well but often stop before the answer. With the passage before and after each match, the model answered ${longer.correct} of ${longer.questions} public questions correctly instead of ${plain.correct}.`}
+            details={
+              <>
+                <p className="text-ink-soft">
+                  The questions and answers come from a public data set about European Commission
+                  reports, and are much harder than ours: many need several pages.{' '}
+                  {choose && `${choose.answers[0]?.questions} other questions chose the setting; `}
+                  the rule was written before the run.
+                </p>
+                {choose && (
+                  <Bars
+                    options={choose.answers.map((x) => ({
+                      name: READS[x.id] ?? x.id,
+                      hits: x.correct,
+                      of: x.questions,
+                      used: x.id === choose.winner,
+                    }))}
+                  />
+                )}
+                {results.neighbours && (
+                  <>
+                    <h3 className="mt-5 text-sm font-semibold">Our own questions</h3>
+                    <Bars
+                      options={results.neighbours.runs
+                        .filter(
+                          (x) => x.neighbours === 0 || x.neighbours === results.neighbours?.used,
+                        )
+                        .map((x) => ({
+                          name: `${x.questions === 'reworded' ? 'Reworded' : 'Test set'}, ${x.neighbours ? 'with the text around' : 'match only'}`,
+                          hits: count(x.correctness, x.answerable),
+                          of: x.answerable,
+                          used: x.neighbours > 0,
+                        }))}
+                    />
+                  </>
+                )}
+                <p className="mt-3 text-ink-soft">
+                  No person marked these answers. Public questions: {final?.judge_model}, a larger
+                  model from another family.
+                  {results.neighbours &&
+                    ` Our own: ${a.judge_model}, the smaller judge used above.`}{' '}
+                  Run on {final?.where}.
+                </p>
+              </>
+            }
+          >
+            <Bars
+              options={[plain, longer].map((x) => ({
+                name: READS[x.id] ?? x.id,
+                hits: x.correct,
+                of: x.questions,
+                used: x === longer,
+              }))}
+            />
+          </Stage>
+        )}
+
+        {b && (
+          <Stage
+            n={4 + step}
             title="Write the answer"
             verdict="Qwen 3.5 (4B, 4-bit) answered the most test questions correctly among the models that fit fully on the laptop GPU. The next best was within noise, and faster."
             details={
@@ -382,9 +463,13 @@ export function ExperimentsView({ results }: { results: Results }) {
 
         {used && (
           <Stage
-            n={5}
+            n={5 + step}
             title={'Know when to say "I couldn\'t find this"'}
-            verdict={`In this test, a score threshold stopped ${stoppedByThreshold} of the ${unanswerable.length} unanswerable questions before the model was asked, and the model refused the other ${refusedByModel}.`}
+            verdict={
+              stoppedByThreshold
+                ? `In this test, a score threshold stopped ${stoppedByThreshold} of the ${unanswerable.length} unanswerable questions before the model was asked, and the model refused the other ${refusedByModel}.`
+                : `The model decides. It refused ${refusedRight} of the ${a.unanswerable} questions the documents do not answer, and ${refusedWrong} of the ${a.answerable} they do. The bars show a limit on the search score, which we tried and dropped.`
+            }
             details={
               <p className="text-ink-soft">
                 The app no longer uses the threshold: it also refused 41 of the 63 reworded
@@ -401,7 +486,7 @@ export function ExperimentsView({ results }: { results: Results }) {
                 name: `${name.includes('MiniLM') ? 'Small' : 'Larger'} re-ranker: answerable refused by mistake`,
                 hits: count(v.cross_validated.false_refusal, a.answerable),
                 of: a.answerable,
-                used: name === app.reranker,
+                used: stoppedByThreshold > 0 && name === app.reranker,
               }))}
             />
           </Stage>
@@ -409,7 +494,7 @@ export function ExperimentsView({ results }: { results: Results }) {
 
         {extra && (
           <Stage
-            n={6}
+            n={6 + step}
             title="More comparisons"
             verdict={extraVerdict}
             details={
@@ -449,7 +534,7 @@ export function ExperimentsView({ results }: { results: Results }) {
 
         {images && (
           <Stage
-            n={extra ? 7 : 6}
+            n={(extra ? 7 : 6) + step}
             title="Images as documents"
             verdict={`The local vision model described ${images.images} pages with tables, turned into images, and their descriptions were searched like any other passage.`}
             details={

@@ -1,37 +1,40 @@
 {
-  "generated_at": "2026-12-23T21:19:54+00:00",
-  "git_commit": "23aef2b",
+  "generated_at": "2026-12-27T01:17:22+00:00",
+  "git_commit": null,
   "machine": {
-    "os": "Windows-11",
-    "cpu": "Intel64 Family 6 Model 154 Stepping 3, GenuineIntel"
+    "os": "Linux-6.8.0-134-generic-x86_64-with-glibc2.39",
+    "cpu": "x86_64"
   },
+  "where": "an NVIDIA DGX A100 at my college (one A100 GPU)",
+  "started_commit": null,
+  "device": "gpu if available",
   "model": "qwen3.5:4b-q4_K_M",
   "judge_model": "qwen3.5:4b-q8_0",
   "pipeline": {
     "chunking": "fixed",
     "mode": "hybrid",
     "reranker": "BAAI/bge-reranker-base",
-    "refusal_threshold": 0.5925,
-    "top_k": 5
+    "refusal_threshold": null,
+    "top_k": 5,
+    "neighbours": 1
   },
   "questions": 78,
   "answerable": 63,
   "unanswerable": 15,
-  "answered": 55,
-  "faithfulness": 0.9454545454545454,
-  "correctness": 0.8253968253968254,
+  "answered": 60,
+  "faithfulness": 0.9833333333333333,
+  "correctness": 0.9047619047619048,
   "correct_refusal": 1.0,
-  "false_refusal": 0.12698412698412698,
+  "false_refusal": 0.047619047619047616,
   "latency_ms": {
-    "p50": 20715,
-    "p95": 29807
+    "p50": 3513,
+    "p95": 6483
   },
-  "device": "cpu",
   "judge_agreement": {
-    "n": 30,
-    "faithful": 0.9333333333333333,
-    "correct": 0.9666666666666667,
-    "overall": 0.9,
+    "n": 60,
+    "faithful": 0.9666666666666667,
+    "correct": 0.8166666666666667,
+    "overall": 0.8,
     "labelled_by": "second_ai"
   },
   "items": [
@@ -40,10 +43,10 @@
       "type": "fact",
       "question": "Which CSF 2.0 Function sits at the center of the Functions wheel, and why?",
       "reference": "GOVERN, because it informs how an organization will implement the other five Functions.",
-      "answer": "The GOVERN function sits at the center of the Functions wheel because it informs how an organization will implement the other five Functions [1].",
+      "answer": "The **GOVERN** function sits at the center of the Functions wheel. It is positioned centrally because it informs how an organization will implement the other five Functions [1].",
       "refused": false,
       "refused_before_model": false,
-      "top_rerank_score": 0.6008708477020264,
+      "top_rerank_score": 0.6008702516555786,
       "gold_rank": 1,
       "citations": [
         {
@@ -52,11 +55,11 @@
           "page": 9
         }
       ],
-      "latency_ms": 50161.6,
+      "latency_ms": 16201.1,
       "verdict": {
         "faithful": true,
         "correct": true,
-        "reason": "The system answer accurately identifies GOVERN as the central function and correctly cites the provided text explaining that it informs how an organization implements the other five functions."
+        "reason": "The answer correctly identifies GOVERN as the central function and accurately cites the provided text stating it informs how an organization implements the other five functions."
       }
     },
     {
@@ -64,24 +67,19 @@
       "type": "exact",
       "question": "What abbreviation does the CSF use for the DETECT Function?",
       "reference": "DE.",
-      "answer": "The CSF uses the abbreviation **DE** for the DETECT Function [1][3].",
+      "answer": "The CSF uses the abbreviation **DE** for the DETECT Function [3].",
       "refused": false,
       "refused_before_model": false,
       "top_rerank_score": 0.8816854357719421,
       "gold_rank": 3,
       "citations": [
         {
-          "n": 1,
-          "doc": "nist-sp-800-61r3.pdf",
-          "page": 31
-        },
-        {
           "n": 3,
           "doc": "nist-csf-2.0.pdf",
           "page": 9
         }
       ],
-      "latency_ms": 15510.5,
+      "latency_ms": 5294.7,
       "verdict": {
         "faithful": true,
         "correct": true,
@@ -93,7 +91,7 @@
       "type": "fact",
       "question": "Which CSF Functions should be ready at all times and happen when cybersecurity incidents occur?",
       "reference": "RESPOND and RECOVER.",
-      "answer": "Based on the provided documents, the CSF Functions that should be ready at all times and happen when cybersecurity incidents occur are **RESPOND** and **RECOVER**.\n\nPassage [1] states: \"Actions that support GOVERN, IDENTIFY, PROTECT, and DETECT should all happen continuously, and actions that support RESPOND and RECOVER should be ready at all times and happen when cybersecurity incidents occur.\"",
+      "answer": "Based on the provided documents, the **Respond** and **Recover** functions are the ones that should be ready at all times and happen when cybersecurity incidents occur.\n\n*   \"Actions that support RESPOND and RECOVER should be ready at all times and happen when cybersecurity incidents occur.\" [1]\n*   \"Detect, Respond, and Recover help organizations discover, manage, prioritize, contain, eradicate, and recover from cybersecurity incidents...\" [2]",
       "refused": false,
       "refused_before_model": false,
       "top_rerank_score": 0.9999412298202515,
@@ -103,13 +101,18 @@
           "n": 1,
           "doc": "nist-csf-2.0.pdf",
           "page": 10
+        },
+        {
+          "n": 2,
+          "doc": "nist-sp-800-61r3.pdf",
+          "page": 13
         }
       ],
-      "latency_ms": 22377.7,
+      "latency_ms": 4115.3,
       "verdict": {
         "faithful": true,
         "correct": true,
-        "reason": "The answer accurately reflects the specific statement in Passage [1] that RESPOND and RECOVER functions are ready at all times and occur during incidents, while other functions happen continuously."
+        "reason": "The answer accurately cites the specific passage stating that RESPOND and RECOVER actions should be ready at all times and happen when incidents occur."
       }
     },
     {
@@ -117,28 +120,23 @@
       "type": "fact",
       "question": "Does the CSF Core apply to artificial intelligence systems?",
       "reference": "Yes. The Functions, Categories and Subcategories apply to all types of technology environments, including cloud, mobile and artificial intelligence systems.",
-      "answer": "Yes, the CSF Core applies to artificial intelligence systems. The Functions, Categories, and Subcategories apply to all types of technology environments, including cloud, mobile, and artificial intelligence systems [5]. Additionally, the CSF Core is forward-looking and intended to apply to future changes in technologies and environments [4].",
+      "answer": "Yes, the CSF Core applies to artificial intelligence systems. According to the document, the Functions, Categories, and Subcategories of the CSF apply to all types of technology environments, including cloud, mobile, and artificial intelligence systems [3]. Additionally, the CSF Core is described as forward-looking and intended to apply to future changes in technologies and environments [3].",
       "refused": false,
       "refused_before_model": false,
       "top_rerank_score": 0.999754011631012,
       "gold_rank": 4,
       "citations": [
         {
-          "n": 5,
-          "doc": "nist-csf-2.0.pdf",
-          "page": 10
-        },
-        {
-          "n": 4,
+          "n": 3,
           "doc": "nist-csf-2.0.pdf",
           "page": 10
         }
       ],
-      "latency_ms": 17020.4,
+      "latency_ms": 3155.5,
       "verdict": {
         "faithful": true,
         "correct": true,
-        "reason": "The system answer accurately reflects the reference by stating that the CSF Core applies to artificial intelligence systems and correctly cites the supporting passages."
+        "reason": "The system answer accurately reflects the reference by citing the specific passage stating that CSF Functions, Categories, and Subcategories apply to artificial intelligence systems."
       }
     },
     {
@@ -158,11 +156,11 @@
           "page": 31
         }
       ],
-      "latency_ms": 16066.6,
+      "latency_ms": 2210.0,
       "verdict": {
         "faithful": true,
         "correct": true,
-        "reason": "The system answer accurately lists the four CSF tiers in the correct order as stated in the provided passages without adding or contradicting any facts."
+        "reason": "The answer accurately lists the four CSF Tiers in the correct order as explicitly stated in the provided passages."
       }
     },
     {
@@ -192,7 +190,7 @@
           "page": 31
         }
       ],
-      "latency_ms": 22922.7,
+      "latency_ms": 2526.5,
       "verdict": {
         "faithful": true,
         "correct": true,
@@ -204,21 +202,31 @@
       "type": "fact",
       "question": "What is the fourth step in creating and using a CSF Organizational Profile?",
       "reference": "Analyze the gaps between the Current and Target Profiles and create a prioritized action plan (for example a risk register, risk detail report or POA&M).",
-      "answer": "I couldn't find this in your documents.",
-      "refused": true,
+      "answer": "The fourth step in creating and using a CSF Organizational Profile is to analyze the gaps between the Current and Target Profiles and create an action plan. [3]",
+      "refused": false,
       "refused_before_model": false,
-      "top_rerank_score": 0.9075815081596375,
+      "top_rerank_score": 0.9075813889503479,
       "gold_rank": 3,
-      "citations": [],
-      "latency_ms": 16192.4,
-      "verdict": null
+      "citations": [
+        {
+          "n": 3,
+          "doc": "nist-csf-2.0.pdf",
+          "page": 12
+        }
+      ],
+      "latency_ms": 2560.0,
+      "verdict": {
+        "faithful": true,
+        "correct": true,
+        "reason": "The answer accurately reflects the fourth step described in Passage [3], which states to analyze gaps between Current and Target Profiles and create an action plan."
+      }
     },
     {
       "id": "q008",
       "type": "multi",
       "question": "What do the CSF Tiers characterize, and when is progression to higher Tiers encouraged?",
       "reference": "Tiers characterize the rigor of an organization's cybersecurity risk governance and management practices; progression to higher Tiers is encouraged when risks or mandates are greater or when a cost-benefit analysis indicates a feasible and cost-effective reduction of negative cybersecurity risks.",
-      "answer": "The CSF Tiers characterize the rigor of an organization's cybersecurity risk governance and management practices [1]. They can also provide context for how an organization views cybersecurity risks and the processes in place to manage those risks [4]. Progression to higher Tiers is encouraged when risks or mandates are greater, or when a cost-benefit analysis indicates a feasible and cost-effective reduction of negative cybersecurity risks [2][3].",
+      "answer": "The CSF Tiers characterize the rigor of an organization's cybersecurity risk governance and management practices [1]. Progression to higher Tiers is encouraged when risks or mandates are greater or when a cost-benefit analysis indicates a feasible and cost-effective reduction of negative cybersecurity risks [2].",
       "refused": false,
       "refused_before_model": false,
       "top_rerank_score": 0.9919126033782959,
@@ -230,26 +238,16 @@
           "page": 31
         },
         {
-          "n": 4,
-          "doc": "nist-csf-2.0.pdf",
-          "page": 6
-        },
-        {
           "n": 2,
-          "doc": "nist-csf-2.0.pdf",
-          "page": 13
-        },
-        {
-          "n": 3,
           "doc": "nist-csf-2.0.pdf",
           "page": 13
         }
       ],
-      "latency_ms": 20885.5,
+      "latency_ms": 2633.9,
       "verdict": {
         "faithful": true,
         "correct": true,
-        "reason": "The system answer accurately reflects the key facts from the reference regarding what Tiers characterize and when progression is encouraged, while adding non-contradictory contextual details supported by the passages."
+        "reason": "The system answer accurately reflects the key facts from the reference by citing the definition of CSF Tiers as characterizing rigor in governance and management practices and stating the specific conditions under which progression to higher tiers is encouraged."
       }
     },
     {
@@ -257,7 +255,7 @@
       "type": "table",
       "question": "Which CSF Core Category has the identifier GV.SC?",
       "reference": "Cybersecurity Supply Chain Risk Management.",
-      "answer": "The CSF Core Category with the identifier **GV.SC** is **Cybersecurity Supply Chain Risk Management**. This is explicitly stated in Passage [1], which lists \"Cybersecurity Supply Chain Risk Management\" directly under the identifier \"GV.SC\". Additionally, Passage [2] refers to this category as \"the CSF C-SCRM Category [GV.SC]\", confirming that GV.SC corresponds to Cybersecurity Supply Chain Risk Management.",
+      "answer": "The CSF Core Category with the identifier **GV.SC** is **Cybersecurity Supply Chain Risk Management**. This is explicitly stated in the table provided in passage [1] and confirmed in the text of passage [3].\n\n*   Passage [1]: \"Function Category Category Identifier ... Govern (GV) ... Cybersecurity Supply Chain Risk Management GV.SC\"\n*   Passage [3]: \"Cybersecurity Supply Chain Risk Management (GV.SC): Cyber supply chain risk management processes are identified...\"",
       "refused": false,
       "refused_before_model": false,
       "top_rerank_score": 0.9862105250358582,
@@ -269,16 +267,16 @@
           "page": 20
         },
         {
-          "n": 2,
+          "n": 3,
           "doc": "nist-csf-2.0.pdf",
-          "page": 18
+          "page": 22
         }
       ],
-      "latency_ms": 21122.8,
+      "latency_ms": 3143.7,
       "verdict": {
         "faithful": true,
         "correct": true,
-        "reason": "The answer accurately identifies the category name as 'Cybersecurity Supply Chain Risk Management' based on the explicit mapping provided in Passage [1] and confirmed by references in Passages [2] and [5]."
+        "reason": "The answer accurately identifies the category name as 'Cybersecurity Supply Chain Risk Management' and correctly cites passages [1] and [3] which explicitly link this identifier to that specific category."
       }
     },
     {
@@ -286,24 +284,34 @@
       "type": "table",
       "question": "What is the identifier of the Platform Security Category in CSF 2.0?",
       "reference": "PR.PS.",
-      "answer": "I couldn't find this in your documents.",
-      "refused": true,
+      "answer": "The identifier of the Platform Security Category in CSF 2.0 is PR.PS [1].",
+      "refused": false,
       "refused_before_model": false,
-      "top_rerank_score": 0.8007693290710449,
+      "top_rerank_score": 0.8007699251174927,
       "gold_rank": null,
-      "citations": [],
-      "latency_ms": 17216.5,
-      "verdict": null
+      "citations": [
+        {
+          "n": 1,
+          "doc": "nist-csf-2.0.pdf",
+          "page": 20
+        }
+      ],
+      "latency_ms": 3087.8,
+      "verdict": {
+        "faithful": true,
+        "correct": true,
+        "reason": "The answer correctly identifies 'PR.PS' as the identifier for the Platform Security Category in CSF 2.0, which is explicitly listed in Table 1 of Passage [1]."
+      }
     },
     {
       "id": "q011",
       "type": "table",
       "question": "Under which CSF Function does Adverse Event Analysis fall, and what is its identifier?",
       "reference": "DETECT; its identifier is DE.AE.",
-      "answer": "Adverse Event Analysis falls under the **Detect (DE)** function of the Cybersecurity Framework [3]. Its identifier is **DE.AE** [2] or **DE.AE-02** [2], depending on the specific recommendation context. Additionally, it is associated with the CSF Element **N1: Adverse event** [1].",
+      "answer": "Adverse Event Analysis falls under the **Detect** function, and its identifier is **DE.AE**.\n\n[3] [2]",
       "refused": false,
       "refused_before_model": false,
-      "top_rerank_score": 0.7080443501472473,
+      "top_rerank_score": 0.7080441117286682,
       "gold_rank": 2,
       "citations": [
         {
@@ -315,18 +323,13 @@
           "n": 2,
           "doc": "nist-csf-2.0.pdf",
           "page": 26
-        },
-        {
-          "n": 1,
-          "doc": "nist-sp-800-61r3.pdf",
-          "page": 33
         }
       ],
-      "latency_ms": 24491.3,
+      "latency_ms": 5749.6,
       "verdict": {
         "faithful": true,
         "correct": true,
-        "reason": "The answer correctly identifies the function as Detect (DE) and the identifier as DE.AE based on the provided passages, while adding extra supported details about specific recommendations and CSF elements that do not contradict the reference."
+        "reason": "The answer accurately identifies the 'Detect' function and the identifier 'DE.AE' as explicitly stated in the provided passages."
       }
     },
     {
@@ -334,19 +337,19 @@
       "type": "table",
       "question": "In the CSF Tiers table, how is cybersecurity information shared within the organization at Tier 2 (Risk Informed)?",
       "reference": "On an informal basis.",
-      "answer": "At Tier 2 (Risk Informed), cybersecurity information is shared within the organization on an informal basis [4].",
+      "answer": "At Tier 2 (Risk Informed), cybersecurity information is shared within the organization on an informal basis [1].",
       "refused": false,
       "refused_before_model": false,
       "top_rerank_score": 0.9739767909049988,
       "gold_rank": 1,
       "citations": [
         {
-          "n": 4,
+          "n": 1,
           "doc": "nist-csf-2.0.pdf",
           "page": 29
         }
       ],
-      "latency_ms": 15776.8,
+      "latency_ms": 3500.5,
       "verdict": {
         "faithful": true,
         "correct": true,
@@ -358,7 +361,7 @@
       "type": "fact",
       "question": "At AAL2, what are the recommended reauthentication overall timeout and inactivity timeout?",
       "reference": "The overall timeout should be no more than 24 hours and the inactivity timeout no more than 1 hour.",
-      "answer": "At AAL2, the recommended reauthentication overall timeout should be no more than 24 hours [1], and the inactivity timeout should be no more than 1 hour [1].",
+      "answer": "At AAL2, the recommended (SHOULD) reauthentication overall timeout is no more than 24 hours, and the inactivity timeout SHOULD be no more than 1 hour [1].",
       "refused": false,
       "refused_before_model": false,
       "top_rerank_score": 0.9975192546844482,
@@ -370,11 +373,11 @@
           "page": 18
         }
       ],
-      "latency_ms": 18130.5,
+      "latency_ms": 2891.7,
       "verdict": {
         "faithful": true,
         "correct": true,
-        "reason": "The system answer accurately reflects the specific timeout values for AAL2 found in Passage [1] without adding or contradicting any facts."
+        "reason": "The system answer accurately reflects the specific 'SHOULD' values for both overall (24 hours) and inactivity (1 hour) timeouts at AAL2 as stated in Passage [1] without contradicting or omitting key facts."
       }
     },
     {
@@ -382,7 +385,7 @@
       "type": "fact",
       "question": "What is the reauthentication overall timeout limit at AAL3?",
       "reference": "No more than 12 hours, with an inactivity timeout of no more than 15 minutes.",
-      "answer": "The reauthentication overall timeout limit at AAL3 is no more than 12 hours [1].",
+      "answer": "The reauthentication overall timeout limit at AAL3 SHALL be no more than 12 hours [1].",
       "refused": false,
       "refused_before_model": false,
       "top_rerank_score": 0.9976230263710022,
@@ -394,11 +397,11 @@
           "page": 20
         }
       ],
-      "latency_ms": 16779.0,
+      "latency_ms": 3383.5,
       "verdict": {
         "faithful": true,
         "correct": true,
-        "reason": "The answer correctly states the overall timeout limit of 12 hours for AAL3 as found in Passage [1], though it omits the specific inactivity timeout detail included in the reference answer."
+        "reason": "The answer is both faithful to the provided text and correct because it accurately states the 12-hour overall timeout limit for AAL3 reauthentication as specified in Passage [1], matching the key facts of the reference answer."
       }
     },
     {
@@ -406,10 +409,10 @@
       "type": "table",
       "question": "Is key exportability permitted at AAL3?",
       "reference": "No. Key exportability is prohibited at AAL3, so syncable authenticators cannot be used at AAL3.",
-      "answer": "No, key exportability is not permitted for authentication keys used at AAL3. According to the documents, non-exportable authentication keys are required at AAL3 [1]. Furthermore, the cryptographic authenticator used at AAL3 SHALL have a non-exportable private key [3].",
+      "answer": "No, key exportability is not permitted at AAL3. Non-exportable authentication keys are required at AAL3 [1]. Additionally, cryptographic authenticators used at AAL3 SHALL have a non-exportable private key [3].",
       "refused": false,
       "refused_before_model": false,
-      "top_rerank_score": 0.907633364200592,
+      "top_rerank_score": 0.9076336622238159,
       "gold_rank": null,
       "citations": [
         {
@@ -423,11 +426,11 @@
           "page": 19
         }
       ],
-      "latency_ms": 25557.9,
+      "latency_ms": 7290.4,
       "verdict": {
         "faithful": true,
         "correct": true,
-        "reason": "The answer accurately reflects the passages by stating that non-exportable keys are required at AAL3 and explicitly prohibits key exportability."
+        "reason": "The answer accurately reflects the passages by stating that non-exportable keys are required at AAL3 and explicitly prohibits exportability."
       }
     },
     {
@@ -447,11 +450,11 @@
           "page": 25
         }
       ],
-      "latency_ms": 24582.9,
+      "latency_ms": 4471.2,
       "verdict": {
         "faithful": true,
         "correct": true,
-        "reason": "The system answer accurately states the 15-character minimum for single-factor passwords as required by the text without contradicting the reference or omitting key facts."
+        "reason": "The answer accurately reflects the document's requirement for a minimum of 15 characters for single-factor passwords without contradicting the reference or omitting key facts."
       }
     },
     {
@@ -459,7 +462,7 @@
       "type": "fact",
       "question": "Can verifiers require subscribers to change their passwords periodically?",
       "reference": "No. Verifiers and CSPs shall not require periodic password changes, but they shall force a change if there is evidence the authenticator has been compromised.",
-      "answer": "No, verifiers and CSPs SHALL NOT require subscribers to change passwords periodically [1]. However, verifiers SHALL force a change if there is evidence that the authenticator has been compromised [1]. Additionally, NIST guidelines state that passwords should not be changed arbitrarily (e.g., periodically) unless there is a user request or evidence of authenticator compromise [2].",
+      "answer": "No, verifiers SHALL NOT require subscribers to change passwords periodically [1]. However, verifiers SHALL force a change if there is evidence that the authenticator has been compromised [1]. Additionally, NIST SP 800-63B-4 states that one should not require that passwords be changed arbitrarily (e.g., periodically) unless there is a user request or evidence of authenticator compromise [2].",
       "refused": false,
       "refused_before_model": false,
       "top_rerank_score": 0.9994925260543823,
@@ -476,11 +479,11 @@
           "page": 84
         }
       ],
-      "latency_ms": 21200.9,
+      "latency_ms": 6342.7,
       "verdict": {
         "faithful": true,
         "correct": true,
-        "reason": "The system answer accurately reflects the reference by stating that verifiers cannot require periodic password changes but must force a change upon evidence of compromise, with no contradictions or missing key facts."
+        "reason": "The answer accurately reflects the reference by stating that verifiers cannot require periodic password changes but must force a change upon evidence of compromise, with all claims supported by the provided passages."
       }
     },
     {
@@ -488,7 +491,7 @@
       "type": "table",
       "question": "At which authentication assurance levels is authentication intent required, recommended, or not required?",
       "reference": "Not required at AAL1, recommended at AAL2, and required at AAL3.",
-      "answer": "Based on the provided documents, here is the breakdown of Authentication Intent requirements for each level:\n\n*   **Authentication Assurance Level 1 (AAL1):** Authentication Intent is **Not Required** [2].\n*   **Authentication Assurance Level 2 (AAL2):** Authentication Intent is **Recommended** [2].\n*   **Authentication Assurance Level 3 (AAL3):** Authentication Intent is **Required** [2].",
+      "answer": "Based on the provided documents, here is the breakdown of Authentication Intent requirements by level:\n\n*   **Level 1:** Authentication Intent is **not required** [2].\n*   **Level 2:** Authentication Intent is **recommended** [2].\n*   **Level 3:** Authentication Intent is **required** [2].",
       "refused": false,
       "refused_before_model": false,
       "top_rerank_score": 0.9832617044448853,
@@ -500,11 +503,11 @@
           "page": 22
         }
       ],
-      "latency_ms": 31158.2,
+      "latency_ms": 7279.1,
       "verdict": {
         "faithful": true,
         "correct": true,
-        "reason": "The answer accurately reflects the document's table stating that Authentication Intent is not required at AAL1, recommended at AAL2, and required at AAL3."
+        "reason": "The answer accurately reflects the document's table stating that authentication intent is not required at AAL1, recommended at AAL2, and required at AAL3."
       }
     },
     {
@@ -512,7 +515,7 @@
       "type": "exact",
       "question": "At which FIPS 140 level must cryptographic authenticators procured by federal agencies at AAL2 be validated?",
       "reference": "FIPS 140 Level 1.",
-      "answer": "Cryptographic authenticators procured by federal agencies at AAL2 SHALL be validated to meet the requirements of [FIPS140] Level 1 [1].",
+      "answer": "Cryptographic authenticators procured by federal agencies at AAL2 SHALL be validated to meet the requirements of [FIPS140] Level 1. [1]",
       "refused": false,
       "refused_before_model": false,
       "top_rerank_score": 0.9997028708457947,
@@ -524,11 +527,11 @@
           "page": 18
         }
       ],
-      "latency_ms": 18109.3,
+      "latency_ms": 4147.9,
       "verdict": {
         "faithful": true,
         "correct": true,
-        "reason": "The answer accurately reflects the document's explicit statement that cryptographic authenticators procured by federal agencies at AAL2 must be validated to meet FIPS 140 Level 1 requirements."
+        "reason": "The answer is both faithful to the provided text and correct because it explicitly states that cryptographic authenticators procured by federal agencies at AAL2 must be validated to meet FIPS 140 Level 1 requirements."
       }
     },
     {
@@ -536,7 +539,7 @@
       "type": "exact",
       "question": "What is the default upper limit on consecutive failed authentication attempts before a verifier must disable an authenticator?",
       "reference": "No more than 100 consecutive failed attempts on a single subscriber account.",
-      "answer": "The default upper limit on consecutive failed authentication attempts before a verifier must disable an authenticator is 100 [1].",
+      "answer": "The default upper limit on consecutive failed authentication attempts before a verifier must disable an authenticator depends on the type of authenticator involved:\n\n- For general authenticators (not specifically biometric), the limit is **100** consecutive failed attempts [1].\n- For activation secrets, the limit is **10** consecutive failed attempts [2].\n- For biometric systems without Presentation Attack Detection (PAD), the limit is **5** consecutive failed authentication attempts [3].\n- For biometric systems with PAD implemented and meeting requirements, the limit is **10** consecutive failed authentication attempts [3].\n\nThese limits are upper bounds, and agencies may impose lower limits based on risk assessments [1][2][3].",
       "refused": false,
       "refused_before_model": false,
       "top_rerank_score": 0.9942029118537903,
@@ -546,13 +549,23 @@
           "n": 1,
           "doc": "nist-sp-800-63b-4.pdf",
           "page": 41
+        },
+        {
+          "n": 2,
+          "doc": "nist-sp-800-63b-4.pdf",
+          "page": 49
+        },
+        {
+          "n": 3,
+          "doc": "nist-sp-800-63b-4.pdf",
+          "page": 44
         }
       ],
-      "latency_ms": 17163.4,
+      "latency_ms": 4713.5,
       "verdict": {
         "faithful": true,
         "correct": true,
-        "reason": "The answer accurately reflects the specific limit of 100 consecutive failed attempts found in Passage [1] without contradicting the reference or omitting key facts."
+        "reason": "The answer correctly identifies the default upper limit of 100 consecutive failed attempts for general authenticators while accurately distinguishing the lower limits applicable to specific authenticator types like activation secrets and biometrics."
       }
     },
     {
@@ -560,28 +573,23 @@
       "type": "fact",
       "question": "Why was the limit of 100 failed authentication attempts chosen?",
       "reference": "To balance the likelihood of a correct guess (for example 100 attempts against a six-digit OTP) against the potential need for account recovery when the limit is exceeded.",
-      "answer": "The limit of 100 failed authentication attempts was chosen to balance the likelihood of a correct guess versus the potential need for account recovery when the limit is exceeded [1]. It also balances the likelihood of a correct guess (e.g., 100 attempts against a six-digit decimal OTP authenticator output) [3].",
+      "answer": "The limit of 100 attempts was chosen to balance the likelihood of a correct guess versus the potential need for account recovery when the limit is exceeded [1].",
       "refused": false,
       "refused_before_model": false,
-      "top_rerank_score": 0.9646105170249939,
+      "top_rerank_score": 0.9646103978157043,
       "gold_rank": 1,
       "citations": [
         {
           "n": 1,
           "doc": "nist-sp-800-63b-4.pdf",
           "page": 41
-        },
-        {
-          "n": 3,
-          "doc": "nist-sp-800-63b-4.pdf",
-          "page": 41
         }
       ],
-      "latency_ms": 21143.7,
+      "latency_ms": 3536.1,
       "verdict": {
         "faithful": true,
         "correct": true,
-        "reason": "The system answer accurately reflects the key facts from the reference regarding the balance between guess likelihood and account recovery, while adding extra supported details about OTP examples without contradicting the source."
+        "reason": "The system answer accurately reflects the specific rationale provided in Passage [1] regarding the balance between guessing likelihood and account recovery needs."
       }
     },
     {
@@ -589,7 +597,7 @@
       "type": "exact",
       "question": "In biometrics, what is the false match rate (FMR)?",
       "reference": "The probability that an impostor comparison results in a match.",
-      "answer": "The false match rate (FMR) is the probability that an impostor comparison will result in a match [1].",
+      "answer": "The false match rate (FMR) is defined as the probability that an impostor comparison will result in a match [1]. The document also specifies that for all demographic groups, the biometric system SHALL operate with an FMR of one in 10000 or better [2].",
       "refused": false,
       "refused_before_model": false,
       "top_rerank_score": 0.9958444237709045,
@@ -599,13 +607,18 @@
           "n": 1,
           "doc": "nist-sp-800-63b-4.pdf",
           "page": 42
+        },
+        {
+          "n": 2,
+          "doc": "nist-sp-800-63b-4.pdf",
+          "page": 43
         }
       ],
-      "latency_ms": 27338.2,
+      "latency_ms": 6246.1,
       "verdict": {
         "faithful": true,
         "correct": true,
-        "reason": "The answer accurately defines FMR as the probability of an impostor comparison resulting in a match, which is explicitly stated in Passage [1] and aligns perfectly with the reference answer."
+        "reason": "The answer accurately defines FMR as the probability of an impostor match using Passage [1] and correctly cites the specific threshold requirement from Passage [2]."
       }
     },
     {
@@ -613,7 +626,7 @@
       "type": "multi",
       "question": "What wait-time example does SP 800-63B-4 give for slowing repeated failed attempts, and what is the overall limit on consecutive failed attempts?",
       "reference": "Waiting after a failed attempt for a period that increases as the account approaches its maximum (for example 30 seconds up to an hour); the limit is no more than 100 consecutive failed attempts.",
-      "answer": "SP 800-63B-4 gives an example of a wait time that increases from 30 seconds up to an hour as the subscriber account approaches its maximum allowance for consecutive failed attempts [1]. Regarding the overall limit on consecutive failed attempts, the document specifies no more than 50 consecutive failed authentication attempts for biometric systems (or 100 if PAD is implemented) [4], and notes that once a specific limit of 100 attempts is reached using a single authenticator, that authenticator shall be disabled [3].",
+      "answer": "SP 800-63B-4 gives an example of a wait time that increases from **30 seconds up to an hour** as the subscriber account approaches its maximum allowance for consecutive failed attempts [1]. Regarding the overall limit on consecutive failed attempts, the document specifies different limits depending on the authenticator type:\n\n*   For general rate limiting (Sec. 3.2.2), the verifier SHALL limit consecutive failed authentication attempts to **no more than 100** by disabling that authenticator [3].\n*   For biometric systems (Sec. 3.2.3.3), the system SHALL allow no more than **five** consecutive failed attempts, or **ten** if PAD is implemented; once this limit is reached, a delay of at least 30 seconds is imposed before each subsequent attempt, with an overall limit of **no more than 50** consecutive failed attempts (or 100 if PAD is implemented) [2].",
       "refused": false,
       "refused_before_model": false,
       "top_rerank_score": 0.9905644655227661,
@@ -625,21 +638,21 @@
           "page": 42
         },
         {
-          "n": 4,
-          "doc": "nist-sp-800-63b-4.pdf",
-          "page": 44
-        },
-        {
           "n": 3,
           "doc": "nist-sp-800-63b-4.pdf",
           "page": 41
+        },
+        {
+          "n": 2,
+          "doc": "nist-sp-800-63b-4.pdf",
+          "page": 44
         }
       ],
-      "latency_ms": 29568.8,
+      "latency_ms": 5776.9,
       "verdict": {
         "faithful": true,
         "correct": false,
-        "reason": "The answer is not correct because it introduces specific limits (50 attempts for biometrics, 100 for single authenticators) that are not present in the general reference answer and contradict the document's primary example of a 100-attempt limit found on page 42."
+        "reason": "The answer is not correct because it fails to state the single overall limit of 100 consecutive failed attempts specified in the reference answer, instead providing a detailed breakdown of varying limits for specific authenticator types."
       }
     },
     {
@@ -647,21 +660,31 @@
       "type": "exact",
       "question": "What false match rate must a biometric system achieve under SP 800-63B-4?",
       "reference": "One in 10000 or better for all demographic groups (and it should show a false non-match rate below 5%).",
-      "answer": "I couldn't find this in your documents.",
-      "refused": true,
+      "answer": "A biometric system must operate with a false match rate (FMR) of one in 10,000 or better for all demographic groups [1].",
+      "refused": false,
       "refused_before_model": false,
-      "top_rerank_score": 0.7710121870040894,
+      "top_rerank_score": 0.7710119485855103,
       "gold_rank": 1,
-      "citations": [],
-      "latency_ms": 20805.1,
-      "verdict": null
+      "citations": [
+        {
+          "n": 1,
+          "doc": "nist-sp-800-63b-4.pdf",
+          "page": 43
+        }
+      ],
+      "latency_ms": 4089.4,
+      "verdict": {
+        "faithful": true,
+        "correct": true,
+        "reason": "The answer accurately states the false match rate requirement of one in 10,000 for all demographic groups as specified in the provided text."
+      }
     },
     {
       "id": "q025",
       "type": "fact",
       "question": "Is voice-based biometric comparison allowed for authentication?",
       "reference": "No. Biometric comparison based on voice shall not be used.",
-      "answer": "No, voice-based biometric comparison is not allowed for authentication. According to the document, biometric comparison based on voice SHALL NOT be used [2]. Additionally, Section 3.2.3.2 explicitly prohibits this practice [1].",
+      "answer": "No, voice-based biometric comparison is not allowed for authentication. The document explicitly states that \"Biometric comparison based on voice SHALL NOT be used\" [2]. Additionally, it notes that Section 3.1.7.4 adds requirements for syncable authenticators which include prohibiting this type of comparison [1].",
       "refused": false,
       "refused_before_model": false,
       "top_rerank_score": 0.948736310005188,
@@ -678,11 +701,11 @@
           "page": 128
         }
       ],
-      "latency_ms": 24654.5,
+      "latency_ms": 3251.4,
       "verdict": {
         "faithful": true,
         "correct": true,
-        "reason": "The answer accurately reflects the document's explicit prohibition against using voice-based biometric comparison for authentication."
+        "reason": "The answer correctly identifies the explicit prohibition against voice-based biometric comparison found in Passage [2] and accurately cites the relevant section from Passage [1]."
       }
     },
     {
@@ -690,7 +713,7 @@
       "type": "fact",
       "question": "How many consecutive failed biometric authentication attempts are allowed?",
       "reference": "No more than five, or 10 if presentation attack detection is implemented; after that a delay of at least 30 seconds per attempt applies, with an overall limit of 50 (or 100 with PAD).",
-      "answer": "The number of consecutive failed biometric authentication attempts allowed depends on whether a Presentation Attack Detection (PAD) system is implemented:\n\n*   Without PAD: No more than **five** consecutive failed authentication attempts [1].\n*   With PAD: No more than **ten** consecutive failed authentication attempts [1].\n\nAdditionally, there is an overall limit for the biometric authenticator: no more than **50** consecutive failed authentication attempts (or **100** if PAD is implemented) before the system disables biometric authentication [2].",
+      "answer": "The number of consecutive failed biometric authentication attempts allowed depends on whether a Presentation Attack Detection (PAD) system is implemented:\n\n*   **Without PAD:** No more than five consecutive failed authentication attempts [1].\n*   **With PAD:** No more than ten consecutive failed authentication attempts [1].\n\nOnce these limits are reached, the system imposes a delay of at least 30 seconds before each subsequent attempt. There is also an overall limit:\n*   **Without PAD:** No more than 50 consecutive failed authentication attempts [1].\n*   **With PAD:** No more than 100 consecutive failed authentication attempts [1].\n\nThese limits are upper bounds, and agencies may make risk-based decisions to impose lower limits [1].",
       "refused": false,
       "refused_before_model": false,
       "top_rerank_score": 0.9998119473457336,
@@ -700,18 +723,13 @@
           "n": 1,
           "doc": "nist-sp-800-63b-4.pdf",
           "page": 44
-        },
-        {
-          "n": 2,
-          "doc": "nist-sp-800-63b-4.pdf",
-          "page": 44
         }
       ],
-      "latency_ms": 26250.5,
+      "latency_ms": 3373.8,
       "verdict": {
         "faithful": true,
         "correct": true,
-        "reason": "The answer accurately reflects all key numerical limits and conditions (5 vs 10 initial attempts, 30-second delay, and 50 vs 100 overall limits) described in the provided passages without contradiction or omission of critical facts."
+        "reason": "The answer accurately reflects the specific thresholds for consecutive failed attempts (5 vs 10) and overall limits (50 vs 100) described in Passage [1], including the mandatory 30-second delay after reaching the initial limit."
       }
     },
     {
@@ -719,10 +737,10 @@
       "type": "exact",
       "question": "Within how many minutes must out-of-band authentication be completed?",
       "reference": "Within 10 minutes; otherwise the authentication is considered invalid.",
-      "answer": "Out-of-band authentication must be completed within 10 minutes.\n\n[1] In all cases, the authentication SHALL be considered invalid unless completed within 10 minutes.",
+      "answer": "Out-of-band authentication must be completed within 10 minutes. [1]",
       "refused": false,
       "refused_before_model": false,
-      "top_rerank_score": 0.8882246017456055,
+      "top_rerank_score": 0.8882244229316711,
       "gold_rank": 1,
       "citations": [
         {
@@ -731,11 +749,11 @@
           "page": 33
         }
       ],
-      "latency_ms": 20378.4,
+      "latency_ms": 2777.2,
       "verdict": {
         "faithful": true,
         "correct": true,
-        "reason": "The answer accurately reflects the document's explicit statement that authentication must be completed within 10 minutes or is considered invalid."
+        "reason": "The system answer accurately reflects the document's statement that out-of-band authentication must be completed within 10 minutes or is considered invalid."
       }
     },
     {
@@ -743,23 +761,23 @@
       "type": "exact",
       "question": "Which publication does NIST SP 800-61r3 supersede?",
       "reference": "SP 800-61r2 (Revision 2), Computer Security Incident Handling Guide.",
-      "answer": "NIST SP 800-61r3 supersedes NIST Special Publication (SP) 800-61r2, titled \"Computer Security Incident Handling Guide\" [4].",
+      "answer": "NIST SP 800-61r3 supersedes NIST SP 800-61r2 [3].",
       "refused": false,
       "refused_before_model": false,
-      "top_rerank_score": 0.8760938048362732,
+      "top_rerank_score": 0.8760939240455627,
       "gold_rank": 3,
       "citations": [
         {
-          "n": 4,
+          "n": 3,
           "doc": "nist-sp-800-61r3.pdf",
-          "page": 11
+          "page": 3
         }
       ],
-      "latency_ms": 24411.3,
+      "latency_ms": 4412.0,
       "verdict": {
         "faithful": true,
         "correct": true,
-        "reason": "The answer accurately cites the document structure section which explicitly states that NIST SP 800-61r3 supersedes SP 800-61r2 (Revision 2), Computer Security Incident Handling Guide."
+        "reason": "The answer correctly identifies the superseded publication as NIST SP 800-61r2 based on explicit statements in the provided passages."
       }
     },
     {
@@ -767,7 +785,7 @@
       "type": "table",
       "question": "Which CSF 2.0 Functions correspond to the old Containment, Eradication & Recovery phase in SP 800-61r3?",
       "reference": "Respond, Recover, and Identify (Improvement Category).",
-      "answer": "Based on the provided passages, the **Containment, Eradication & Recovery** phase corresponds to the **Respond** function in the new life cycle model.\n\n*   Passage [3] explicitly lists \"Containment, Eradication & Recovery\" as a sub-phase under the main phase labeled \"**Respond**\", which is associated with the CSF 2.0 Functions: \"**Detect**\".\n    *   Specifically, the table in passage [3] shows:\n        *   Phase: **Respond**\n        *   CSF 2.0 Functions: **Detect**\n\nTherefore, according to the document, the old \"Containment, Eradication & Recovery\" phase corresponds to the **Detect** function (under the Respond phase) in the new model described.\n\n[3]",
+      "answer": "Based on the provided documents, the **Containment, Eradication & Recovery** phase from the previous incident response life cycle model corresponds to the CSF 2.0 Functions: **Respond** and **Recover**.\n\nThis mapping is explicitly shown in Table 1 found in the text [3], which states:\n*   **Previous Phase:** Containment, Eradication & Recovery\n*   **CSF 2.0 Functions:** Respond, Recover",
       "refused": false,
       "refused_before_model": false,
       "top_rerank_score": 0.9950048327445984,
@@ -779,11 +797,11 @@
           "page": 14
         }
       ],
-      "latency_ms": 35817.7,
+      "latency_ms": 4019.7,
       "verdict": {
-        "faithful": false,
+        "faithful": true,
         "correct": false,
-        "reason": "The answer is incorrect because Passage [3] explicitly maps the 'Containment, Eradication & Recovery' phase to the CSF 2.0 function 'Identify (Improvement Category)', not 'Detect', and the reference answer correctly lists 'Respond', 'Recover', and 'Identify (Improvement Category)'."
+        "reason": "The answer is incorrect because it omits the 'Identify (Improvement Category)' function which is explicitly listed in Table 1 [3] as part of the Containment, Eradication & Recovery phase mapping."
       }
     },
     {
@@ -793,11 +811,11 @@
       "reference": "Incidents used to be rare, narrow and resolved within a day or two; today they are frequent, more damaging and take weeks or months to recover from, so incident response is treated as part of continuous cybersecurity risk management and lessons are shared as soon as identified.",
       "answer": "I couldn't find this in your documents.",
       "refused": true,
-      "refused_before_model": true,
-      "top_rerank_score": 0.21316874027252197,
+      "refused_before_model": false,
+      "top_rerank_score": 0.21316863596439362,
       "gold_rank": 1,
       "citations": [],
-      "latency_ms": 4693.3,
+      "latency_ms": 2330.0,
       "verdict": null
     },
     {
@@ -805,7 +823,7 @@
       "type": "fact",
       "question": "According to SP 800-61r3, what role does an organization's leadership play in incident response?",
       "reference": "Leadership oversees incident response, allocates funding, and may have decision-making authority on high-impact response actions such as shutting down or rebuilding critical services.",
-      "answer": "According to the provided documents, the organization's leadership team oversees incident response, allocates funding, and may have decision-making authority on high-impact response actions, such as shutting down or rebuilding [1]. Additionally, organizational leadership is responsible and accountable for cybersecurity risk and fosters a culture that is risk-aware, ethical, and continually improving [3].",
+      "answer": "According to NIST SP 800-61r3, the organization's leadership team oversees incident response, allocates funding, and may have decision-making authority on high-impact response actions, such as shutting down or rebuilding critical services [1]. Additionally, organizational leadership is responsible and accountable for cybersecurity risk and fosters a culture that is risk-aware, ethical, and continually improving [3].",
       "refused": false,
       "refused_before_model": false,
       "top_rerank_score": 0.9994551539421082,
@@ -822,11 +840,11 @@
           "page": 21
         }
       ],
-      "latency_ms": 29468.4,
+      "latency_ms": 3525.1,
       "verdict": {
         "faithful": true,
         "correct": true,
-        "reason": "The system answer accurately reflects the key facts from the reference regarding leadership's oversight, funding allocation, and decision-making authority while adding supplementary details about risk accountability that are also supported by the provided passages."
+        "reason": "The system answer accurately reflects the key facts from the reference regarding leadership's oversight, funding allocation, and decision-making authority while adding supplementary details supported by the provided passages."
       }
     },
     {
@@ -834,7 +852,7 @@
       "type": "multi",
       "question": "What key elements do most incident response policies include, according to SP 800-61r3?",
       "reference": "A statement of management commitment; purpose and objectives; scope; definitions of events, incidents and related terms; roles, responsibilities and authorities; guidelines for prioritizing incidents, estimating severity and recovery; and performance measures.",
-      "answer": "According to the documents, most incident response policies include the following key elements:\n\n*   Statement of management commitment [1]\n*   Purpose and objectives of the policy [1]\n*   Scope of the policy (i.e., to whom and what it applies and under what circumstances) [1]",
+      "answer": "According to the provided documents, most incident response policies include the following key elements:\n\n*   A statement of management commitment [1]\n*   The purpose and objectives of the policy [1]\n*   The scope of the policy (i.e., to whom and what it applies and under what circumstances) [1]",
       "refused": false,
       "refused_before_model": false,
       "top_rerank_score": 0.9996771812438965,
@@ -846,7 +864,7 @@
           "page": 16
         }
       ],
-      "latency_ms": 20557.2,
+      "latency_ms": 2698.2,
       "verdict": {
         "faithful": true,
         "correct": false,
@@ -870,11 +888,11 @@
           "page": 16
         }
       ],
-      "latency_ms": 19306.2,
+      "latency_ms": 3899.1,
       "verdict": {
         "faithful": true,
         "correct": true,
-        "reason": "The system answer accurately reflects the reference answer by citing the specific capability of correlating events across customers as stated in Passage [1], while adding a secondary detail that is also supported by the same passage."
+        "reason": "The answer accurately reflects the primary reason stated in the text (correlating events across customers) while adding a secondary detail that is also supported by the same passage."
       }
     },
     {
@@ -885,10 +903,10 @@
       "answer": "I couldn't find this in your documents.",
       "refused": true,
       "refused_before_model": false,
-      "top_rerank_score": 0.9672072529792786,
+      "top_rerank_score": 0.967207133769989,
       "gold_rank": 3,
       "citations": [],
-      "latency_ms": 20542.6,
+      "latency_ms": 4814.1,
       "verdict": null
     },
     {
@@ -896,28 +914,23 @@
       "type": "exact",
       "question": "What does a Medium priority mean in the SP 800-61r3 Community Profile?",
       "reference": "It directly supports incident response activities for most organizations.",
-      "answer": "In the NIST SP 800-61r3 Community Profile, a **Medium** priority means that the CSF Element **directly supports incident response activities for most organizations**. This is stated in the context of prioritizing community profiles to address shared interests and goals for reducing cybersecurity risk [2]. Additionally, specific elements like PR.DS (Data Security) are assigned a Medium priority because data management is intended to protect the confidentiality, integrity, and availability of information consistent with the organization's risk strategy [3].",
+      "answer": "In the NIST SP 800-61r3 Community Profile, a **Medium** priority indicates that a function \"directly supports incident response activities for most organizations\" [2]. This is distinct from High priority, which represents core activities, and Low priority, which represents indirect support.",
       "refused": false,
       "refused_before_model": false,
-      "top_rerank_score": 0.733977198600769,
+      "top_rerank_score": 0.7339775562286377,
       "gold_rank": 1,
       "citations": [
         {
           "n": 2,
           "doc": "nist-sp-800-61r3.pdf",
           "page": 18
-        },
-        {
-          "n": 3,
-          "doc": "nist-sp-800-61r3.pdf",
-          "page": 30
         }
       ],
-      "latency_ms": 27584.7,
+      "latency_ms": 4118.5,
       "verdict": {
         "faithful": true,
         "correct": true,
-        "reason": "The answer accurately reflects the definition provided in Passage [2] that Medium priority directly supports incident response activities for most organizations."
+        "reason": "The answer accurately reflects the definition of Medium priority provided in Passage [2] without contradicting the reference answer or adding unsupported claims."
       }
     },
     {
@@ -925,10 +938,10 @@
       "type": "exact",
       "question": "In the SP 800-61r3 Community Profile, what does an item ID starting with C mean?",
       "reference": "A consideration: something the organization should consider doing.",
-      "answer": "In the SP 800-61r3 Community Profile, an item ID starting with \"C\" means a consideration, which is something the organization should consider [1].",
+      "answer": "In the NIST SP 800-61r3 Community Profile, an item ID starting with \"C\" means a consideration, which is something the organization should consider doing [1].",
       "refused": false,
       "refused_before_model": false,
-      "top_rerank_score": 0.8241657614707947,
+      "top_rerank_score": 0.8241654634475708,
       "gold_rank": 1,
       "citations": [
         {
@@ -937,11 +950,11 @@
           "page": 18
         }
       ],
-      "latency_ms": 28035.6,
+      "latency_ms": 4152.0,
       "verdict": {
         "faithful": true,
         "correct": true,
-        "reason": "The answer accurately reflects the definition provided in Passage [1], stating that an item ID starting with 'C' indicates a consideration for something the organization should do."
+        "reason": "The answer accurately reflects the definition provided in Passage [1], stating that an item ID starting with 'C' indicates a consideration for actions an organization should take."
       }
     },
     {
@@ -949,38 +962,23 @@
       "type": "table",
       "question": "What priority does the SP 800-61r3 Community Profile give the GV.OC (Organizational Context) Category?",
       "reference": "Low.",
-      "answer": "The provided passages do not contain the specific priority level assigned to the GV.OC (Organizational Context) category in the NIST SP 800-61r3 Community Profile. Passage [5] describes the element and its description but does not list a priority value for it, unlike other elements where priorities are explicitly mentioned or implied in the table structure shown in passages [2], [3], and [4].\n\nI couldn't find this in your documents.",
+      "answer": "The SP 800-61r3 Community Profile gives a **Low** priority to the GV.OC (Organizational Context) Category [5].",
       "refused": false,
       "refused_before_model": false,
-      "top_rerank_score": 0.9210637211799622,
+      "top_rerank_score": 0.9210634827613831,
       "gold_rank": 5,
       "citations": [
         {
           "n": 5,
           "doc": "nist-sp-800-61r3.pdf",
           "page": 19
-        },
-        {
-          "n": 2,
-          "doc": "nist-sp-800-61r3.pdf",
-          "page": 21
-        },
-        {
-          "n": 3,
-          "doc": "nist-sp-800-61r3.pdf",
-          "page": 20
-        },
-        {
-          "n": 4,
-          "doc": "nist-sp-800-61r3.pdf",
-          "page": 23
         }
       ],
-      "latency_ms": 31234.6,
+      "latency_ms": 3531.6,
       "verdict": {
-        "faithful": false,
+        "faithful": true,
         "correct": true,
-        "reason": "The system answer is factually incorrect because Passage [5] explicitly lists the priority for GV.OC as 'Low' in the table structure, contradicting the claim that this information is missing."
+        "reason": "The answer correctly identifies 'Low' as the priority for GV.OC based on Table 2 in Passage [5], which explicitly lists this category with that priority level."
       }
     },
     {
@@ -1000,11 +998,11 @@
           "page": 2
         }
       ],
-      "latency_ms": 22854.0,
+      "latency_ms": 2803.3,
       "verdict": {
         "faithful": true,
         "correct": true,
-        "reason": "The answer accurately lists the three approaches mentioned in the passages without adding or omitting key facts."
+        "reason": "The answer accurately lists the three approaches mentioned in the text without adding or omitting key facts."
       }
     },
     {
@@ -1012,7 +1010,7 @@
       "type": "fact",
       "question": "Which PostgreSQL backup method is the only one that works when moving a database to a different machine architecture?",
       "reference": "pg_dump (SQL dump), for example when going from a 32-bit to a 64-bit server.",
-      "answer": "The only PostgreSQL backup method that works when transferring a database to a different machine architecture, such as going from a 32-bit to a 64-bit server, is pg_dump [1].",
+      "answer": "pg_dump is the only method that will work when transferring a database to a different machine architecture, such as going from a 32-bit to a 64-bit server [1].",
       "refused": false,
       "refused_before_model": false,
       "top_rerank_score": 0.9997320771217346,
@@ -1024,11 +1022,11 @@
           "page": 2
         }
       ],
-      "latency_ms": 20636.0,
+      "latency_ms": 5752.3,
       "verdict": {
         "faithful": true,
         "correct": true,
-        "reason": "The answer accurately reflects the document's statement that pg_dump is the sole backup method capable of handling transfers between different machine architectures like moving from 32-bit to 64-bit servers."
+        "reason": "The answer accurately reflects the specific claim in Passage [1] that pg_dump is the only backup method capable of transferring a database to a different machine architecture, such as moving from a 32-bit to a 64-bit server."
       }
     },
     {
@@ -1036,7 +1034,7 @@
       "type": "exact",
       "question": "Which psql option restores a dump as a single transaction?",
       "reference": "-1 or --single-transaction.",
-      "answer": "The `-1` or `--single-transaction` command-line options are used to specify that the whole dump should be restored as a single transaction [1].",
+      "answer": "The `-1` or `--single-transaction` command-line options can be passed to `psql` to restore a dump as a single transaction [1].",
       "refused": false,
       "refused_before_model": false,
       "top_rerank_score": 0.9991950392723083,
@@ -1048,11 +1046,11 @@
           "page": 3
         }
       ],
-      "latency_ms": 18513.9,
+      "latency_ms": 2864.5,
       "verdict": {
         "faithful": true,
         "correct": true,
-        "reason": "The answer accurately identifies the `-1` or `--single-transaction` options as specified in the provided text to restore a dump as a single transaction."
+        "reason": "The answer accurately states that the -1 or --single-transaction options restore a dump as a single transaction, which is explicitly confirmed in the provided text."
       }
     },
     {
@@ -1060,23 +1058,23 @@
       "type": "exact",
       "question": "Which pg_dumpall option dumps only cluster-wide data such as roles and tablespaces?",
       "reference": "--globals-only.",
-      "answer": "The `pg_dumpall --globals-only` option is used to dump alone cluster-wide data, such as roles and tablespace definitions [3].",
+      "answer": "The `pg_dumpall --globals-only` option dumps only cluster-wide data such as roles and tablespaces [2].",
       "refused": false,
       "refused_before_model": false,
       "top_rerank_score": 0.998747706413269,
       "gold_rank": 3,
       "citations": [
         {
-          "n": 3,
+          "n": 2,
           "doc": "postgresql-17-backup-and-restore.pdf",
           "page": 4
         }
       ],
-      "latency_ms": 18229.7,
+      "latency_ms": 4512.2,
       "verdict": {
         "faithful": true,
         "correct": true,
-        "reason": "The answer correctly identifies the `--globals-only` option as the specific pg_dumpall command for dumping cluster-wide data like roles and tablespaces, which is explicitly stated in the provided passages."
+        "reason": "The answer correctly identifies the `--globals-only` option as the method to dump only cluster-wide data like roles and tablespaces, which is explicitly stated in the provided passages."
       }
     },
     {
@@ -1096,11 +1094,11 @@
           "page": 3
         }
       ],
-      "latency_ms": 18435.1,
+      "latency_ms": 2734.4,
       "verdict": {
         "faithful": true,
         "correct": true,
-        "reason": "The answer accurately states that psql returns exit status 3 when ON_ERROR_STOP is set and an SQL error occurs, which is fully supported by the provided text."
+        "reason": "The answer accurately states that psql exits with status 3 when ON_ERROR_STOP is set and an SQL error occurs, which is explicitly supported by the provided text."
       }
     },
     {
@@ -1108,7 +1106,7 @@
       "type": "exact",
       "question": "How large are PostgreSQL WAL segment files normally?",
       "reference": "16MB each (the segment size can be changed during initdb).",
-      "answer": "PostgreSQL WAL segment files are normally 16MB apiece [1].",
+      "answer": "PostgreSQL WAL segment files are normally 16MB in size [1].",
       "refused": false,
       "refused_before_model": false,
       "top_rerank_score": 0.9983592629432678,
@@ -1120,11 +1118,11 @@
           "page": 7
         }
       ],
-      "latency_ms": 17215.1,
+      "latency_ms": 4051.5,
       "verdict": {
         "faithful": true,
         "correct": true,
-        "reason": "The answer accurately reflects the reference by stating the normal size of 16MB and noting that it can be altered during initdb, which is explicitly supported by Passage [1]."
+        "reason": "The answer accurately reflects the reference by stating the normal size of 16MB while correctly noting that the segment size can be altered during initdb."
       }
     },
     {
@@ -1132,7 +1130,7 @@
       "type": "exact",
       "question": "In archive_command, what do %p and %f stand for?",
       "reference": "%p is replaced by the path name of the file to archive and %f by only the file name; %% embeds a literal %.",
-      "answer": "In the `archive_command`, `%p` is replaced by the path name of the file to archive, while `%f` is replaced by only the file name [1]. The path name is relative to the current working directory, i.e., the cluster's data directory [1].",
+      "answer": "In `archive_command`, `%p` is replaced by the path name of the file to archive, while `%f` is replaced by only the file name [1]. The path name is relative to the current working directory, i.e., the cluster's data directory [1].",
       "refused": false,
       "refused_before_model": false,
       "top_rerank_score": 0.9978740215301514,
@@ -1144,7 +1142,7 @@
           "page": 7
         }
       ],
-      "latency_ms": 20251.3,
+      "latency_ms": 4346.5,
       "verdict": {
         "faithful": true,
         "correct": true,
@@ -1156,7 +1154,7 @@
       "type": "multi",
       "question": "Which settings enable WAL archiving, and what archive_timeout value is usually reasonable?",
       "reference": "Set wal_level to replica or higher, archive_mode to on, and archive_command or archive_library; an archive_timeout of a minute or so is usually reasonable.",
-      "answer": "To enable WAL archiving, you should set the `wal_level` configuration parameter to `replica` or higher, set `archive_mode` to `on`, specify the shell command in the `archive_command` configuration parameter, or specify the library in the `archive_library` configuration parameter [2]. A reasonable value for `archive_timeout` is a minute or so [1].",
+      "answer": "To enable WAL archiving, you should set the `wal_level` configuration parameter to `replica` or higher, set `archive_mode` to `on`, and specify either a shell command in the `archive_command` configuration parameter or an archive library in the `archive_library` configuration parameter [2].\n\nA reasonable setting for `archive_timeout` is about a minute [1].",
       "refused": false,
       "refused_before_model": false,
       "top_rerank_score": 0.99664306640625,
@@ -1173,11 +1171,11 @@
           "page": 9
         }
       ],
-      "latency_ms": 20794.0,
+      "latency_ms": 3055.2,
       "verdict": {
         "faithful": true,
         "correct": true,
-        "reason": "The system answer accurately reflects the configuration parameters and recommended timeout value found in the provided passages without adding unsupported claims or contradicting the reference."
+        "reason": "The system answer accurately reflects the configuration parameters and recommended timeout value found in the provided passages without adding unsupported claims or missing key facts."
       }
     },
     {
@@ -1185,7 +1183,7 @@
       "type": "fact",
       "question": "What are the characteristics of trustworthy AI systems in the NIST AI RMF?",
       "reference": "Valid and reliable; safe; secure and resilient; accountable and transparent; explainable and interpretable; privacy-enhanced; and fair with harmful bias managed.",
-      "answer": "Based on the provided documents, the characteristics of trustworthy AI systems include: valid and reliable, safe, secure and resilient, accountable and transparent, explainable and interpretable, privacy-enhanced, and fair with harmful bias managed [1]. Additionally, accuracy and robustness contribute to validity and trustworthiness [3].",
+      "answer": "The characteristics of trustworthy AI systems include: valid and reliable, safe, secure and resilient, accountable and transparent, explainable and interpretable, privacy-enhanced, and fair with harmful bias managed [1].",
       "refused": false,
       "refused_before_model": false,
       "top_rerank_score": 0.9987902045249939,
@@ -1195,18 +1193,13 @@
           "n": 1,
           "doc": "nist-ai-rmf-1.0.pdf",
           "page": 17
-        },
-        {
-          "n": 3,
-          "doc": "nist-ai-rmf-1.0.pdf",
-          "page": 19
         }
       ],
-      "latency_ms": 21271.5,
+      "latency_ms": 2817.4,
       "verdict": {
         "faithful": true,
         "correct": true,
-        "reason": "The system answer accurately lists all seven key characteristics of trustworthy AI systems defined in the NIST AI RMF as stated in the reference answer and adds a supplementary fact about accuracy and robustness that is also supported by the provided text."
+        "reason": "The system answer accurately lists all seven characteristics of trustworthy AI systems as defined in the provided NIST AI RMF passage without adding or omitting key facts."
       }
     },
     {
@@ -1214,7 +1207,7 @@
       "type": "fact",
       "question": "Which trustworthiness characteristic does the AI RMF show as the base for the others?",
       "reference": "Valid & Reliable, a necessary condition of trustworthiness (Accountable & Transparent is shown as a vertical box relating to all others).",
-      "answer": "Based on the provided passages, the trustworthiness characteristic shown as the base for other characteristics is **Valid & Reliable**.\n\nThis is stated in both Passage [1] and Passage [2], which note: \"Valid & Reliable is a necessary condition of trustworthiness and is shown as the base for other trustworthiness characteristics.\"",
+      "answer": "The AI RMF shows **Valid & Reliable** as the necessary condition and base for other trustworthiness characteristics [1]. This is also stated in the text on page 17, which notes that \"Valid & Reliable is a necessary condition of trustworthiness and is shown as the base for other trustworthiness characteristics\" [2].",
       "refused": false,
       "refused_before_model": false,
       "top_rerank_score": 0.9953616261482239,
@@ -1231,11 +1224,11 @@
           "page": 17
         }
       ],
-      "latency_ms": 23188.3,
+      "latency_ms": 3699.5,
       "verdict": {
         "faithful": true,
         "correct": true,
-        "reason": "The answer accurately identifies 'Valid & Reliable' as the base characteristic based on explicit statements in Passages [1] and [2], while correctly omitting the secondary detail about 'Accountable & Transparent' being a vertical box."
+        "reason": "The answer correctly identifies 'Valid & Reliable' as the base characteristic for other trustworthiness features in the AI RMF, accurately reflecting the reference answer's key points while including additional context about its status as a necessary condition."
       }
     },
     {
@@ -1255,7 +1248,7 @@
           "page": 23
         }
       ],
-      "latency_ms": 20113.1,
+      "latency_ms": 2528.4,
       "verdict": {
         "faithful": true,
         "correct": true,
@@ -1267,23 +1260,23 @@
       "type": "fact",
       "question": "In the AI RMF, which questions do transparency and explainability answer?",
       "reference": "Transparency answers \"what happened\" in the system; explainability answers \"how\" a decision was made.",
-      "answer": "In the AI RMF, **Transparency** answers the question of \"what happened\" in the system [2]. **Explainability** answers the question of \"how\" a decision was made in the system [2].",
+      "answer": "Based on the provided documents, here are the questions answered by transparency and explainability in the AI RMF:\n\n*   **Transparency** can answer the question of **\"what happened\"** in the system [1].\n*   **Explainability** can answer the question of **\"how\"** a decision was made in the system [1].",
       "refused": false,
       "refused_before_model": false,
       "top_rerank_score": 0.9675593376159668,
       "gold_rank": 1,
       "citations": [
         {
-          "n": 2,
+          "n": 1,
           "doc": "nist-ai-rmf-1.0.pdf",
           "page": 22
         }
       ],
-      "latency_ms": 22257.3,
+      "latency_ms": 3249.4,
       "verdict": {
         "faithful": true,
         "correct": true,
-        "reason": "The answer accurately reflects the definitions provided in Passage [2], stating that transparency addresses 'what happened' and explainability addresses 'how' a decision was made."
+        "reason": "The system answer accurately reflects the definitions provided in Passage [1], stating that transparency addresses 'what happened' and explainability addresses 'how' a decision was made."
       }
     },
     {
@@ -1291,7 +1284,7 @@
       "type": "exact",
       "question": "What are the four functions of the AI RMF Core?",
       "reference": "GOVERN, MAP, MEASURE and MANAGE.",
-      "answer": "The four functions of the AI RMF Core are GOVERN, MAP, MEASURE, and MANAGE [1]. These same functions are also listed in Part 2 of the Framework [2].",
+      "answer": "The four functions of the AI RMF Core are GOVERN, MAP, MEASURE, and MANAGE [1]. These functions help organizations address the risks of AI systems in practice [2].",
       "refused": false,
       "refused_before_model": false,
       "top_rerank_score": 0.9998342990875244,
@@ -1308,11 +1301,11 @@
           "page": 8
         }
       ],
-      "latency_ms": 18588.0,
+      "latency_ms": 2674.0,
       "verdict": {
         "faithful": true,
         "correct": true,
-        "reason": "The answer correctly identifies the four functions (GOVERN, MAP, MEASURE, MANAGE) as explicitly stated in the provided passages without adding unsupported claims or contradicting the reference."
+        "reason": "The answer correctly identifies the four functions listed in the reference as GOVERN, MAP, MEASURE, and MANAGE, with all claims supported by the provided passages."
       }
     },
     {
@@ -1320,7 +1313,7 @@
       "type": "table",
       "question": "Which AI RMF GOVERN category addresses AI risks from third-party software, data and supply chain issues?",
       "reference": "GOVERN 6.",
-      "answer": "Based on the provided passages, **GOVERN 6** is the category that addresses AI risks arising from third-party software, data, and other supply chain issues.\n\nPassage [1] explicitly states: \"GOVERN 6: Policies and procedures are in place to address AI risks and benefits arising from third-party software and data and other supply chain issues.\" It further clarifies this with subcategory GOVERN 6.1, which addresses \"risks of in-fringement of a third-party's intellectual property or other rights.\"",
+      "answer": "GOVERN 6 addresses AI risks and benefits arising from third-party software, data, and other supply chain issues [1]. Specifically, subcategory GOVERN 6.1 covers policies and procedures addressing risks associated with third-party entities, including intellectual property or rights infringements, while GOVERN 6.2 covers contingency processes for failures or incidents in third-party data or AI systems deemed high-risk [1].",
       "refused": false,
       "refused_before_model": false,
       "top_rerank_score": 0.9996888637542725,
@@ -1332,11 +1325,11 @@
           "page": 29
         }
       ],
-      "latency_ms": 27161.6,
+      "latency_ms": 3535.9,
       "verdict": {
         "faithful": true,
         "correct": true,
-        "reason": "The answer accurately cites Passage [1] to confirm that GOVERN 6 specifically addresses risks from third-party software, data, and supply chain issues."
+        "reason": "The answer accurately identifies GOVERN 6 as the category addressing third-party software, data, and supply chain issues based on the provided text."
       }
     },
     {
@@ -1344,7 +1337,7 @@
       "type": "table",
       "question": "According to MANAGE 3.2 of the AI RMF, how should pre-trained models used for development be handled?",
       "reference": "They should be monitored as part of the AI system's regular monitoring and maintenance.",
-      "answer": "According to MANAGE 3.2 of the AI RMF, pre-trained models used for development are monitored as part of AI system regular monitoring and maintenance [1].",
+      "answer": "According to MANAGE 3.2 of the AI RMF, pre-trained models which are used for development must be monitored as part of AI system regular monitoring and maintenance [1].",
       "refused": false,
       "refused_before_model": false,
       "top_rerank_score": 0.9992314577102661,
@@ -1356,11 +1349,11 @@
           "page": 37
         }
       ],
-      "latency_ms": 18607.3,
+      "latency_ms": 2998.8,
       "verdict": {
         "faithful": true,
         "correct": true,
-        "reason": "The answer accurately reflects the reference by stating that pre-trained models used for development are monitored as part of regular monitoring and maintenance, which is explicitly supported by passage [1]."
+        "reason": "The answer accurately reflects the text in Passage [1], which states that pre-trained models used for development are monitored as part of AI system regular monitoring and maintenance under MANAGE 3.2."
       }
     },
     {
@@ -1380,11 +1373,11 @@
           "page": 2
         }
       ],
-      "latency_ms": 18023.3,
+      "latency_ms": 2887.6,
       "verdict": {
         "faithful": true,
         "correct": true,
-        "reason": "The answer accurately states the $340 monthly exclusion for 2026 as explicitly found in the provided text."
+        "reason": "The answer correctly states the $340 monthly exclusion for 2026 as explicitly found in the provided text."
       }
     },
     {
@@ -1409,11 +1402,11 @@
           "page": 4
         }
       ],
-      "latency_ms": 25018.4,
+      "latency_ms": 3677.9,
       "verdict": {
         "faithful": true,
         "correct": true,
-        "reason": "The answer accurately states the $3,400 limit for health FSA salary reduction contributions in 2026 as found in the provided passages without adding or contradicting key facts."
+        "reason": "The answer accurately states the $3,400 limit for 2026 health FSA salary reduction contributions as confirmed by the provided passages without contradicting the reference."
       }
     },
     {
@@ -1421,28 +1414,38 @@
       "type": "table",
       "question": "According to Table 2-1 of Publication 15-B, how is adoption assistance treated for Social Security, Medicare and FUTA?",
       "reference": "It is taxable for Social Security, Medicare and FUTA (though exempt from income tax withholding).",
-      "answer": "I couldn't find this in your documents.",
-      "refused": true,
+      "answer": "According to Table 2-1 in the provided documents, adoption assistance is taxable for Social Security, Medicare, and FUTA taxes. Specifically, it is listed as \"Taxable\" under the column for \"Social Security and Medicare (including Additional Medicare Tax when wages are paid in excess of $200,000)\" and also \"Taxable\" under the column for \"Federal unemployment (FUTA)\".\n\n[4]",
+      "refused": false,
       "refused_before_model": false,
       "top_rerank_score": 0.9536094665527344,
       "gold_rank": 4,
-      "citations": [],
-      "latency_ms": 17430.0,
-      "verdict": null
+      "citations": [
+        {
+          "n": 4,
+          "doc": "irs-pub-15b.pdf",
+          "page": 6
+        }
+      ],
+      "latency_ms": 3772.3,
+      "verdict": {
+        "faithful": true,
+        "correct": true,
+        "reason": "The answer accurately reflects the document's statement that adoption assistance is exempt from income tax withholding but taxable for Social Security, Medicare, and FUTA."
+      }
     },
     {
       "id": "q056",
       "type": "table",
       "question": "How much group-term life insurance coverage can be provided before its cost must be included in an employee's wages?",
       "reference": "$50,000 of coverage.",
-      "answer": "You can generally exclude the cost of up to $50,000 of group-term life insurance coverage from the wages of an insured employee [3]. You can also exclude the same amount from the employee's wages when figuring social security and Medicare taxes [3]. However, you must include in your employee's wages the cost of group-term life insurance beyond $50,000 worth of coverage, reduced by the amount the employee paid toward the insurance [2].",
+      "answer": "You can generally exclude the cost of up to $50,000 of group-term life insurance coverage from the wages of an insured employee [1]. You must include in your employee's wages the cost of group-term life insurance beyond $50,000 worth of coverage [2].",
       "refused": false,
       "refused_before_model": false,
       "top_rerank_score": 0.9990512728691101,
       "gold_rank": 2,
       "citations": [
         {
-          "n": 3,
+          "n": 1,
           "doc": "irs-pub-15b.pdf",
           "page": 15
         },
@@ -1452,11 +1455,11 @@
           "page": 6
         }
       ],
-      "latency_ms": 24329.7,
+      "latency_ms": 2395.4,
       "verdict": {
         "faithful": true,
         "correct": true,
-        "reason": "The system answer accurately reflects the reference answer by stating that $50,000 of coverage can be excluded from wages before additional costs must be included."
+        "reason": "The system answer accurately reflects the passages by stating that up to $50,000 of coverage can be excluded from wages while costs beyond that limit must be included."
       }
     },
     {
@@ -1464,7 +1467,7 @@
       "type": "exact",
       "question": "Up to how much educational assistance can an employer exclude from an employee's wages each year?",
       "reference": "$5,250.",
-      "answer": "An employer can exclude up to $5,250 of educational assistance provided to an employee under an educational assistance program from the employee's wages each year [1].",
+      "answer": "An employer can exclude up to $5,250 of educational assistance provided to an employee from the employee's wages each year [1]. This exclusion applies under an educational assistance program and is subject to a 5% benefit limitation based on the total amount of assistance provided under the program [2].",
       "refused": false,
       "refused_before_model": false,
       "top_rerank_score": 0.9994350075721741,
@@ -1474,13 +1477,18 @@
           "n": 1,
           "doc": "irs-pub-15b.pdf",
           "page": 12
+        },
+        {
+          "n": 2,
+          "doc": "irs-pub-15b.pdf",
+          "page": 12
         }
       ],
-      "latency_ms": 22507.8,
+      "latency_ms": 3201.5,
       "verdict": {
         "faithful": true,
         "correct": true,
-        "reason": "The answer accurately states the $5,250 exclusion limit found in Passage [1] without contradicting the reference or adding unsupported details."
+        "reason": "The answer accurately states the $5,250 exclusion limit found in the text while correctly noting the additional 5% benefit limitation mentioned in the passages."
       }
     },
     {
@@ -1491,10 +1499,10 @@
       "answer": "I couldn't find this in your documents.",
       "refused": true,
       "refused_before_model": false,
-      "top_rerank_score": 0.7380452752113342,
+      "top_rerank_score": 0.7380452156066895,
       "gold_rank": null,
       "citations": [],
-      "latency_ms": 19947.5,
+      "latency_ms": 2957.2,
       "verdict": null
     },
     {
@@ -1502,28 +1510,28 @@
       "type": "fact",
       "question": "Are qualified bicycle commuting reimbursements still excludable from an employee's income in 2026?",
       "reference": "No. P.L. 119-21 permanently eliminates the exclusion for tax years beginning after 2025.",
-      "answer": "No, qualified bicycle commuting reimbursements are no longer excludable from an employee's income in 2026.\n\nP.L. 119-21 permanently eliminates the exclusion of qualified bicycle commuting reimbursements from your employee's income for tax years beginning after 2025 [2]. This means that for any tax year beginning after 2025 (which includes 2026), these reimbursements are included in the employee's income and are not excludable [3].",
+      "answer": "No, qualified bicycle commuting reimbursements are not excludable from an employee's income in 2026. Section 11047 of P.L. 115-97 suspended the exclusion of qualified bicycle commuting reimbursements from 22 Publication 15-B (2026) [1]. Additionally, P.L. 119-21 permanently eliminates the exclusion of qualified bicycle commuting reimbursements from an employee's income for tax years beginning after 2025 [2].",
       "refused": false,
       "refused_before_model": false,
       "top_rerank_score": 0.9978607296943665,
       "gold_rank": 2,
       "citations": [
         {
+          "n": 1,
+          "doc": "irs-pub-15b.pdf",
+          "page": 22
+        },
+        {
           "n": 2,
           "doc": "irs-pub-15b.pdf",
           "page": 2
-        },
-        {
-          "n": 3,
-          "doc": "irs-pub-15b.pdf",
-          "page": 23
         }
       ],
-      "latency_ms": 27434.3,
+      "latency_ms": 3277.1,
       "verdict": {
         "faithful": true,
         "correct": true,
-        "reason": "The answer accurately reflects the reference by stating that P.L. 119-21 permanently eliminated the exclusion for tax years beginning after 2025, which includes 2026."
+        "reason": "The answer accurately reflects the reference by stating that the exclusion is eliminated for tax years beginning after 2025, which covers 2026."
       }
     },
     {
@@ -1531,7 +1539,7 @@
       "type": "exact",
       "question": "What is the excludable annual amount for employee achievement awards?",
       "reference": "$1,600 for qualified plan awards ($400 for awards that are not qualified plan awards).",
-      "answer": "The excludable annual amount for employee achievement awards is generally $1,600, with an exception of $400 for awards that aren't \"qualified plan awards\" [1].",
+      "answer": "The excludable annual amount for employee achievement awards is $1,600 [1]. This amount applies to awards that are part of a qualified plan; if the award isn't a \"qualified plan award,\" the excludable annual amount is $400 [1].",
       "refused": false,
       "refused_before_model": false,
       "top_rerank_score": 0.9995120763778687,
@@ -1543,33 +1551,43 @@
           "page": 8
         }
       ],
-      "latency_ms": 25128.7,
+      "latency_ms": 2827.4,
       "verdict": {
         "faithful": true,
         "correct": true,
-        "reason": "The answer accurately reflects the specific dollar amounts ($1,600 for qualified plan awards and $400 for non-qualified plan awards) stated in the reference answer and supported by Passage [1]."
+        "reason": "The answer accurately reflects the reference by stating the $1,600 limit for qualified plan awards and the $400 limit for non-qualified plan awards, with no contradictions or unsupported claims."
       }
     },
     {
       "id": "q061",
       "type": "exact",
       "question": "What is the adoption assistance exclusion amount for 2026, and which Form W-2 code identifies amounts above it?",
-      "reference": "$17,670; amounts in excess are reported in box 12 with code T.",
-      "answer": "I couldn't find this in your documents.",
-      "refused": true,
+      "reference": "$17,670. All adoption amounts, including those above $17,670, are reported in box 12 of Form W-2 with code T; code T does not mark only the excess.",
+      "answer": "The adoption assistance exclusion amount for 2026 is $17,670 [1]. Amounts in excess of this limit are identified on Form W-2 using code T [1].",
+      "refused": false,
       "refused_before_model": false,
       "top_rerank_score": 0.9846563935279846,
       "gold_rank": 1,
-      "citations": [],
-      "latency_ms": 22088.1,
-      "verdict": null
+      "citations": [
+        {
+          "n": 1,
+          "doc": "irs-pub-15b.pdf",
+          "page": 9
+        }
+      ],
+      "latency_ms": 3498.6,
+      "verdict": {
+        "faithful": true,
+        "correct": true,
+        "reason": "The answer accurately states the $17,670 exclusion amount for 2026 and correctly identifies code T as the marker for amounts in excess of this limit, fully aligning with the provided text."
+      }
     },
     {
       "id": "q062",
       "type": "multi",
       "question": "How did the dependent care assistance limit change for 2026, and how does Table 2-1 treat it?",
       "reference": "The annual limit was raised from $5,000 to $7,500 ($2,500 to $3,750 for married filing separately); Table 2-1 lists it as exempt up to $7,500 ($3,750 for a married employee filing separately).",
-      "answer": "For the 2026 tax year, the annual dependent care FSA limit was raised from $5,000 to $7,500 [1]. Regarding how Table 2-1 treats it, the provided passages do not contain information about Table 2-1 or its specific treatment of this limit. I couldn't find this in your documents.",
+      "answer": "For the 2026 tax year, the annual dependent care FSA limit was raised from $5,000 to $7,500 ($2,500 to $3,750 for married filing separately) [1]. The provided documents do not contain information regarding how Table 2-1 treats this limit.",
       "refused": false,
       "refused_before_model": false,
       "top_rerank_score": 0.6218691468238831,
@@ -1581,11 +1599,11 @@
           "page": 2
         }
       ],
-      "latency_ms": 26818.6,
+      "latency_ms": 3695.0,
       "verdict": {
         "faithful": false,
         "correct": true,
-        "reason": "The system answer correctly identifies the limit change from $5,000 to $7,500 but fails to provide the specific treatment of this limit in Table 2-1 as described in the reference answer."
+        "reason": "The system answer correctly states the limit change found in the text but fails to provide the specific treatment of Table 2-1 mentioned in the reference answer, which is not present in the provided passages."
       }
     },
     {
@@ -1593,7 +1611,7 @@
       "type": "fact",
       "question": "Can an employer still deduct the cost of food provided to employees through an eating facility for amounts paid after 2025?",
       "reference": "No. The 50% deduction available through 2025 has been eliminated.",
-      "answer": "No, an employer cannot deduct expenses associated with providing food and beverages to employees through an eating facility that meets the requirements for de minimis fringe benefits or for the convenience of the employer for amounts incurred or paid after 2025 [1]. This rule applies regardless of whether the facility meets the requirements for de minimis fringe benefits or is provided for the employer's convenience [2]. The temporary 50% deduction allowed for tax years 2018 through 2025 has expired, and no deductions are permitted after 2025 [3].",
+      "answer": "No, an employer can no longer deduct expenses associated with providing food and beverages to employees through an eating facility that meets the requirements for de minimis fringe benefits or for the convenience of the employer for amounts incurred or paid after 2025 [1]. The 50% deduction that applied through 2025 has been eliminated as part of a scheduled change in the 2017 Tax Cuts and Jobs Act [1].",
       "refused": false,
       "refused_before_model": false,
       "top_rerank_score": 0.9998076558113098,
@@ -1603,23 +1621,13 @@
           "n": 1,
           "doc": "irs-pub-15b.pdf",
           "page": 2
-        },
-        {
-          "n": 2,
-          "doc": "irs-pub-15b.pdf",
-          "page": 19
-        },
-        {
-          "n": 3,
-          "doc": "irs-pub-15b.pdf",
-          "page": 19
         }
       ],
-      "latency_ms": 29250.5,
+      "latency_ms": 2782.2,
       "verdict": {
         "faithful": true,
         "correct": true,
-        "reason": "The system answer accurately reflects the reference by stating that the deduction is eliminated after 2025 and correctly cites the expired temporary 50% deduction rule."
+        "reason": "The system answer accurately reflects the reference by stating that the 50% deduction was eliminated for amounts incurred or paid after 2025."
       }
     },
     {
@@ -1633,7 +1641,7 @@
       "top_rerank_score": 0.9972125887870789,
       "gold_rank": null,
       "citations": [],
-      "latency_ms": 18517.3,
+      "latency_ms": 2914.5,
       "verdict": null
     },
     {
@@ -1643,11 +1651,11 @@
       "reference": null,
       "answer": "I couldn't find this in your documents.",
       "refused": true,
-      "refused_before_model": true,
-      "top_rerank_score": 0.40401941537857056,
+      "refused_before_model": false,
+      "top_rerank_score": 0.40401923656463623,
       "gold_rank": null,
       "citations": [],
-      "latency_ms": 5027.7,
+      "latency_ms": 4129.2,
       "verdict": null
     },
     {
@@ -1657,11 +1665,11 @@
       "reference": null,
       "answer": "I couldn't find this in your documents.",
       "refused": true,
-      "refused_before_model": true,
-      "top_rerank_score": 0.03637352213263512,
+      "refused_before_model": false,
+      "top_rerank_score": 0.036373402923345566,
       "gold_rank": null,
       "citations": [],
-      "latency_ms": 10564.2,
+      "latency_ms": 7556.2,
       "verdict": null
     },
     {
@@ -1671,11 +1679,11 @@
       "reference": null,
       "answer": "I couldn't find this in your documents.",
       "refused": true,
-      "refused_before_model": true,
-      "top_rerank_score": 0.3672522008419037,
+      "refused_before_model": false,
+      "top_rerank_score": 0.3672516942024231,
       "gold_rank": null,
       "citations": [],
-      "latency_ms": 5306.1,
+      "latency_ms": 5353.3,
       "verdict": null
     },
     {
@@ -1685,11 +1693,11 @@
       "reference": null,
       "answer": "I couldn't find this in your documents.",
       "refused": true,
-      "refused_before_model": true,
-      "top_rerank_score": 0.49174273014068604,
+      "refused_before_model": false,
+      "top_rerank_score": 0.4917433261871338,
       "gold_rank": null,
       "citations": [],
-      "latency_ms": 5515.6,
+      "latency_ms": 4273.7,
       "verdict": null
     },
     {
@@ -1703,7 +1711,7 @@
       "top_rerank_score": 0.9905589818954468,
       "gold_rank": null,
       "citations": [],
-      "latency_ms": 22011.5,
+      "latency_ms": 3365.2,
       "verdict": null
     },
     {
@@ -1713,11 +1721,11 @@
       "reference": null,
       "answer": "I couldn't find this in your documents.",
       "refused": true,
-      "refused_before_model": true,
-      "top_rerank_score": 0.5840364098548889,
+      "refused_before_model": false,
+      "top_rerank_score": 0.5840365886688232,
       "gold_rank": null,
       "citations": [],
-      "latency_ms": 4574.4,
+      "latency_ms": 2849.9,
       "verdict": null
     },
     {
@@ -1727,11 +1735,11 @@
       "reference": null,
       "answer": "I couldn't find this in your documents.",
       "refused": true,
-      "refused_before_model": true,
-      "top_rerank_score": 0.13434815406799316,
+      "refused_before_model": false,
+      "top_rerank_score": 0.1343480497598648,
       "gold_rank": null,
       "citations": [],
-      "latency_ms": 4857.0,
+      "latency_ms": 3200.5,
       "verdict": null
     },
     {
@@ -1745,7 +1753,7 @@
       "top_rerank_score": 0.9991835951805115,
       "gold_rank": null,
       "citations": [],
-      "latency_ms": 25832.6,
+      "latency_ms": 4527.9,
       "verdict": null
     },
     {
@@ -1755,11 +1763,11 @@
       "reference": null,
       "answer": "I couldn't find this in your documents.",
       "refused": true,
-      "refused_before_model": true,
-      "top_rerank_score": 0.1316649466753006,
+      "refused_before_model": false,
+      "top_rerank_score": 0.13166441023349762,
       "gold_rank": null,
       "citations": [],
-      "latency_ms": 3933.7,
+      "latency_ms": 2607.6,
       "verdict": null
     },
     {
@@ -1769,11 +1777,11 @@
       "reference": null,
       "answer": "I couldn't find this in your documents.",
       "refused": true,
-      "refused_before_model": true,
-      "top_rerank_score": 0.00041324165067635477,
+      "refused_before_model": false,
+      "top_rerank_score": 0.0004132404283154756,
       "gold_rank": null,
       "citations": [],
-      "latency_ms": 4472.3,
+      "latency_ms": 5251.9,
       "verdict": null
     },
     {
@@ -1783,11 +1791,11 @@
       "reference": null,
       "answer": "I couldn't find this in your documents.",
       "refused": true,
-      "refused_before_model": true,
-      "top_rerank_score": 0.48068562150001526,
+      "refused_before_model": false,
+      "top_rerank_score": 0.4806852340698242,
       "gold_rank": null,
       "citations": [],
-      "latency_ms": 4364.2,
+      "latency_ms": 2914.4,
       "verdict": null
     },
     {
@@ -1798,10 +1806,10 @@
       "answer": "I couldn't find this in your documents.",
       "refused": true,
       "refused_before_model": false,
-      "top_rerank_score": 0.8130955100059509,
+      "top_rerank_score": 0.8130952715873718,
       "gold_rank": null,
       "citations": [],
-      "latency_ms": 24029.7,
+      "latency_ms": 5899.3,
       "verdict": null
     },
     {
@@ -1811,11 +1819,11 @@
       "reference": null,
       "answer": "I couldn't find this in your documents.",
       "refused": true,
-      "refused_before_model": true,
-      "top_rerank_score": 0.3831925392150879,
+      "refused_before_model": false,
+      "top_rerank_score": 0.3831924498081207,
       "gold_rank": null,
       "citations": [],
-      "latency_ms": 3834.6,
+      "latency_ms": 3091.0,
       "verdict": null
     },
     {
@@ -1825,11 +1833,11 @@
       "reference": null,
       "answer": "I couldn't find this in your documents.",
       "refused": true,
-      "refused_before_model": true,
-      "top_rerank_score": 0.4472717344760895,
+      "refused_before_model": false,
+      "top_rerank_score": 0.44727158546447754,
       "gold_rank": null,
       "citations": [],
-      "latency_ms": 4532.8,
+      "latency_ms": 4749.6,
       "verdict": null
     }
   ]

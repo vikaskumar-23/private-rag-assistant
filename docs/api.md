@@ -19,7 +19,7 @@ FastAPI serves interactive documentation at `http://localhost:8101/docs` (OpenAP
 | GET | `/api/documents/{id}/pages/{n}` | Text of page `n` for the source drawer |
 | GET | `/api/documents/{id}/file` | The original file, to show a cited image |
 | GET | `/api/attachments/{name}` | An image attached to a message |
-| GET | `/api/results` | The evaluation reports (`retrieval`, `threshold`, `answers`, `benchmark`, `latency`, `burst`, `extra_comparisons`, `images`, `extra_reworded`); `null` for one not generated yet |
+| GET | `/api/results` | The evaluation reports (`retrieval`, `threshold`, `answers`, `benchmark`, `latency`, `burst`, `extra_comparisons`, `images`, `extra_reworded`, `hr_choose`, `hr_report`, `neighbours`); `null` for one not generated yet |
 
 ## `POST /api/chat`
 

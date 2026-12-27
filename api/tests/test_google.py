@@ -195,6 +195,30 @@ def test_first_sign_ins_at_the_same_moment_make_one_account_and_use_one_sign_up(
     assert store._run("SELECT signups FROM usage")[0][0] == 1
 
 
+def test_a_password_sign_up_in_the_same_moment_keeps_its_account_and_costs_no_sign_up(
+    c, monkeypatch
+):
+    store = c.app.state.accounts.store
+    create = store.create_user
+
+    def beaten_by_a_password_sign_up(email, password_hash, google_sub=None):
+        create(email, "their-hash")
+        return create(email, password_hash, google_sub)
+
+    monkeypatch.setattr(store, "create_user", beaten_by_a_password_sign_up)
+    answer = _google(c, _token())
+    assert (answer.status_code, answer.json()["detail"]["code"]) == (409, "link_required")
+    assert [(u["password_hash"], u["google_sub"]) for u in _users(c)] == [("their-hash", None)]
+    assert store._run("SELECT signups FROM usage")[0][0] == 0
+
+
+def test_a_linked_account_keeps_its_first_google_id(c):
+    store = c.app.state.accounts.store
+    user = store.create_user("asha@example.com", "hash", "google-sub-1")
+    assert store.link_google(user["id"], "google-sub-2") is False
+    assert _users(c)[0]["google_sub"] == "google-sub-1"
+
+
 def test_an_account_made_by_another_container_is_found(c):
     _bearer(_google(c, _token()))
     accounts = c.app.state.accounts

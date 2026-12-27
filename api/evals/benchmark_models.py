@@ -76,7 +76,7 @@ def benchmark_prompts(settings: Any, n: int) -> list[tuple[dict[str, Any], Any, 
     questions = sorted((q for q in load_testset() if q["gold"]), key=lambda q: q["id"])
     prompts = []
     for q in questions[:n]:
-        passages = retriever.retrieve(q["question"], document_ids=None)
+        passages = retriever.with_neighbours(retriever.retrieve(q["question"], document_ids=None))
         prompts.append((q, passages, build_messages(q["question"], [], passages)))
     return prompts
 

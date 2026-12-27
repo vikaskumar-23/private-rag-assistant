@@ -4,8 +4,9 @@ Ask questions about your own PDFs and images, by typing or speaking. Models on y
 write the answer, cite the page it came from, and say so when your documents don't contain it. Once
 the models are downloaded, nothing is sent to the internet.
 
-Its accuracy is measured: 78 test questions over 310 pages of public documents, four retrieval setups
-and six local model builds compared on them, and a CI job that fails when retrieval quality drops.
+Its accuracy is measured: 78 own test questions over 310 pages, 318 questions of a public data set over
+1,110 pages, four retrieval setups and six local model builds compared, and a CI job that fails when
+retrieval quality drops.
 
 | Try it | What it is |
 |---|---|
@@ -20,7 +21,7 @@ and six local model builds compared on them, and a CI job that fails when retrie
 - **Chat with your documents.** Add PDFs or images, click **Process documents**, and ask. Answers
   stream in with numbered citations; clicking one opens the cited page with the passage highlighted.
 - **Refuses instead of guessing.** If the passages don't support an answer, the reply is "I couldn't
-  find this in your documents." When the search result is clearly weak, the model is not even asked.
+  find this in your documents."
 - **Images and voice.** Images among your documents are described by a local vision model and
   searched like text; an image attached to a question is answered from the image itself.
   faster-whisper turns a spoken question into text you can edit before sending.
@@ -55,21 +56,40 @@ Fixed chunks: 400 characters with 75 overlap, the best size in the sweep. A gap 
 ### Answer quality: all 78 questions through the full app pipeline
 
 A local model marks the answers. It is from the same family as the model it judges, and no person has
-checked its marks; see [Limitations](#limitations). This run used the laptop CPU, so its times are CPU
-times.
+checked its marks; see [Limitations](#limitations).
 
 <!-- results:answers -->
 | Metric | Value |
 |---|---|
-| Faithful to the passages (answered questions) | 94.5% |
-| Correct (answerable questions, n = 63) | 82.5% |
+| Faithful to the passages (answered questions) | 98.3% |
+| Correct (answerable questions, n = 63) | 90.5% |
 | Correct refusals (unanswerable, n = 15) | 100.0% |
-| Refused although answerable | 12.7% |
-| Judge agreement with labels written blind to it | 27 of 30 (labels by a second AI model, not a person) |
-| Time to full answer, p50 / p95 (CPU only) | 20.7 s / 29.8 s |
+| Refused although answerable | 4.8% |
+| Judge agreement with labels written blind to it | 48 of 60 (labels by a second AI model, not a person) |
 
-Answer model `qwen3.5:4b-q4_K_M`, judge `qwen3.5:4b-q8_0` (same model family as the answer model, so its verdicts may be generous). Of the 15 unanswerable questions, the score threshold stopped 11 before the model and the model refused 4 itself. Of the 8 answerable questions refused by mistake, 1 by the threshold and 7 by the model.
+Answer model `qwen3.5:4b-q4_K_M`, judge `qwen3.5:4b-q8_0` (same model family as the answer model, so its verdicts may be generous). Run on an NVIDIA DGX A100 at my college (one A100 GPU). The model itself refused 15 of the 15 unanswerable questions and, by mistake, 3 of the 63 answerable ones.
 <!-- /results:answers -->
+
+### A harder test: 318 questions somebody else wrote
+
+The English part of [ViDoRe V3 HR](https://huggingface.co/datasets/vidore/vidore_v3_hr) (CC BY 4.0): European Commission
+reports, with questions, answers and pages from its authors. 118 questions chose how much text the model reads around each match,
+by a rule written before the run; the other 200 checked the choice once.
+
+<!-- results:hr_answers -->
+| What the model reads | Correct of 118 (choosing) | Correct of 200 (final) | Characters per question |
+|---|---|---|---|
+| The matching chunks only (400 characters each) | 25 | 56 | 1,957 |
+| **+ one chunk before and after** (used) | 36 | 73 | 4,533 |
+| + two chunks before and after | 38 | - | 6,789 |
+| Chunks of 800 characters | 29 | - | 3,858 |
+| Chunks of 1,200 characters | 38 | - | 5,634 |
+
+Of the 200 final questions, 22 were answered correctly only with the chosen setting and 5 only without it (sign test, p = 0.0015). Judge: `gemma4:31b`. Run on an NVIDIA DGX A100 at my college (one A100 GPU).
+<!-- /results:hr_answers -->
+
+The scores are far lower than on the project's own questions: many of these need several pages. Search results on the same
+data: [docs/evaluation.md](docs/evaluation.md#a-public-question-set-rules-fixed-before-the-run).
 
 ### End-to-end latency on the GPU
 
@@ -126,8 +146,8 @@ flowchart LR
 ```
 
 A question goes through hybrid retrieval (vector and BM25 candidates fused with Reciprocal
-Rank Fusion, then reranked by a cross-encoder), a refusal check on the best rerank score, and a
-grounded prompt that asks the model to cite passage numbers. Chunks never cross a page, so
+Rank Fusion, then reranked by a cross-encoder), the chunks before and after each match, and a
+grounded prompt that asks the model to cite passage numbers and to say when the answer is not there. Chunks never cross a page, so
 every citation maps to one page. Details: [docs/architecture.md](docs/architecture.md).
 
 ## Quick start
@@ -177,26 +197,22 @@ Each choice, the alternatives and the evidence are in [docs/decisions.md](docs/d
   and was drafted by an AI agent and checked against the source pages by a second AI model, not by a
   person. One expected answer (q061) was corrected after that check; the app had refused q061, so no
   score changed. Treat a gap of one or two questions as noise.
-- The answers above were measured with a rerank-score limit that refused before the model was asked. The app no longer uses
-  it, because it refused 41 of 63 reworded questions ([why](docs/decisions.md#refusal-threshold)). Without it the app answers more
-  everyday questions and is wrong more often.
-- The chunking, search mode, reranker and that limit were all chosen on the same 63 answerable
+- The latencies and the model comparison were measured before the model also read the text around each match, and with a
+  refusal limit that the app no longer uses ([why](docs/decisions.md#refusal-threshold)).
+- On the public questions the re-ranker did not find the right page more often than the search without it.
+- The chunking, search mode and reranker were all chosen on the same 63 answerable
   questions they are reported on, so the final numbers are optimistic. Cross-validating the pick
   among the four setups gives the same hit@5 (0.952), because the reranked setup wins on every fold;
-  chunk size and reranker were not cross-validated. For the
-  threshold, the cross-validated rates in [docs/evaluation.md](docs/evaluation.md) are the honest estimate.
+  chunk size and reranker were not cross-validated.
 - Scanned PDFs without a text layer are processed without text (no OCR), so nothing in them is found.
   Add the pages as images instead.
 - Follow-up questions are retrieved on their own text, so "and during probation?" retrieves
   worse than a self-contained question.
 - A question with an attached image goes to the vision model without searching documents.
 - The judge (`qwen3.5:4b-q8_0`) is from the same family as the model it judges (`qwen3.5:4b-q4_K_M`),
-  which is a real weakness. A second AI model marked the first 30 of the 55 answers without seeing the
-  judge's verdicts; they agreed on 27. Twice (q011, q035) the judge passed an unsupported extra claim
-  that the second AI caught, so 95% faithful is probably a little high. No person has checked these
-  marks.
-- The model sometimes refuses even when the right passage was retrieved (5 of the 8 false refusals);
-  the strict refusal instruction makes a 4B model over-cautious.
+  which is a real weakness. A larger model of another family (`gemma4:31b`) marked the same 60 answers without
+  seeing the judge's verdicts: they agreed on 48. It is stricter and would call 48 of 63 answers correct instead of 57. No
+  person has checked these marks.
 - Speeds and latencies describe this laptop: under sustained load its GPU reaches about 90 C and
   drops to its 210 MHz clock floor, so sustained figures are well below a cool start. Each report
   records the GPU temperature and clock.

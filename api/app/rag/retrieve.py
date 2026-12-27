@@ -120,6 +120,55 @@ class Retriever:
             passages = [replace(p, rerank_score=s) for p, s in ranked_pairs]
         return passages[: self.cfg.top_k]
 
+    def with_neighbours(self, passages: list[Passage]) -> list[Passage]:
+        """The text the model reads: each passage with the chunks around it on the same page.
+
+        Small chunks are found well but often cut a table or an explanation in half. Passages
+        that touch become one, at the place of the better one, so no text is sent twice."""
+        reach, chunks = self.cfg.neighbours, self._chunks
+        if not reach:
+            return passages
+        spans: list[tuple[Passage, set[int]]] = []
+        for passage in passages:
+            prefix, idx = passage.chunk_id.rsplit(":", 1)
+            wanted = range(int(idx) - reach, int(idx) + reach + 1)
+            near = {i for i in wanted if f"{prefix}:{i}" in chunks} | {int(idx)}
+            same_page = [s for s in spans if s[0].chunk_id.rsplit(":", 1)[0] == prefix]
+            touching = [s for s in same_page if any({i - 1, i, i + 1} & s[1] for i in near)]
+            if not touching:
+                spans.append((passage, near))
+                continue
+            for other in touching[1:]:  # this passage closes the gap between two earlier ones
+                touching[0][1].update(other[1])
+                spans.remove(other)
+            touching[0][1].update(near)
+        return [
+            replace(p, text=_join([_text(chunks, p, i) for i in sorted(idxs)])) for p, idxs in spans
+        ]
+
+
+def _text(chunks: dict[str, ChunkRecord], passage: Passage, idx: int) -> str:
+    chunk = chunks.get(f"{passage.chunk_id.rsplit(':', 1)[0]}:{idx}")
+    return chunk.text if chunk else passage.text
+
+
+def _join(texts: list[str]) -> str:
+    """Neighbouring chunks as one text; the words they share at the cut are kept once."""
+    joined = texts[0]
+    for text in texts[1:]:
+        shared = next(
+            (
+                n
+                for n in range(min(len(joined), len(text)), 0, -1)
+                if joined.endswith(text[:n])
+                and text[n : n + 1] in ("", " ")
+                and joined[-n - 1 : -n] in ("", " ")
+            ),
+            0,
+        )
+        joined += text[shared:] if shared else f" {text}"
+    return joined
+
 
 def should_refuse(passages: list[Passage], threshold: float | None) -> bool:
     """Refuse before calling the model when nothing relevant was retrieved."""

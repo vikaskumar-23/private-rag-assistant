@@ -17,6 +17,9 @@ REPORTS = (
     "extra_comparisons",
     "images",
     "extra_reworded",
+    "hr_choose",
+    "hr_report",
+    "neighbours",
 )
 
 

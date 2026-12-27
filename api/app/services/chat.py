@@ -92,6 +92,7 @@ def stream_answer(
                 yield sse("token", {"t": NOT_FOUND})
                 yield finish([], refused=True, mode="rag")
                 return
+            passages = state.retriever.with_neighbours(passages)
             filenames = repo.document_names(conn, sorted({p.document_id for p in passages}))
 
         options = {

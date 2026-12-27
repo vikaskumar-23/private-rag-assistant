@@ -138,6 +138,93 @@ shows: meaning search with re-ranking but no keywords also found 47, and every s
 the reworded questions. For people who ask in their own words, 47 of 63 is the fairer number for the
 app than 60 of 63.
 
+### A public question set (rules fixed before the run)
+
+The tables above use six documents and questions made for this project. This test uses questions
+from outside it: the English part of [ViDoRe V3 HR](https://huggingface.co/datasets/vidore/vidore_v3_hr)
+(CC BY 4.0, [paper](https://arxiv.org/abs/2601.08620)), 14 European Commission reports with 1,110
+pages and 318 questions. People marked which pages answer each question. 193 questions have at least one page
+with the whole answer; the others need several pages. Every question comes with a reference answer.
+
+The rules, committed before the first run (`evals/run_hr.py`):
+
+1. A random split with a fixed seed: 118 questions choose the settings, 200 only report.
+2. Search is scored by "a marked page is in the top 5" and nDCG@10. A search setup other than the
+   app's joins the answer test only if it finds at least 5 more of the 118 questions.
+3. Answers compare the app with setups that give the model more text around each match: one or two
+   neighbouring chunks on each side, or chunks of 800 or 1,200 characters. A judge model of another
+   family (`gemma4:31b`) grades each answer against the reference.
+4. The most correct answers win. Setups within 2 questions of the best count as equal, and the one that
+   sends the least text wins.
+5. The winner and the unchanged app then run once on the 200 questions. That result is published
+   whatever it shows.
+
+What it cannot show: none of these questions is unanswerable, so refusals are measured on the other
+sets only; and the judge is a model, not a person.
+
+**Result for the search: no change.** On the choosing questions the app's search was at most 5 questions
+behind the best one. On the 200 others, re-ranking did not find the right page more often than the same
+search without it, or than vectors alone; both differences could be chance (p = 0.30 and 0.20). The
+large gain from re-ranking on the project's own questions does not carry over to these documents.
+
+<!-- results:hr_search -->
+| Search | Right page in top 5, 118 choosing questions | nDCG@10 | Right page, 200 other questions | nDCG@10 |
+|---|---|---|---|---|
+| **Hybrid + re-rank (the app's search)** | 91 | 0.525 | 158 | 0.495 |
+| Meaning only (vector) | 85 | 0.513 | 166 | 0.502 |
+| Hybrid, no re-ranking | 90 | 0.534 | 165 | 0.532 |
+| Keywords only (BM25) | 77 | 0.464 | - | - |
+| Vector + re-rank | 83 | 0.481 | - | - |
+| Hybrid + re-rank, chunks cut at paragraphs and sentences | 92 | 0.503 | - | - |
+| Vector, larger embedding model (mxbai-embed-large) | 89 | 0.531 | - | - |
+| Hybrid + re-rank, larger embedding model | 95 | 0.537 | - | - |
+| Hybrid + re-rank, 800-character chunks | 89 | 0.533 | - | - |
+| Hybrid + re-rank, 1,200-character chunks | 96 | 0.599 | - | - |
+<!-- /results:hr_search -->
+
+**Result for the text around a match: clearly better.** The model answered more questions correctly when it
+also read the chunk before and after each match. Two chunks on each side and chunks of 1,200 characters
+were within 2 questions of each other and of the winner, so rule 4 decided: the least text wins.
+
+<!-- results:hr_answers -->
+| What the model reads | Correct of 118 (choosing) | Correct of 200 (final) | Characters per question |
+|---|---|---|---|
+| The matching chunks only (400 characters each) | 25 | 56 | 1,957 |
+| **+ one chunk before and after** (used) | 36 | 73 | 4,533 |
+| + two chunks before and after | 38 | - | 6,789 |
+| Chunks of 800 characters | 29 | - | 3,858 |
+| Chunks of 1,200 characters | 38 | - | 5,634 |
+
+Of the 200 final questions, 22 were answered correctly only with the chosen setting and 5 only without it (sign test, p = 0.0015). Judge: `gemma4:31b`. Run on an NVIDIA DGX A100 at my college (one A100 GPU).
+<!-- /results:hr_answers -->
+
+Most answers still miss at least one key fact: these questions often need several pages, and the
+model is small. A reading of 26 of the judge's marks (13 "correct", 13 "not correct", by an AI model,
+not by a person) found no undeserved "correct" and four "not correct" that were strict.
+
+**The project's own questions with the same setting.** These did not choose anything; they show that the
+change does not hurt, and that the refusals stay right:
+
+<!-- results:neighbours -->
+| Questions | Chunks added on each side | Correct | Refused although answerable | Refused rightly | Faithful |
+|---|---|---|---|---|---|
+| test set | 0 | 53 of 63 | 6 of 63 | 14 of 15 | 91.4% |
+| test set | 1 (used) | 57 of 63 | 3 of 63 | 15 of 15 | 98.3% |
+| test set | 2 | 57 of 63 | 1 of 63 | 15 of 15 | 95.2% |
+| reworded | 0 | 37 of 63 | 18 of 63 | - | 86.7% |
+| reworded | 1 (used) | 46 of 63 | 10 of 63 | - | 92.5% |
+| reworded | 2 | 47 of 63 | 11 of 63 | - | 98.1% |
+
+Run on an NVIDIA DGX A100 at my college (one A100 GPU).
+<!-- /results:neighbours -->
+
+```bash
+cd api
+uv run python -m evals.fetch_hr                        # the PDFs and questions, about 14 files
+uv run python -m evals.run_hr choose --where "..."     # then: run_hr report --where "..."
+uv run python -m evals.compare_neighbours --where "..."
+```
+
 ### Chunk size (fixed-size chunks, vector search)
 
 <!-- results:sweep -->
@@ -151,23 +238,21 @@ app than 60 of 63.
 ### Refusal threshold
 
 The app no longer uses this threshold (since 27 December 2026): it refused too many everyday questions, see
-[decisions](decisions.md#refusal-threshold). The answer run below was made while it was on. It refused before calling the
+[decisions](decisions.md#refusal-threshold). It refused before calling the
 model when the best rerank score was below a threshold. The threshold is the one that maximises balanced accuracy (the mean of the correct-refusal rate on
 the 15 unanswerable questions and the answer rate on the 63 answerable ones). Because it is
 tuned on the same test set, `reports/threshold.json` also reports 5-fold cross-validated rates:
 the threshold is chosen on four folds and measured on the fifth.
 
-The threshold was only the first of two refusal layers. In the answer run below, it stopped 11 of
-the 15 unanswerable questions before the model was called, and the model refused the other 4
-itself because the prompt tells it to say so when the passages do not answer the question; that
-is how all 15 were refused. The cross-validated threshold rate (10 of 15) is lower than 11 of 15
-because each fold's threshold is chosen without seeing the questions it is tested on. The exact
-split is generated from `reports/answers.json` under the answers table.
+The threshold was only the first of two refusal layers: the prompt also tells the model to say so
+when the passages do not answer the question. In the answer run with the threshold it stopped 11 of the
+15 unanswerable questions and the model refused the other 4. Without it, the model does the whole job;
+the table below shows how well.
 
 ## Answers
 
-`evals/run_answers.py` sends every question through the app's own pipeline (retrieval, refusal
-threshold, grounded prompt, the default chat model) and times question to full answer. A local
+`evals/run_answers.py` sends every question through the app's own pipeline (retrieval, the text around
+each match, grounded prompt, the default chat model). A local
 judge model then grades each answer that was not a refusal, with structured JSON output:
 
 - **faithful**: every factual claim is supported by the passages the system was given;
@@ -177,38 +262,32 @@ Metrics: faithfulness over answered questions; correctness over answerable quest
 counts as wrong); correct refusals over unanswerable questions; false refusals over answerable
 ones.
 
-**Hardware for these numbers.** The answer evaluation was launched with `PRAG_NUM_GPU=0` while the
-GPU was busy with another job, so the answer and judge models ran on the laptop CPU (the report's
-`machine` field records an Intel64 Family 6 Model 154, a 12th-generation Core i7). The run
-predates the `device` field that `run_answers.py` now writes, so `"device": "cpu"` was added to the
-report afterwards from the launch command. The "time to full answer" figures here are CPU latencies;
-the GPU figures are in the next section.
+**Hardware for these numbers.** The run used a college GPU server, so the report has no times that
+describe the app. Times on a laptop are in the next section.
 
 **The judge is generous by construction.** The judge (`qwen3.5:4b-q8_0`) belongs to the same model
 family as the answer model (`qwen3.5:4b-q4_K_M`), so it may favour answers in its own style. Read
 faithfulness and correctness as upper estimates; see [Judge validation](#judge-validation).
 
-**Why some answerable questions were refused.** Of the 8 false refusals (out of 63), 1 came from
-the refusal threshold (best rerank score 0.21, below 0.5925); in 2 the gold page was not among the
-five passages at all, so refusing was the honest reply; in the other 5 the gold passage was ranked
-1 to 4 and the model still answered with the refusal sentence. The threshold is therefore not the
-main cause and was not retuned; the strict refusal instruction makes this small model over-cautious.
-Softening the prompt is a candidate improvement, which would need a new evaluation run.
+**What changed since the first run (23 December 2026).** That run had the refusal threshold and only the
+matching chunks: 82.5% correct, 12.7% refused by mistake, 94.5% faithful (52, 8 of 63, and 52 of 55).
 
 <!-- results:answers -->
 | Metric | Value |
 |---|---|
-| Faithful to the passages (answered questions) | 94.5% |
-| Correct (answerable questions, n = 63) | 82.5% |
+| Faithful to the passages (answered questions) | 98.3% |
+| Correct (answerable questions, n = 63) | 90.5% |
 | Correct refusals (unanswerable, n = 15) | 100.0% |
-| Refused although answerable | 12.7% |
-| Judge agreement with labels written blind to it | 27 of 30 (labels by a second AI model, not a person) |
-| Time to full answer, p50 / p95 (CPU only) | 20.7 s / 29.8 s |
+| Refused although answerable | 4.8% |
+| Judge agreement with labels written blind to it | 48 of 60 (labels by a second AI model, not a person) |
 
-Answer model `qwen3.5:4b-q4_K_M`, judge `qwen3.5:4b-q8_0` (same model family as the answer model, so its verdicts may be generous). Of the 15 unanswerable questions, the score threshold stopped 11 before the model and the model refused 4 itself. Of the 8 answerable questions refused by mistake, 1 by the threshold and 7 by the model.
+Answer model `qwen3.5:4b-q4_K_M`, judge `qwen3.5:4b-q8_0` (same model family as the answer model, so its verdicts may be generous). Run on an NVIDIA DGX A100 at my college (one A100 GPU). The model itself refused 15 of the 15 unanswerable questions and, by mistake, 3 of the 63 answerable ones.
 <!-- /results:answers -->
 
 ### End-to-end latency on the GPU
+
+This was measured before the model also read the text around each match, and with the refusal threshold.
+Now it reads about twice as much text per question, so the first word comes a little later.
 
 Measured by `evals/measure_latency.py`: every test question through the app's own path (retrieve,
 rerank, threshold, then the chat model streaming the answer), after one warm-up question. The
@@ -233,12 +312,14 @@ The app's own path, on the GPU (NVIDIA GeForce RTX 3060 Laptop GPU (6144 MiB)): 
 ### Judge validation
 
 A small local judge makes mistakes, so its verdicts need checking. **Status: checked by a second
-AI, not by a person.** It marked 30 of the 55 answers without seeing the judge's verdicts, and they
-agreed on 27 (on "supported" 28 of 30, on "correct" 29 of 30;
-`evals/judge_labels_second_ai.jsonl`, `uv run python -m evals.judge_agreement`). In the two cases where
-only the second AI found an unsupported extra claim (q011, q035), the judge passed it, so the judge is
-lenient on extra claims and 95% faithful is probably a little high. The 30 are the first 30 answered
-questions, not a random sample.
+AI, not by a person.** `gemma4:31b`, a much larger model of another family, marked all 60 answers without
+seeing the judge's verdicts (`uv run python -m evals.second_judge`). They agreed on both marks for 48 of 60: on "supported"
+for 58, on "correct" for 49.
+
+Most disagreements have one pattern: the reference answer holds more than the question asked. "Which publication does it
+supersede?" was answered with the right number, and the second judge missed the full title. By its marks 48 of 63 answers are
+correct (76%), by the first judge's 57 (90%). The truth is probably between the two.
+
 A person's labels, if written, go to `evals/judge_labels.jsonl` and take precedence:
 
 ```bash
@@ -312,7 +393,8 @@ NVIDIA GeForce RTX 3060 Laptop GPU (6144 MiB); 30 prompts x 3 runs after one war
   (5 folds, 10 shuffles): held-out hit@5 is 0.952, the same as in-sample, because the reranked setup
   wins every fold. Chunk size and reranker were not cross-validated, so a fresh
   question set would likely score lower.
-- The refusal threshold is tuned on the test set; use the cross-validated rates as the honest
-  estimate.
+- On the public questions, which chose nothing but the text around a match, the app does much worse:
+  they are harder and often need several pages. That is the better guess for new, long reports.
+- The model benchmark and the latencies were measured before the model read the text around each match.
 - Speeds and latencies describe this laptop, whose GPU throttles under sustained load; reports
   record GPU temperature, clock and CPU load before each timed block.

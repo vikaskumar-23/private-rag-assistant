@@ -1,4 +1,10 @@
-from evals.render_results import replace_block, retrieval_table
+from evals.render_results import (
+    hr_answers_table,
+    hr_search_table,
+    neighbours_table,
+    replace_block,
+    retrieval_table,
+)
 
 
 def test_replace_block_swaps_only_the_marked_section() -> None:
@@ -225,3 +231,47 @@ def test_extra_comparisons_table_says_where_and_has_counts() -> None:
     both = extra_table(report, reworded)
     assert "| **The app** (used) | 60 of 63 | 47 of 63 | 0.771 | 0.467 |" in both
     assert "| Keywords only | 59 of 63 | 27 of 63 | 0.787 | 0.260 |" in both
+
+
+def test_public_question_tables_mark_the_winner_and_leave_gaps_where_nothing_ran() -> None:
+    def row(name: str, questions: int, correct: int) -> dict:
+        return {"id": name, "questions": questions, "correct": correct, "mean_chars": 1957}
+
+    def search(name: str, questions: int, found: int) -> dict:
+        return {"id": name, "questions": questions, "found_top5": found, "ndcg_at_10": 0.5}
+
+    choose = {
+        "winner": "app-near1",
+        "answers": [row("app", 118, 25), row("app-near1", 118, 36), row("app-near2", 118, 38)],
+        "search": [search("app", 118, 91), search("keyword", 118, 77)],
+    }
+    pair = {"only_first": 22, "only_second": 5, "p": 0.0015}
+    final = {
+        "answers": [row("app", 200, 56), row("app-near1", 200, 73)],
+        "search": [search("app", 200, 158)],
+        "paired": {"answers: app-near1, app": pair},
+        "judge_model": "a judge",
+        "where": "a server",
+    }
+    answers = hr_answers_table(choose, final)
+    assert "| **+ one chunk before and after** (used) | 36 | 73 | 1,957 |" in answers
+    assert "| + two chunks before and after | 38 | - | 1,957 |" in answers
+    assert "22 were answered correctly only with the chosen setting and 5 only without" in answers
+    assert "| Keywords only (BM25) | 77 | 0.500 | - | - |" in hr_search_table(choose, final)
+
+
+def test_neighbours_table_counts_questions_and_skips_refusals_that_cannot_be_right() -> None:
+    run = {"answerable": 63, "faithfulness": 0.9, "correctness": 57 / 63, "false_refusal": 3 / 63}
+    report = {
+        "used": 1,
+        "where": "a server",
+        "runs": [
+            {"questions": "test set", "neighbours": 1, "unanswerable": 15, "correct_refusal": 1.0}
+            | run,
+            {"questions": "reworded", "neighbours": 0, "unanswerable": 0, "correct_refusal": 0.0}
+            | run,
+        ],
+    }
+    table = neighbours_table(report)
+    assert "| test set | 1 (used) | 57 of 63 | 3 of 63 | 15 of 15 | 90.0% |" in table
+    assert "| reworded | 0 | 57 of 63 | 3 of 63 | - | 90.0% |" in table

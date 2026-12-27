@@ -5,7 +5,7 @@
 # ask, open a citation, sign out; the page must also fit at 390, 360 and 320 px.
 # PRAG_CHECK_SIGNED_OUT_ONLY=1 stops before signing in. Saves desktop and phone screenshots. Needs
 # agent-browser and curl.
-# Each network may create 3 accounts a day; past that, create a throwaway account elsewhere and
+# Each network may create 10 accounts a day; past that, create a throwaway account elsewhere and
 # pass it as PRAG_CHECK_EMAIL and PRAG_CHECK_PASSWORD (it is still deleted at the end).
 # Usage: bash web/scripts/prod-check.sh [url] [screenshot folder]
 set -euo pipefail
