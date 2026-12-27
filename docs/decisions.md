@@ -202,7 +202,7 @@ the limits per address count the visitor's real address, and the connecting addr
 Vercel's (3 different ones in about 80 requests). Sent directly to the backend, a made-up
 `X-Forwarded-For` is replaced by Modal (17 of 17), but a made-up `X-Vercel-Forwarded-For` counted as a
 new address every time (8 of 8). The connecting address stayed the caller's real one, so the two shares
-held: such a caller gets at most 60% of the day's questions without an account and 80% in all. Exact
+still count against it: such a caller gets at most 60% of the day's questions without an account and 80% in all. Exact
 limits per address would need a secret header that Vercel adds and the backend checks.
 
 ## Telemetry and privacy
