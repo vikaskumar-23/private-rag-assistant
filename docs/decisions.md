@@ -172,6 +172,8 @@ login. One route both signs in and signs up.
   checks the email of a password account, one with the same email is linked only after its password.
 - A Google-only account is deleted with a new Google token (at most 5 minutes old) for the same id, as
   others are with their password: a session alone never deletes.
+- Two first sign-ins of one person at the same moment (a double click, two tabs) make one account: the
+  request that comes second finds the new account and signs in to it.
 - `users.google_sub` is added at start-up with `ALTER TABLE`, and `password_hash` stays `NOT NULL`
   with an empty value for Google-only accounts, so no table is rebuilt and no live row rewritten.
 
