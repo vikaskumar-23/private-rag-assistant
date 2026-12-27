@@ -185,7 +185,7 @@ the environment: `modal deploy hosted/modal_app.py`.
 
 Modal bills per second. Rates from `modal billing rates` on 25 Dec: L4 $0.74/h, T4 $0.54/h, CPU
 $0.0473 per core-hour, memory $0.008 per GiB-hour, Volume $0.09 per GiB-month. The account has a $25
-monthly limit, so the worst case below must stay under it.
+monthly limit, so the worst case below must stay under it (see the measurement under the table).
 
 | Part | Worst case | Per month |
 |---|---|---|
@@ -206,3 +206,15 @@ start awake for as long as files arrive. The overshoot is the last idle tail plu
 before the limit. Past the cap the page says so and when
 answers return.
 
+**The count is too low** (measured on 27 Dec 2026, Modal's bill at $0.54/h against the `gpu_time`
+table):
+
+| Same time | Starts | App | Modal | Missing per start |
+|---|---|---|---|---|
+| 12:00 to 13:00 UTC, questions asked after most starts | 8 | 1,006 s | 1,267 s | 33 s |
+| Earlier that day, GPU started, no finished call booked | 2 | 120 s | 282 s | 81 s |
+
+A start without a question books only its idle tail: the boot is added at the next start, and is lost
+if the web function went to sleep before that. The rest of the gap is not explained. So the table
+above is not a true worst case: 25 such starts a day would be about an hour of GPU, more than the
+$25 a month allows. Modal's own monthly limit is then the only guard.
