@@ -59,7 +59,7 @@ flowchart LR
 | `app/rag/ingest.py` | PDF text per page, fixed-size and semantic chunking |
 | `app/rag/embed.py` | Embeddings through Ollama with an on-disk cache |
 | `app/rag/vectors.py` | ChromaDB collection wrapper |
-| `app/rag/retrieve.py` | BM25, Reciprocal Rank Fusion, cross-encoder reranking, refusal check |
+| `app/rag/retrieve.py` | BM25, Reciprocal Rank Fusion, cross-encoder reranking, the text around each match |
 | `app/rag/prompt.py` | Grounded prompt, citation parsing, refusal detection |
 | `app/rag/llm.py` | Minimal Ollama HTTP client (streaming chat, embeddings, model list) |
 | `app/speech.py` | faster-whisper transcription |
@@ -82,7 +82,7 @@ sequenceDiagram
   else the chat has documents
     A->>R: question + scope (all documents unless the chat has a scope)
     R->>O: embed the question
-    R->>R: vector top 20 + BM25 top 20, fuse with RRF, rerank, keep top 5
+    R->>R: vector top 20 + BM25 top 20, fuse with RRF, rerank, keep top 5, add the chunks around them
     alt no passage found
       A-->>W: "I couldn't find this in your documents." (model not called)
     else

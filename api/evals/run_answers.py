@@ -3,7 +3,8 @@
     uv run python -m evals.run_answers [--limit N]
 
 Writes reports/answers.json (metrics + every answer and verdict) and, for hand labelling,
-data/eval/answers_full.jsonl with the passages each answer was based on.
+data/eval/answers_full.jsonl with the passages each answer was based on. --questions, --neighbours
+and --name measure other questions or settings into a report of their own.
 """
 
 import argparse
@@ -94,10 +95,15 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--limit", type=int, default=None, help="only the first N questions")
     parser.add_argument("--resume", action="store_true", help="continue an interrupted run")
+    parser.add_argument("--questions", default="testset.jsonl", help="question file in evals/")
+    parser.add_argument("--neighbours", type=int, default=settings.retrieval.neighbours)
+    parser.add_argument("--name", default="answers", help="the report's name")
+    parser.add_argument("--where", default=None, help="the machine, if it is not this laptop")
     args = parser.parse_args()
+    settings.retrieval.neighbours = args.neighbours
 
     client = ollama_client(settings)
-    questions = load_testset()[: args.limit]
+    questions = load_testset(EVALS_DIR / args.questions)[: args.limit]
     options = chat_options(settings)
     # Checkpoints, so a long run survives a restart: answered items, then verdicts.
     work = settings.data_dir / "eval"
@@ -113,6 +119,7 @@ def main() -> None:
             "retrieval": settings.retrieval.model_dump(),
             "options": options,
             "limit": args.limit,
+            "questions": args.questions,
             "testset_sha": testset_sha(),
         },
         args.resume,
@@ -173,9 +180,10 @@ def main() -> None:
     labels = load_labels()
     r = settings.retrieval
     write_report(
-        "answers",
+        args.name,
         {
             **run_metadata(),
+            "where": args.where,
             "started_commit": started["started_commit"],
             "device": "cpu" if settings.ollama.num_gpu == 0 else "gpu if available",
             "model": cfg.answer_model,
@@ -198,7 +206,7 @@ def main() -> None:
             "items": items,
         },
     )
-    print(f"wrote {REPORTS_DIR / 'answers.json'}")
+    print(f"wrote {REPORTS_DIR / args.name}.json")
 
 
 if __name__ == "__main__":

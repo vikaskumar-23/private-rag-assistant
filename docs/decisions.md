@@ -48,6 +48,29 @@ setup wins on every fold; a fresh question set would likely score lower.
 The reranker runs on the CPU: a CUDA build of PyTorch would add about 2.5 GB to the install
 and compete with the chat model for the 6 GB of VRAM.
 
+## How much text the model reads around a match
+
+**Context.** Chunks of 400 characters are found well, but a table or an explanation is often cut in half, and the model then
+says that it cannot find the answer.
+
+**Options.** The matching chunks only; one or two neighbouring chunks on each side, from the same page; larger chunks (800 or
+1,200 characters).
+
+**Choice.** One chunk before and after each match (`retrieval.neighbours: 1`). The search still uses the small chunks, and a
+citation still names one page.
+
+**Evidence.** On 118 questions of a public data set the app answered 25 correctly with the matching chunks only, 36 with one
+neighbour, 38 with two and 38 with chunks of 1,200 characters. The rule written before the run counts a gap of 2 as equal and
+takes the setting with the least text. On 200 other questions it was 73 against 56 (sign test, p = 0.0015). Details:
+[evaluation](evaluation.md#a-public-question-set-rules-fixed-before-the-run).
+
+**Price.** About twice as much text for the model to read per question. Chunks of 1,200 characters would also have worked, but
+every stored document would have to be processed again.
+
+**The same data on re-ranking.** On these public questions the re-ranker did not find the right page more often than hybrid search
+without it (158 against 165 of 200, could be chance). It stays because of its gain on the project's own questions, and is
+the first thing to test again with other documents.
+
 ## Refusal threshold
 
 **Context.** A small model asked about something the documents do not cover tends to answer
