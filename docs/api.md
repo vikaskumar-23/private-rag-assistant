@@ -63,6 +63,8 @@ A session is `{access_token, email, has_password}` plus an httpOnly refresh cook
 verified the email, 503 if Google's certificates cannot be fetched, and 409 with
 `detail: {code, message}` in two cases: `link_required` (a password account has this email: send the
 token again with `link_password`) and `email_taken` (the email belongs to another Google account).
+`link_required` also has `can_replace`: if it is true (Google runs the mailbox: Gmail or Workspace),
+`replace_password: true` removes that password and ends its sessions instead.
 Ten failed attempts from one address in 15 minutes, of any kind, give 429. New accounts are limited to
 3 a day for each address (10 on the hosted copy), whichever way they are made. The day starts at 00:00 UTC. The other daily limits are in
 [development.md](development.md); reaching one gives 429 with the reason in `detail`.

@@ -75,9 +75,11 @@ test('signing in with Google starts the same kind of session', async () => {
 test('Google sign-in tells a needed password apart from other refusals', async () => {
   const refusal = (detail: unknown) => new Response(JSON.stringify({ detail }), { status: 409 })
   vi.spyOn(globalThis, 'fetch')
-    .mockResolvedValueOnce(refusal({ code: 'link_required', message: 'exists' }))
+    .mockResolvedValueOnce(refusal({ code: 'link_required', message: 'exists', can_replace: true }))
     .mockResolvedValueOnce(refusal({ code: 'email_taken', message: 'Another Google account.' }))
-  await expect(signInWithGoogle('t')).rejects.toBeInstanceOf(LinkRequired)
+  const needed = await signInWithGoogle('t').catch((err: unknown) => err)
+  expect(needed).toBeInstanceOf(LinkRequired)
+  expect((needed as LinkRequired).canReplace).toBe(true)
   await expect(signInWithGoogle('t')).rejects.toThrow('Another Google account.')
 })
 

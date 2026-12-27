@@ -108,9 +108,13 @@ class AccountStore:
         rows = self._run("SELECT * FROM users WHERE google_sub = ?", (google_sub,))
         return dict(rows[0]) if rows else None
 
-    def link_google(self, user_id: str, google_sub: str) -> bool:
-        """False if the account or this Google id is linked already."""
-        sql = "UPDATE users SET google_sub = ? WHERE id = ? AND google_sub IS NULL RETURNING id"
+    def link_google(self, user_id: str, google_sub: str, remove_password: bool = False) -> bool:
+        """False if the account or this Google id is linked already. Removing the password also
+        ends every session that was started with it."""
+        changes = "google_sub = ?"
+        if remove_password:
+            changes += ", password_hash = '', token_version = token_version + 1"
+        sql = f"UPDATE users SET {changes} WHERE id = ? AND google_sub IS NULL RETURNING id"
         try:
             return bool(self._run(sql, (google_sub, user_id)))
         except sqlite3.IntegrityError:

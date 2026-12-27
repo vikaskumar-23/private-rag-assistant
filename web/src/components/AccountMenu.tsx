@@ -116,6 +116,7 @@ function SignInDialog({ onClose, onDone }: { onClose: () => void; onDone: () => 
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [google, setGoogle] = useState('') // Google's answer, while linking
+  const [canReplace, setCanReplace] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const passwordField = useRef<HTMLInputElement>(null)
@@ -136,6 +137,7 @@ function SignInDialog({ onClose, onDone }: { onClose: () => void; onDone: () => 
     } catch (err) {
       if (err instanceof LinkRequired) {
         setPassword('')
+        setCanReplace(err.canReplace)
         setMode('link')
       } else setError((err as Error).message)
     } finally {
@@ -146,7 +148,9 @@ function SignInDialog({ onClose, onDone }: { onClose: () => void; onDone: () => 
   function submit(e: FormEvent) {
     e.preventDefault()
     void attempt(
-      mode === 'link' ? signInWithGoogle(google, password) : signIn(mode, email, password),
+      mode === 'link'
+        ? signInWithGoogle(google, { link_password: password })
+        : signIn(mode, email, password),
     )
   }
 
@@ -202,6 +206,23 @@ function SignInDialog({ onClose, onDone }: { onClose: () => void; onDone: () => 
           {text.submit}
         </button>
       </form>
+      {mode === 'link' && canReplace && (
+        <>
+          <p className="mt-4 border-t border-rule pb-3 pt-4 text-sm text-ink-soft">
+            Not your password? Google confirms that this email is yours, so you can remove the
+            password. Everyone who signed in with it is signed out. Files and chats already in the
+            account stay.
+          </p>
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => void attempt(signInWithGoogle(google, { replace_password: true }))}
+            className="w-full rounded-lg border border-rule px-3 py-2.5 font-semibold hover:bg-mist disabled:opacity-60"
+          >
+            Remove password and sign in
+          </button>
+        </>
+      )}
       {mode !== 'link' && (
         <>
           <button

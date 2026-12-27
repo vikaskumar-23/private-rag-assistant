@@ -32,6 +32,7 @@ class Credentials(BaseModel):
 class GoogleCredential(BaseModel):
     credential: str = Field(min_length=20, max_length=4096)  # the ID token from Google's button
     link_password: str | None = Field(default=None, max_length=200)
+    replace_password: bool = False  # "I did not set that password": remove it instead
 
 
 class Confirmation(BaseModel):
@@ -136,15 +137,18 @@ def google_sign_in(body: GoogleCredential, request: Request, response: Response)
     address = accounts.address(request)
     _refuse_after_failures(address)
     identity = _google_identity(accounts, body.credential, address, 401)
-    user = _google_account(accounts, identity, body.link_password, request)
+    user = _google_account(accounts, identity, body, request)
     return _signed_in(response, request, accounts, user)
 
 
 def _google_account(
-    accounts: Accounts, identity: GoogleIdentity, link_password: str | None, request: Request
+    accounts: Accounts, identity: GoogleIdentity, body: GoogleCredential, request: Request
 ) -> dict:
     """The account of this Google id, never found by the email alone: anyone can register an
-    email with a password without owning it, so such an account is linked only with its password."""
+    email with a password without owning it, so such an account is linked only with its password.
+
+    If a stranger did that, the email's owner cannot know the password and says so with
+    `replace_password`: it is removed, and every session started with it ends."""
     store = accounts.store
 
     def existing() -> dict | None:
@@ -169,15 +173,19 @@ def _google_account(
             409,
             {"code": "email_taken", "message": "This email belongs to another Google account."},
         )
-    if link_password is None:
-        raise HTTPException(
-            409,
-            {"code": "link_required", "message": "An account with this email already exists."},
-        )
-    _refuse_after_failures(user["email"])
-    if not verify_password(user["password_hash"], link_password):
-        raise _failed(401, "Wrong password", accounts.address(request), user["email"])
-    if not store.link_google(user["id"], identity.sub):
+    replace = body.replace_password and identity.owns_mailbox
+    if not replace:
+        if body.link_password is None:
+            message = "An account with this email already exists."
+            can_replace = identity.owns_mailbox
+            raise HTTPException(
+                409, {"code": "link_required", "message": message, "can_replace": can_replace}
+            )
+        _refuse_after_failures(user["email"])
+        if not verify_password(user["password_hash"], body.link_password):
+            raise _failed(401, "Wrong password", accounts.address(request), user["email"])
+    linked = store.link_google(user["id"], identity.sub, remove_password=replace)
+    if not linked or not (user := store.get(user["id"])):
         raise HTTPException(409, "This account was changed in the meantime. Please try again.")
     return user
 

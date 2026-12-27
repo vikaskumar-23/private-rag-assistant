@@ -170,6 +170,9 @@ login. One route both signs in and signs up.
 
 - An account is found by Google's id for the person (`sub`), never by the email alone. Because nobody
   checks the email of a password account, one with the same email is linked only after its password.
+- A stranger may have signed up with the email first. If Google runs the mailbox (Gmail or Workspace),
+  its owner can remove that password instead: its sessions end, the files and chats stay. For any other
+  address Google checked the email only once, so the password is still needed.
 - A Google-only account is deleted with a new Google token (at most 5 minutes old) for the same id, as
   others are with their password: a session alone never deletes.
 - Two first sign-ins of one person at the same moment (a double click, two tabs) make one account: the

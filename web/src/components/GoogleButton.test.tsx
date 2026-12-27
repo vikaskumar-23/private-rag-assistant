@@ -118,6 +118,7 @@ test('an existing password account is linked after its password is typed', async
   expect(screen.getByRole('heading', { name: 'Link your Google account' })).toBeInTheDocument()
   expect(screen.queryByLabelText('Email')).toBeNull()
   expect(googleButton()).toBeNull()
+  expect(screen.queryByRole('button', { name: /Remove password/ })).toBeNull()
   const password = screen.getByLabelText('Password')
   expect(password).toHaveValue('')
   expect(password).toHaveFocus()
@@ -128,7 +129,21 @@ test('an existing password account is linked after its password is typed', async
   fireEvent.change(password, { target: { value: 'correct horse' } })
   fireEvent.click(screen.getByRole('button', { name: 'Link and sign in' }))
   await waitFor(() => expect(onChange).toHaveBeenCalled())
-  expect(signIn).toHaveBeenLastCalledWith('token-1', 'correct horse')
+  expect(signIn).toHaveBeenLastCalledWith('token-1', { link_password: 'correct horse' })
+})
+
+test('the owner of the email can remove a password someone else set', async () => {
+  const signIn = vi
+    .spyOn(session, 'signInWithGoogle')
+    .mockRejectedValueOnce(new session.LinkRequired('exists', true))
+    .mockResolvedValue(undefined)
+  const onChange = vi.fn()
+  await openDialog('client-1', onChange)
+  await act(async () => loadGoogle())
+  await act(async () => answer('token-1'))
+  fireEvent.click(screen.getByRole('button', { name: 'Remove password and sign in' }))
+  await waitFor(() => expect(onChange).toHaveBeenCalled())
+  expect(signIn).toHaveBeenLastCalledWith('token-1', { replace_password: true })
 })
 
 describe('deleting an account', () => {

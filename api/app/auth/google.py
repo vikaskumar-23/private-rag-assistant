@@ -35,6 +35,9 @@ class GoogleIdentity:
     sub: str
     email: str
     age_s: float  # since Google issued the token
+    # Google runs this mailbox (Gmail or Workspace). Any other address it checked only once, when
+    # the Google account was made, and it advises to ask for a password as well.
+    owns_mailbox: bool
 
 
 @cache
@@ -64,4 +67,5 @@ def verify_google_token(token: str, client_id: str) -> GoogleIdentity:
         raise InvalidGoogleToken
     if claims.get("email_verified") is not True:
         raise UnverifiedGoogleEmail
-    return GoogleIdentity(sub=str(sub), email=str(email), age_s=time.time() - claims["iat"])
+    owns_mailbox = str(email).lower().endswith("@gmail.com") or bool(claims.get("hd"))
+    return GoogleIdentity(str(sub), str(email), time.time() - claims["iat"], owns_mailbox)
