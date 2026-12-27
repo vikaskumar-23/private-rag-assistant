@@ -38,7 +38,7 @@ def fake_worker():
     return SimpleNamespace(
         chat=Method(lambda model, messages, options=None, format=None: "described"),
         chat_stream=Method(
-            lambda model, messages, options=None: iter(
+            lambda model, messages, options=None, answer_id="": iter(
                 [("Hi ", False, None), ("", True, {"eval_count": 2})]
             )
         ),
@@ -58,7 +58,26 @@ def fake_worker():
             ]
         ),
         ping=Method(lambda: "ready"),
+        stop_chat=Method(lambda answer_id: None),
     )
+
+
+def test_only_an_answer_that_is_left_early_is_stopped_on_the_worker():
+    worker, stopped, asked = fake_worker(), [], []
+
+    def words(model, messages, options=None, answer_id=""):
+        asked.append(answer_id)
+        yield from [("Hi ", False, None), ("there", False, None)]
+
+    worker.chat_stream, worker.stop_chat = Method(words), Method(stopped.append)
+    ollama = RemoteOllama(worker, WorkerStatus(worker))
+    list(ollama.chat_stream("m", []))
+    assert stopped == []
+    left = ollama.chat_stream("m", [])
+    next(left)
+    left.close()
+    assert stopped == [asked[1]] and asked[0] != asked[1]
+    assert ollama.status.calls == 0
 
 
 def test_the_proxy_has_the_ollama_client_methods_the_app_uses(tmp_path):

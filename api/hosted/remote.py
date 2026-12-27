@@ -4,8 +4,10 @@ The web function has no models; AppState.create accepts these objects, so the ap
 same as on a laptop. Nothing here wakes the worker except a real model call or start().
 """
 
+import logging
 import threading
 import time
+import uuid
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from datetime import date
@@ -15,6 +17,8 @@ from typing import Any
 from fastapi import FastAPI, Request
 
 from app.rag.llm import ModelInfo, OllamaError, StreamPart
+
+log = logging.getLogger(__name__)
 
 
 def gpu_seconds_per_day(day: date) -> float:
@@ -152,10 +156,19 @@ class RemoteOllama:
     def chat_stream(
         self, model: str, messages: list[dict[str, Any]], options: dict[str, Any] | None = None
     ) -> Iterator[StreamPart]:
+        answer_id = uuid.uuid4().hex
         with self.status.call():
-            for part in self.worker.chat_stream.remote_gen(model, messages, options):
-                self.status.used()
-                yield StreamPart(*part)
+            try:
+                for part in self.worker.chat_stream.remote_gen(model, messages, options, answer_id):
+                    self.status.used()
+                    yield StreamPart(*part)
+            except GeneratorExit:  # Stop, or the page was closed
+                # Modal does not end a generator that nobody reads: it would write to its end.
+                try:
+                    self.worker.stop_chat.spawn(answer_id)
+                except Exception:
+                    log.exception("Could not stop an answer on the worker")
+                raise
 
     def chat(self, model: str, messages: list[dict[str, Any]], **kwargs: Any) -> str:
         with self.status.call():

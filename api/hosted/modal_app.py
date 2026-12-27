@@ -180,6 +180,7 @@ class Worker:
         import threading
 
         booted = time.time()
+        self.stopped: set[str] = set()  # answers nobody reads any more
         phases: list[str] = []
 
         def mark(name: str) -> None:  # boot timing per step, printed once ready
@@ -235,12 +236,24 @@ class Worker:
         return self.client.chat(model, messages, options=options, format=format)
 
     @modal.method()
-    def chat_stream(self, model: str, messages: list, options: dict | None = None):
+    def chat_stream(
+        self, model: str, messages: list, options: dict | None = None, answer_id: str = ""
+    ):
         started, first = time.time(), None
         for part in self.client.chat_stream(model, messages, options=options):
+            if answer_id in self.stopped:
+                self.stopped.discard(answer_id)
+                print(f"timing chat: stopped after {time.time() - started:.1f} s")
+                return
             first = first or time.time() - started
             yield part.content, part.done, part.stats
         print(f"timing chat: first token {first or 0:.1f} s, all {time.time() - started:.1f} s")
+
+    @modal.method()
+    def stop_chat(self, answer_id: str) -> None:
+        """Ends that chat_stream at its next word. Modal's own cancel would shut the container down,
+        because its calls run at the same time in threads."""
+        self.stopped.add(answer_id)
 
     @modal.method()
     def embed(self, model: str, inputs: list[str], options: dict | None = None) -> list:

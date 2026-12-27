@@ -138,6 +138,10 @@ the environment: `modal deploy hosted/modal_app.py`.
   waited 12 minutes for a free L4, so there is none; an L4 start may still compile its kernels (not
   measured). The page asks it to start and polls `/api/worker/status`, so no web
   request (capped at 150 s by the host) waits through a cold start.
+- Stop, or a closed page: the web function tells the worker (`Worker.stop_chat`), which then ends the
+  model's answer at its next word. Closing the stream is not enough: in a test on Modal the worker's
+  generator ran on to its end. Modal's own cancel would shut the container down, because one container
+  serves several calls at once.
 - The site reaches the backend through a Vercel rewrite of `/api`, so the sign-in cookie is
   first-party.
 - Secrets (`PRAG_TOKEN_SECRET`, `PRAG_ADDRESS_SECRET`) live in the Modal Secret `privaterag-hosted`,
