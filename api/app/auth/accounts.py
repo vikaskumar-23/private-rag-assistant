@@ -255,9 +255,9 @@ class Accounts:
             full = self.store.full("seconds", limits)
             if full is None:
                 self._gpu_names = tuple(limits)
-                if gpu.state() == "asleep":  # a start books its idle time at once: so do we
-                    self.store.add_seconds(limits, gpu.idle_s)
-                    spent += gpu.idle_s
+                if gpu.state() == "asleep":  # a start books its own time at once: so do we
+                    self.store.add_seconds(limits, gpu.start_s)
+                    spent += gpu.start_s
             self._gpu_spent, self._gpu_day = spent, day
         if full is None:
             return

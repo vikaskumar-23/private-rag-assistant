@@ -5,6 +5,8 @@ import pytest
 from app.auth.store import AccountStore
 from app.rag.llm import ModelInfo, StreamPart
 from hosted.remote import (
+    GPU_BOOT_S,
+    GPU_TAIL_S,
     GpuLimitError,
     RemoteOllama,
     RemoteReranker,
@@ -250,6 +252,26 @@ def test_a_cold_model_call_is_one_start_however_long_it_takes(tmp_path):
     assert store.gpu_today() == (90.0, 1)
     assert status.spent_s() == 90
     store.close()
+
+
+def test_a_start_books_what_modal_bills_for_it(tmp_path):
+    """The numbers of 27 December 2026: a start that nobody used cost 141 s on Modal's bill."""
+    clock, worker, store = [1000.0], fake_worker(), AccountStore(tmp_path / "a.sqlite")
+    status = WorkerStatus(
+        worker, 60, lambda: clock[0], budget=store, boot_s=GPU_BOOT_S, tail_s=GPU_TAIL_S
+    )
+    status.start()  # and this process may end before anyone asks something
+    assert store.gpu_today() == (141.0, 1)
+    assert status.spent_s() == 141
+
+    ollama = RemoteOllama(worker, status)
+    clock[0] += 20  # a short call while the booked boot time still runs costs nothing more
+    ollama.embed("m", ["a"])
+    assert status.state() == "ready"
+    assert store.gpu_today() == (141.0, 1)
+    clock[0] += 58  # 78 s after the start: 30 s more than the boot
+    ollama.embed("m", ["a"])
+    assert store.gpu_today() == (171.0, 1)
 
 
 def test_a_cold_stream_that_is_stopped_leaves_the_worker_awake(tmp_path):

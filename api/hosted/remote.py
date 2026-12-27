@@ -26,6 +26,12 @@ def gpu_seconds_per_day(day: date) -> float:
     return 60 * 60 if day <= date(2026, 12, 31) else 25 * 60
 
 
+# Modal bills more for a start than the app sees. Measured on its bill of 27 Dec 2026: 81 s more for
+# a start that nobody used (its boot was never booked), 33 s more for one with questions.
+GPU_TAIL_S = 33.0  # on top of the idle minute
+GPU_BOOT_S = 48.0  # the rest of the 81 s
+
+
 class GpuLimitError(OllamaError):
     """The GPU worker has been awake for its daily limit."""
 
@@ -35,8 +41,9 @@ class WorkerStatus:
     was awake today.
 
     The worker stays up for `idle_s` after its last call, then scales to zero. With a budget, every
-    start books its idle tail at once and the working time is added as calls end; once today's
-    total reaches `limit_s`, no call is sent until the next day (UTC)."""
+    start books its boot and idle tail at once (`start_s`), because this process may end before the
+    worker does. The working time after the boot is added as calls end. Once today's total reaches
+    `limit_s`, no call is sent until the next day (UTC)."""
 
     def __init__(
         self,
@@ -45,8 +52,11 @@ class WorkerStatus:
         clock: Callable[[], float] = time.time,
         budget: Any = None,  # AccountStore: gpu_today() and add_gpu()
         limit_s: float | Callable[[], float] = float("inf"),  # a function: may change by date
+        boot_s: float = 0,
+        tail_s: float = 0,
     ):
         self.worker, self.idle_s, self.clock = worker, idle_s, clock
+        self.boot_s, self.start_s = boot_s, boot_s + idle_s + tail_s
         self.budget = budget
         self.limit_s = limit_s if callable(limit_s) else lambda: limit_s
         self.last_used = -1e18
@@ -78,7 +88,7 @@ class WorkerStatus:
                 if not self.calls and self.budget and self.spell_start is not None:
                     # Now, not at the next start: this process may have ended by then.
                     self.budget.add_gpu(max(0.0, self.last_used - self.spell_start))
-                    self.spell_start = self.last_used
+                    self.spell_start = max(self.spell_start, self.last_used)
 
     def spent_s(self) -> float:
         booked = self.budget.gpu_today()[0] if self.budget else 0.0
@@ -100,9 +110,10 @@ class WorkerStatus:
                     self.budget.add_gpu(max(0.0, self.last_used - begun))
                 if self.over_limit():
                     raise GpuLimitError(self._limit_message())
-                self.spell_start = self.started_at = self.clock()
+                self.started_at = self.clock()
+                self.spell_start = self.started_at + self.boot_s  # the boot is booked here
                 if self.budget:
-                    self.budget.add_gpu(self.idle_s, start=True)
+                    self.budget.add_gpu(self.start_s, start=True)
             elif self.over_limit():
                 raise GpuLimitError(self._limit_message())
 
@@ -137,8 +148,7 @@ class WorkerStatus:
             if self.clock() - self.last_used < self.idle_s:
                 return "ready"
             if self.calls:  # a cold worker boots inside its first call
-                answered = self.spell_start is not None and self.last_used >= self.spell_start
-                return "ready" if answered else "starting"
+                return "ready" if self.last_used >= self.started_at else "starting"
             return "asleep"
 
 
