@@ -233,9 +233,9 @@ export function ExperimentsView({ results }: { results: Results }) {
             reads. Every number comes from a script in the repository.
           </p>
           <p>
-            The numbers are optimistic: all choices were made on these same questions. An AI agent
-            drafted the questions, and a second AI, not a person, checked them against the source
-            pages.
+            The numbers are optimistic: all choices except the text around each match were made on
+            these same questions. An AI agent drafted the questions, and a second AI, not a person,
+            checked them against the source pages.
           </p>
           <p>
             The judge is a local model from the same family as the answer model.
@@ -259,7 +259,8 @@ export function ExperimentsView({ results }: { results: Results }) {
             <p>
               Typical full answer on the laptop GPU, questions back to back:{' '}
               {seconds(lat.total_ms.p50)} (slowest 1 in 20: {seconds(lat.total_ms.p95)}). About{' '}
-              {seconds(lat.rerank_ms.p50)} of it is the re-ranker on the CPU.
+              {seconds(lat.rerank_ms.p50)} of it is the re-ranker on the CPU. This and the model
+              comparison were measured before the model also read the text around each match.
               {a.device === 'cpu' && ` CPU only: ${seconds(a.latency_ms.p50)} typical.`}
             </p>
           )}

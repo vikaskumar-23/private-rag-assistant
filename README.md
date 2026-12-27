@@ -70,11 +70,12 @@ checked its marks; see [Limitations](#limitations).
 Answer model `qwen3.5:4b-q4_K_M`, judge `qwen3.5:4b-q8_0` (same model family as the answer model, so its verdicts may be generous). Run on an NVIDIA DGX A100 at my college (one A100 GPU). The model itself refused 15 of the 15 unanswerable questions and, by mistake, 3 of the 63 answerable ones.
 <!-- /results:answers -->
 
-### A harder test: 318 questions somebody else wrote
+### A harder test: 318 questions from a public data set
 
 The English part of [ViDoRe V3 HR](https://huggingface.co/datasets/vidore/vidore_v3_hr) (CC BY 4.0): European Commission
-reports, with questions, answers and pages from its authors. 118 questions chose how much text the model reads around each match,
-by a rule written before the run; the other 200 checked the choice once.
+reports. People wrote 167 of the questions and a language model 151; people checked the pages and wrote the answers, which a
+model then merged into one per question. 118 questions chose how much text the model reads around each match, by a rule
+written before the run; the other 200 checked the choice once.
 
 <!-- results:hr_answers -->
 | What the model reads | Correct of 118 (choosing) | Correct of 200 (final) | Characters per question |
@@ -195,8 +196,8 @@ Each choice, the alternatives and the evidence are in [docs/decisions.md](docs/d
 
 - The test set is small (63 answerable questions; one question is about 1.6 points of hit@5)
   and was drafted by an AI agent and checked against the source pages by a second AI model, not by a
-  person. One expected answer (q061) was corrected after that check; the app had refused q061, so no
-  score changed. Treat a gap of one or two questions as noise.
+  person. One expected answer (q061) was corrected after that check; the app had refused q061 in the
+  run of that time, so no score changed. Treat a gap of one or two questions as noise.
 - The latencies and the model comparison were measured before the model also read the text around each match, and with a
   refusal limit that the app no longer uses ([why](docs/decisions.md#refusal-threshold)).
 - On the public questions the re-ranker did not find the right page more often than the search without it.
