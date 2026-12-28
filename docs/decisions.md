@@ -159,9 +159,9 @@ search or an extension) or relational data in Chroma (no transactions, no cascad
 is keeping two stores in step: the same chunk id is used in both, deleting a document deletes
 from both and rebuilds BM25, and the retriever ignores any vector whose chunk row is gone.
 
-## Sign in with Google on the hosted copy
+## Sign in with Google on the hosted demo
 
-**Context.** The hosted copy has password accounts without an email check. Visitors wanted a way in
+**Context.** The hosted demo has password accounts without an email check. Visitors wanted a way in
 without one more password. The version on your own computer has no accounts and stays offline.
 
 **Choice.** Google's own button gives the browser an ID token; the API checks it with Google's library
@@ -180,10 +180,10 @@ login. One route both signs in and signs up.
 - `users.google_sub` is added at start-up with `ALTER TABLE`, and `password_hash` stays `NOT NULL`
   with an empty value for Google-only accounts, so no table is rebuilt and no live row rewritten.
 
-**Cost.** One dependency (`google-auth`, hosted copy only), and the hosted page loads a script from
+**Cost.** One dependency (`google-auth`, hosted demo only), and the hosted page loads a script from
 Google when the sign-in dialog opens. A lost Google account cannot be recovered here either.
 
-## Shares of the hosted copy's daily limits
+## Shares of the hosted demo's daily limits
 
 **Context.** The backend's address is public, so a caller can skip the website and send any
 `X-Forwarded-For` they like. Limits per address then stop nobody: one caller could use every question
@@ -197,7 +197,7 @@ for a caller who may still ask something. The rest of the day is left for people
 One person can still take the visitors' share for a day, and someone with many real addresses can
 make several accounts; the daily GPU cap and the monthly spending limit bound what that costs.
 
-**Measured on the live copy (27 Dec 2026).** Through the website, made-up address headers are ignored:
+**Measured on the hosted demo (27 Dec 2026).** Through the website, made-up address headers are ignored:
 the limits per address count the visitor's real address, and the connecting address is one of a few of
 Vercel's (3 different ones in about 80 requests). Sent directly to the backend, a made-up
 `X-Forwarded-For` is replaced by Modal (17 of 17), but a made-up `X-Vercel-Forwarded-For` counted as a

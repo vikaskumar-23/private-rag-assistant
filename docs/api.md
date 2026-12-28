@@ -45,7 +45,7 @@ attached). On failure, for example when Ollama is not running, the stream ends w
 `event: error` and `data: {"detail": "…"}`; the user's message is kept. An answer that was stopped ends
 without `done`, and what was written so far is kept.
 
-## Hosted copy only
+## Hosted demo only
 
 On your own computer (`accounts.enabled` off) these routes do not exist.
 
@@ -68,7 +68,7 @@ token again with `link_password`) and `email_taken` (the email belongs to anothe
 `link_required` also has `can_replace`: if it is true (Google runs the mailbox: Gmail or Workspace),
 `replace_password: true` removes that password and ends its sessions instead.
 Ten failed attempts from one address in 15 minutes, of any kind, give 429. New accounts are limited to
-3 a day for each address (10 on the hosted copy), whichever way they are made. The day starts at 00:00 UTC. The other daily limits are in
+3 a day for each address (10 on the hosted demo), whichever way they are made. The day starts at 00:00 UTC. The other daily limits are in
 [development.md](development.md); reaching one gives 429 with the reason in `detail`.
 
 ## Cross-site protection

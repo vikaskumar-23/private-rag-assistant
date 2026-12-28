@@ -2,8 +2,8 @@
 
 PrivateRAG is three processes on one machine: a React app in the browser, a FastAPI service,
 and Ollama. The API talks to nothing except Ollama on `localhost` (model weights for the
-reranker and Whisper are downloaded once on first use and then read from disk). The live copy runs
-the same backend on rented servers, with accounts; see [the hosted copy](development.md#the-hosted-copy).
+reranker and Whisper are downloaded once on first use and then read from disk). The hosted demo runs
+the same backend on rented servers, with accounts; see [the hosted demo](development.md#the-hosted-demo).
 
 ```mermaid
 flowchart LR
@@ -63,7 +63,7 @@ flowchart LR
 | `app/rag/prompt.py` | Grounded prompt, citation parsing, refusal detection |
 | `app/rag/llm.py` | Minimal Ollama HTTP client (streaming chat, embeddings, model list) |
 | `app/speech.py` | faster-whisper transcription |
-| `hosted/*` | The live copy on Modal: web function, GPU worker, saved copies, GPU time limit |
+| `hosted/*` | The hosted demo on Modal: web function, GPU worker, saved copies, GPU time limit |
 | `evals/*` | Retrieval comparison, answer evaluation with a local judge, model benchmark, CI gate |
 
 ## Answering a question
@@ -127,5 +127,5 @@ partial answer is still saved.
 goes through the `ApiClient` interface in `web/src/api/`: `http.ts` implements it over HTTP
 (`VITE_API_BASE_URL`), and `showcase.ts` implements it from recorded answers for the public
 showcase build (`VITE_SHOWCASE=1`), where the Experiments page reads the committed reports bundled
-at build time. The live copy (`VITE_HOSTED=1`) uses `http.ts` with an account session and plays no
+at build time. The hosted demo (`VITE_HOSTED=1`) uses `http.ts` with an account session and plays no
 recordings.

@@ -35,4 +35,4 @@ The words PrivateRAG uses, in code, interface and docs, with one meaning each.
 | Judge agreement | How often the judge's marks match other marks on the same answers; so far a second AI model's, not a person's. |
 | Report | A JSON file in `api/reports/` written by an evaluation script. |
 | Showcase | The public, recorded demo build that runs without a backend. |
-| Hosted copy (live copy) | The real app on rented servers, with accounts, for sample or public files. The only version that is fully private is the one on your own computer. |
+| Hosted demo | The real app on rented servers, with accounts, for sample or public files. The only version that is fully private is the one on your own computer. |

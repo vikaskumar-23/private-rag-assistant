@@ -398,6 +398,7 @@ NVIDIA GeForce RTX 3060 Laptop GPU (6144 MiB); 30 prompts x 3 runs after one war
   question set would likely score lower.
 - On the public questions, which chose nothing but the text around a match, the app does much worse:
   they are harder and often need several pages. That is the better guess for new, long reports.
-- The model benchmark and the latencies were measured before the model read the text around each match.
+- The model benchmark and the latencies were measured before the model read the text around each match,
+  and with a refusal limit that the app no longer uses ([why](decisions.md#refusal-threshold)).
 - Speeds and latencies describe this laptop, whose GPU throttles under sustained load; reports
   record GPU temperature, clock and CPU load before each timed block.

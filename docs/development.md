@@ -60,7 +60,7 @@ Every tunable value is in [`api/config.yaml`](../api/config.yaml). Environment o
 | `PRAG_CONFIG` | Path to an alternative `config.yaml` |
 | `VITE_API_BASE_URL` | API address baked into the web build |
 | `VITE_SHOWCASE` | `1` builds the static recorded demo (no backend); set by `npm run build:showcase` |
-| `VITE_HOSTED` | `1` builds the site of the hosted copy, with accounts; set by `npm run build:hosted` |
+| `VITE_HOSTED` | `1` builds the site of the hosted demo, with accounts; set by `npm run build:hosted` |
 | `VITE_REPO_URL` | Public repository link in the showcase; empty hides it |
 
 ## Tests and checks
@@ -96,6 +96,9 @@ uv run python -m evals.render_results     # refresh the tables in README.md and 
 
 ## Showcase build
 
+A static page that replays a recorded session, with no server behind it:
+<https://privaterag-showcase.vercel.app>.
+
 ```bash
 cd api && uv run python scripts/record_showcase.py      # capture a real local session
 cd web && npm run build:showcase                         # static demo in web/dist
@@ -108,15 +111,17 @@ questions and opens a source page, at 1440 and 390 px wide, and fails if the pag
 Only the chat, the source page and the panels may scroll. It needs agent-browser and a running
 showcase build (`npm run build:showcase && npx vite preview --port 5181`).
 
-`web/scripts/prod-check.sh [url] [folder]` checks the live hosted copy: the samples and one typed
+`web/scripts/prod-check.sh [url] [folder]` checks the hosted demo: the samples and one typed
 question signed out, then, with a throwaway account it deletes again, adding and processing a PDF, a
 cited answer and signing out. `PRAG_CHECK_SIGNED_OUT_ONLY=1` stops before the account.
 
-## The hosted copy
+## The hosted demo
 
 `api/hosted/modal_app.py` runs the same backend on Modal with accounts on; the web build for it is
 `npm run build:hosted` (Vercel project `privaterag-app`). Deploy from `api/` with the Modal tokens in
 the environment: `modal deploy hosted/modal_app.py`.
+
+![The sign-in dialog of the hosted demo](images/sign-in.png)
 
 - **web** (CPU): the FastAPI app, no models. Each account's data is a local working copy saved to a
   small Modal Volume by `hosted/saving.py` and `hosted/storage.py` (new versions, pointer file switched last). During a
@@ -140,7 +145,7 @@ the environment: `modal deploy hosted/modal_app.py`.
   request (capped at 150 s by the host) waits through a cold start.
 - Stop: the page calls `POST /api/sessions/{id}/stop`, the web function tells the worker
   (`Worker.stop_chat`), and the worker ends the model's answer at its next word. Two shorter ways
-  were tried on the live copy and do not work. Closing the connection reaches Modal only when the
+  were tried on the hosted demo and do not work. Closing the connection reaches Modal only when the
   caller is connected to it directly: Vercel's rewrite reads the answer to its end. And closing the
   worker's stream does not end its generator. Modal's own cancel would shut the container down,
   because one container serves several calls at once. An answer whose page is closed without Stop is
@@ -181,7 +186,7 @@ the environment: `modal deploy hosted/modal_app.py`.
   limit; the web function itself has a hard 3 GB memory limit.
 - Vercel's free plan allows 100 deployments a day; `vercel.json` builds only `main`.
 
-### What the hosted copy can cost
+### What the hosted demo can cost
 
 Modal bills per second. Rates from `modal billing rates` on 25 Dec: L4 $0.74/h, T4 $0.54/h, CPU
 $0.0473 per core-hour, memory $0.008 per GiB-hour, Volume $0.09 per GiB-month. The account has a $25
